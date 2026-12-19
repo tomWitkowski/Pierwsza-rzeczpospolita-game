@@ -42,6 +42,10 @@ func _ready() -> void:
 	var companions := []
 	if ctx.source == "test":
 		player_units = b.test_battle.player
+		# w potyczce próbnej dwóch towarzyszy, żeby sprawdzić dowodzenie
+		for cid in ["ostroga", "wilczur"]:
+			if DataDB.companions.has(cid):
+				companions.append(DataDB.companions[cid])
 	else:
 		player_units = GameState.party
 		hero_stats = GameState.hero_battle_stats()
@@ -101,14 +105,14 @@ func _ready() -> void:
 	hud.ground_tapped.connect(_on_ground_tap)
 	hud.enemy_tapped.connect(_on_enemy_tap)
 	var toasts := Toasts.new()
-	toasts.top_margin = 96.0
+	toasts.top_margin = 190.0
 	add_child(toasts)
 
 	summary = BattleSummary.new()
 	add_child(summary)
 	summary.done.connect(_leave)
 	_build_pause()
-	EventBus.notify.emit("Rozstaw chorągwie i wybierz szyk. Potem: Do boju!", "info")
+	EventBus.notify.emit("Rozstaw chorągwie, podziel je i daj dowódców. Potem: Do boju!", "info")
 
 
 static func test_context() -> Dictionary:
@@ -185,6 +189,9 @@ func _process(delta: float) -> void:
 	view.update(delta)
 	audio.listener = Vector2(_cam_target.x, _cam_target.z)
 	audio.on_events(view.frame_events)
+	for e in view.frame_events:
+		if e.type == "commander_down" and e.squad.side == BattleSim.PLAYER:
+			EventBus.notify.emit("%s padł! %s bez dowódcy." % [e.unit.name, e.squad.base_name], "bad")
 	_shake = maxf(_shake, view.shake)
 	view.shake = 0.0
 	_follow_camera(delta)
@@ -317,6 +324,7 @@ func _on_ground_tap(screen: Vector2) -> void:
 		mid += sq.pos
 	mid /= sqs.size()
 	for sq in sqs:
+		sq.auto = false
 		sim.order_move(sq, p + (sq.pos - mid) if sqs.size() > 1 else p)
 	audio.play("shout", p, -10.0)
 
@@ -324,6 +332,7 @@ func _on_ground_tap(screen: Vector2) -> void:
 func _on_enemy_tap(squad_id: int) -> void:
 	var target: BattleSim.Squad = sim.squads[squad_id]
 	for sq in _selected_squads():
+		sq.auto = false
 		sim.order_attack(sq, target)
 	EventBus.notify.emit("Na nich! Cel: " + target.name.to_lower(), "info")
 
@@ -332,7 +341,12 @@ func _on_command(kind: String, arg: String) -> void:
 	var sqs := _selected_squads()
 	if sqs.is_empty():
 		return
+	if kind == "order":
+		for sq in sqs:
+			sq.auto = false
 	match kind:
+		"squad":
+			_squad_command(sqs[0], arg)
 		"formation":
 			for sq in sqs:
 				sim.set_formation(sq, arg)
@@ -355,6 +369,42 @@ func _on_command(kind: String, arg: String) -> void:
 					sim.set_fire(sq, next)
 			if next != "":
 				EventBus.notify.emit({ "free": "Ognia według uznania!", "volley": "Strzelać salwą na rozkaz!", "hold": "Wstrzymać ogień!" }[next], "info")
+
+
+## Podział oddziału, przydział towarzysza na dowódcę, samodzielna walka.
+func _squad_command(sq: BattleSim.Squad, arg: String) -> void:
+	match arg:
+		"split":
+			var ns := sim.split_squad(sq)
+			if ns == null:
+				EventBus.notify.emit("Za mało ludzi, by dzielić chorągiew.", "warn")
+				return
+			hud.rebuild_cards()
+			hud.select([ns.id])
+			EventBus.notify.emit("Nowy oddział: %s (%d ludzi). Daj mu dowódcę albo rozkaz." % [ns.name, ns.count_alive()], "info")
+		"commander":
+			# kolejny towarzysz z listy; po ostatnim dowódca wraca do pocztu
+			var comps := sim.player_companions()
+			if comps.is_empty():
+				EventBus.notify.emit("Nie masz towarzyszy. Najmiesz ich w karczmie.", "warn")
+				return
+			var i := comps.find(sq.commander)
+			if i + 1 >= comps.size():
+				if sq.commander != null:
+					var c = sq.commander
+					sim.assign_commander(sim.hero_squad, c)
+					EventBus.notify.emit("%s wraca do twojego pocztu." % c.name, "info")
+				else:
+					sim.assign_commander(sq, comps[0])
+					EventBus.notify.emit("%s obejmuje: %s." % [comps[0].name, sq.base_name], "good")
+			else:
+				sim.assign_commander(sq, comps[i + 1])
+				EventBus.notify.emit("%s obejmuje: %s." % [comps[i + 1].name, sq.base_name], "good")
+		"auto":
+			if sq.commander == null:
+				return
+			sq.auto = not sq.auto
+			EventBus.notify.emit(("%s dowodzi sam: wybiera cel i atakuje." if sq.auto else "%s czeka na twoje rozkazy.") % sq.commander.name, "info")
 
 
 func _build_pause() -> void:

@@ -243,3 +243,43 @@ func test_gamestate_detachment_fight_and_rejoin():
 	assert_true(GameState.detachments.is_empty())
 	var saved := GameState.to_dict()
 	assert_true(saved.has("detachments"))
+
+
+func test_split_and_assign_commander():
+	var comps := [DataDB.companions.ostroga, DataDB.companions.wilczur]
+	var sim := BattleSim.new()
+	sim.setup({ "piechota_lanowa": 10 }, { "rozbojnik": 6 }, DataDB.units, b, rng, 70, true, [], {}, comps)
+	sim.phase = "deploy"
+	assert_eq(sim.player_companions().size(), 2)
+	var inf: BattleSim.Squad = sim.player_squads()[0]
+	var ns := sim.split_squad(inf)
+	assert_true(ns != null)
+	assert_eq(inf.count_alive() + ns.count_alive(), 10)
+	var bearers := ns.units.filter(func(u): return u.is_bearer)
+	assert_eq(bearers.size(), 1)
+	var c: BattleSim.Unit = sim.player_companions()[0]
+	var m0: float = ns.units[0].morale_max
+	sim.assign_commander(ns, c)
+	assert_eq(ns.commander, c)
+	assert_true(ns.name.contains(String(c.name).get_slice(" ", 1)))
+	assert_true(ns.units[0].morale_max > m0)
+	assert_false(sim.hero_squad.units.has(c))
+	# drugi towarzysz przejmuje oddział; pierwszy wraca do pocztu
+	var c2: BattleSim.Unit = sim.player_companions()[1]
+	sim.assign_commander(ns, c2)
+	assert_eq(ns.commander, c2)
+	assert_true(sim.hero_squad.units.has(c))
+	assert_true(is_equal_approx(ns.units[0].morale_max, m0 + float(b.squad.commander_morale)))
+
+
+func test_auto_squad_attacks_on_its_own():
+	var sim := BattleSim.new()
+	sim.setup({ "pancerny": 6 }, { "rozbojnik": 6 }, DataDB.units, b, rng, 70, true, [], {}, [DataDB.companions.kulesza])
+	var cav: BattleSim.Squad = sim.player_squads()[0]
+	sim.assign_commander(cav, sim.player_companions()[0])
+	cav.auto = true
+	sim.start_battle()
+	for i in 90:
+		sim.step(1.0 / 30.0)
+	assert_eq(cav.order, "attack")
+	assert_true(cav.target_squad != null and cav.target_squad.side == BattleSim.ENEMY)

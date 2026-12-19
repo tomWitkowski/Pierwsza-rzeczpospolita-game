@@ -76,6 +76,9 @@ class Squad:
 	var fire_mode := "free"   # free / volley / hold
 	var volley_wait := 0.0
 	var routed := false
+	var base_name := ""
+	var commander = null      # Unit towarzysza, który prowadzi oddział
+	var auto := false         # dowódca decyduje sam (tylko z dowódcą)
 	var ai_t := 0.0
 
 	func alive_units() -> Array:
@@ -192,35 +195,134 @@ func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionar
 		best.is_leader = true
 
 
-## Towarzysz jedzie w poczcie bohatera albo dowodzi chorągwią (role: inf/cav/ranged):
-## wtedy jej ludzie mają wyższe morale, a jego śmierć mocno ich wstrząsa.
+## Towarzysz jedzie w poczcie bohatera albo dowodzi chorągwią (role: inf/cav/ranged).
 func _add_companion(cd: Dictionary) -> void:
 	var role: String = cd.get("role", "hero")
-	var sq: Squad = null
+	var target: Squad = hero_squad
 	for s in squads:
-		if s.side == PLAYER and s.kind == role:
-			sq = s
+		if s.side == PLAYER and s.kind == role and s.commander == null:
+			target = s
 			break
-	if sq == null:
-		sq = hero_squad
-	if sq == null:
+	if target == null:
 		return
 	var cu := _new_unit(PLAYER, cd.get("model", "pancerny"), cd, 90.0)
 	cu.name = cd.get("name", "Towarzysz")
 	cu.is_companion = true
+	cu.group = "hero"
+	cu.squad = hero_squad
+	if hero_squad:
+		hero_squad.units.append(cu)
+	if target != hero_squad:
+		assign_commander(target, cu)
+	elif hero_squad == null:
+		cu.squad = null
+
+
+func player_companions() -> Array:
+	return units.filter(func(u): return u.is_companion and u.side == PLAYER and u.alive())
+
+
+## Towarzysz obejmuje dowództwo oddziału: ludzie mają wyższe morale, jego śmierć
+## nimi wstrząsa, a oddział może walczyć samodzielnie. sq == hero_squad: wraca do pocztu.
+func assign_commander(sq: Squad, cu: Unit) -> void:
+	if cu == null or sq == null:
+		return
+	var bonus := float(cfg.squad.get("commander_morale", 15))
+	var old: Squad = cu.squad
+	if old != null:
+		old.units.erase(cu)
+		if old.commander == cu:
+			old.commander = null
+			old.auto = false
+			for u in old.units:
+				u.morale_max -= bonus
+				u.morale = minf(u.morale, u.morale_max)
+			_rename(old)
+	if sq.commander != null and sq.commander != cu and sq.kind != "hero":
+		assign_commander(hero_squad, sq.commander)
 	cu.squad = sq
-	if sq.kind == "hero":
-		cu.group = "hero"
-	else:
-		var bonus := float(cfg.squad.get("commander_morale", 15))
+	sq.units.append(cu)
+	if sq.kind != "hero":
+		sq.commander = cu
+		cu.group = "cav" if cu.mounted else "inf"
 		for u in sq.units:
 			u.morale_max += bonus
 			u.morale += bonus
-		sq.name += " · " + String(cu.name).get_slice(" ", 1)
-		cu.morale_max += bonus
-		cu.morale += bonus
-	cu.slot = sq.units.size()
-	sq.units.append(cu)
+	else:
+		cu.group = "hero"
+	_rename(sq)
+	_reindex(sq)
+	if phase == "deploy":
+		_place_squad(sq, sq.pos, sq.facing)
+		if old != null and old.count_alive() > 0:
+			_place_squad(old, old.pos, old.facing)
+
+
+func _rename(sq: Squad) -> void:
+	if sq.base_name == "":
+		sq.base_name = sq.name
+	sq.name = sq.base_name
+	if sq.commander != null:
+		sq.name += " · " + String(sq.commander.name).get_slice(" ", 1)
+
+
+## Dzieli oddział na dwa (tylne szeregi tworzą nowy). Zwraca nowy albo null.
+func split_squad(sq: Squad) -> Squad:
+	if sq.kind == "hero" or sq.routed:
+		return null
+	var men := sq.units.filter(func(u): return u.alive() and not u.is_companion and not u.is_hero)
+	if men.size() < 4:
+		return null
+	men.sort_custom(func(a, b): return a.slot < b.slot)
+	var ns := Squad.new()
+	ns.id = squads.size()
+	ns.side = sq.side
+	ns.kind = sq.kind
+	ns.formation = sq.formation
+	ns.fire_mode = sq.fire_mode
+	var same := 0
+	for o in squads:
+		if o.side == sq.side and o.kind == sq.kind:
+			same += 1
+	ns.name = KIND_NAMES[sq.kind] + " " + ["I", "II", "III", "IV", "V", "VI"][mini(same, 5)]
+	ns.base_name = ns.name
+	if sq.base_name == "" or sq.base_name == KIND_NAMES[sq.kind]:
+		sq.base_name = KIND_NAMES[sq.kind] + " I"
+		_rename(sq)
+	var bonus := float(cfg.squad.get("commander_morale", 15)) if sq.commander != null else 0.0
+	for i in range(men.size() / 2, men.size()):
+		var u: Unit = men[i]
+		sq.units.erase(u)
+		u.squad = ns
+		u.is_bearer = false
+		u.morale_max -= bonus
+		u.morale = minf(u.morale, u.morale_max)
+		ns.units.append(u)
+	ns.units[0].is_bearer = true
+	var has_bearer := false
+	for u in sq.units:
+		if u.is_bearer and u.alive():
+			has_bearer = true
+	if not has_bearer:
+		for u in sq.units:
+			if u.alive() and not u.is_companion:
+				u.is_bearer = true
+				break
+	squads.append(ns)
+	var side_dir := Vector2(cos(sq.facing), -sin(sq.facing))
+	var w := _squad_width(sq) * 0.5 + 3.0
+	if phase == "deploy":
+		_place_squad(sq, sq.pos - side_dir * w * 0.5, sq.facing)
+		_place_squad(ns, sq.pos + side_dir * w, sq.facing)
+	else:
+		_reindex(sq)
+		_reindex(ns)
+		ns.pos = sq.center() + side_dir * w * 0.5
+		ns.facing = sq.facing
+		ns.target_facing = sq.facing
+		ns.order = "hold"
+		ns.target_pos = ns.pos
+	return ns
 
 
 func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
@@ -418,7 +520,7 @@ func order_move(sq: Squad, p: Vector2) -> void:
 
 
 func order_attack(sq: Squad, target: Squad) -> void:
-	if sq.kind == "hero" or phase == "deploy":
+	if sq.kind == "hero":
 		return
 	sq.order = "attack"
 	sq.target_squad = target
@@ -435,14 +537,14 @@ func order_hold(sq: Squad) -> void:
 
 
 func order_charge(sq: Squad) -> void:
-	if sq.kind == "hero" or phase == "deploy":
+	if sq.kind == "hero":
 		return
 	sq.order = "charge"
 	sq.target_squad = null
 
 
 func order_follow(sq: Squad) -> void:
-	if sq.kind == "hero" or hero == null or phase == "deploy":
+	if sq.kind == "hero" or hero == null:
 		return
 	sq.order = "follow"
 	sq.target_squad = null
@@ -625,7 +727,7 @@ func _squad_think(sq: Squad, dt: float) -> void:
 				u.morale = 0.0
 		events.append({ "type": "rout", "squad": sq })
 		return
-	if sq.side == ENEMY:
+	if sq.side == ENEMY or (sq.auto and sq.commander != null and sq.commander.alive()):
 		_enemy_ai(sq, dt)
 	match sq.order:
 		"follow":
@@ -685,14 +787,15 @@ func _unit_speed(u: Unit) -> float:
 ## Prosta taktyka wroga: piechota idzie na najbliższy oddział, strzelcy zajmują
 ## pozycję w zasięgu, jazda czeka, aż piechota się zwiąże, i uderza w strzelców
 ## albo w poczet bohatera.
+## Samodzielna taktyka oddziału (wróg zawsze, gracz gdy towarzysz dowodzi sam).
 func _enemy_ai(sq: Squad, dt: float) -> void:
-	if not enemy_go:
+	if not enemy_go and sq.side == ENEMY:
 		return
 	sq.ai_t -= dt
 	if sq.ai_t > 0.0:
 		return
 	sq.ai_t = 1.0
-	var targets := player_squads().filter(func(s): return s.is_active())
+	var targets := squads.filter(func(s): return s.side != sq.side and s.is_active())
 	if targets.is_empty():
 		return
 	var nearest: Squad = null
@@ -720,13 +823,13 @@ func _enemy_ai(sq: Squad, dt: float) -> void:
 			if nd < 6.0:
 				order_attack(sq, nearest)
 		"cav":
-			if time < float(cfg.enemy_ai.cav_wait) and nd > 12.0:
+			if sq.side == ENEMY and time < float(cfg.enemy_ai.cav_wait) and nd > 12.0:
 				return
 			var prey: Squad = null
 			for t in targets:
 				if t.kind == "ranged":
 					prey = t
-			if prey == null and hero_squad != null and hero_squad.is_active() and rng.randf() < 0.5:
+			if prey == null and sq.side == ENEMY and hero_squad != null and hero_squad.is_active() and rng.randf() < 0.5:
 				prey = hero_squad
 			if prey == null:
 				prey = nearest
@@ -1110,10 +1213,14 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> vo
 				o.morale -= float(m.nearby_death)
 		elif o.pos.distance_to(t.pos) < float(m.nearby_radius):
 			o.morale = minf(o.morale_max, o.morale + float(m.nearby_death) * 0.3)
+	if t.is_companion and t.squad != null and t.squad.commander == t:
+		t.squad.commander = null
+		t.squad.auto = false
+		events.append({ "type": "commander_down", "squad": t.squad, "unit": t })
 	if t.is_bearer and t.squad != null:
 		# chorągiew przejmuje następny
 		for o in t.squad.units:
-			if o.alive() and not o.is_hero:
+			if o.alive() and not o.is_hero and not o.is_companion:
 				o.is_bearer = true
 				break
 		t.is_bearer = false

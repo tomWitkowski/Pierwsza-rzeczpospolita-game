@@ -53,6 +53,7 @@ var _view: ActionButton
 var _cards: VBoxContainer
 var _card_nodes := {}           # id (int, -1 = wszyscy) -> SquadCard
 var _cmd_bar: HBoxContainer
+var _cmd_bar2: HBoxContainer
 var _cmd := {}                  # nazwa -> ActionButton
 var _hint: Label
 var _ours: Label
@@ -71,13 +72,15 @@ class SquadCard extends Control:
 	var morale := 1.0
 	var selected := false
 	var routed := false
+	var note := ""
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(196, 54)
+		custom_minimum_size = Vector2(196, 56)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func set_data(t: String, i: String, c: String, m: float, sel: bool, r: bool) -> void:
-		if t != title or c != count or absf(m - morale) > 0.01 or sel != selected or r != routed or i != icon:
+	func set_data(t: String, i: String, c: String, m: float, sel: bool, r: bool, n := "") -> void:
+		if t != title or c != count or absf(m - morale) > 0.01 or sel != selected or r != routed or i != icon or n != note:
+			note = n
 			title = t
 			icon = i
 			count = c
@@ -102,7 +105,9 @@ class SquadCard extends Control:
 		var mc := Color("6fcf5a").lerp(Color("e0503c"), 1.0 - morale)
 		draw_rect(Rect2(52, 34, mw * clampf(morale, 0.0, 1.0), 7), mc if not routed else Color(0.5, 0.5, 0.5))
 		if routed:
-			draw_string(f, Vector2(52, 50), "w ucieczce", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("e0503c"))
+			draw_string(f, Vector2(52, 52), "w ucieczce", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("e0503c"))
+		elif note != "":
+			draw_string(f, Vector2(52, 52), note, HORIZONTAL_ALIGNMENT_LEFT, size.x - 56, 13, UiTheme.GOLD)
 
 
 func _ready() -> void:
@@ -218,6 +223,17 @@ func _build_cards() -> void:
 ## Karty tworzymy po zbudowaniu symulacji (liczba oddziałów zależy od armii).
 func setup(sim: BattleSim) -> void:
 	_sim = sim
+	rebuild_cards()
+
+
+## Karty od nowa (po podziale oddziału przybywa karta).
+func rebuild_cards() -> void:
+	var sim := _sim
+	for id in _card_nodes:
+		var old: Control = _card_nodes[id]
+		_buttons = _buttons.filter(func(e): return e[0] != old)
+		old.queue_free()
+	_card_nodes.clear()
 	var ids := [-1]
 	for sq in sim.player_squads():
 		if sq.kind != "hero":
@@ -270,15 +286,27 @@ func _build_commands() -> void:
 		var kind: String = d[0]
 		var arg: String = d[1]
 		_buttons.append([b, func(_i): command.emit(kind, arg)])
+	_cmd_bar2 = HBoxContainer.new()
+	_cmd_bar2.add_theme_constant_override("separation", 6)
+	_cmd_bar2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_cmd_bar2)
+	for d in [["split", "men", "Podziel"], ["commander", "star", "Dowódca"], ["auto", "flag", "Sam"]]:
+		var b := ActionButton.new(d[1], d[2], 37)
+		_cmd_bar2.add_child(b)
+		_cmd["squad:" + d[0]] = b
+		var arg: String = d[0]
+		_buttons.append([b, func(_i): command.emit("squad", arg)])
 	var place := func():
 		var w := _cmd_bar.get_combined_minimum_size().x
 		var left := 214.0
 		var right := _root.size.x - 470.0
 		_cmd_bar.position = Vector2(clampf((_root.size.x - w) * 0.5, left, maxf(left, right - w)), 6)
+		_cmd_bar2.position = _cmd_bar.position + Vector2(0, 86)
 	_root.resized.connect(place)
 	_cmd_bar.resized.connect(place)
 	place.call_deferred()
 	_cmd_bar.visible = false
+	_cmd_bar2.visible = false
 
 
 func _build_actions() -> void:
@@ -341,10 +369,17 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 		var n := sq.count_alive()
 		total += sq.units.size()
 		alive_all += n
-		var title_s: String = sq.name
+		var title_s: String = sq.base_name if sq.base_name != "" else sq.name
 		if sq.kind == "ranged" and sq.fire_mode != "free":
 			title_s += " · " + ("salwa" if sq.fire_mode == "volley" else "cisza")
-		_card_nodes[id].set_data(title_s, KIND_ICON[sq.kind], str(n), sq.morale(), selected.has(id), sq.routed)
+		var note := ""
+		if sq.auto and sq.commander != null:
+			note = "dowodzi sam"
+		else:
+			note = { "follow": "za tobą", "charge": "szarża!", "attack": "atakuje", "move": "w marszu" }.get(sq.order, "")
+		if sq.commander != null:
+			note = String(sq.commander.name).get_slice(" ", 1) + (" · " + note if note != "" else "")
+		_card_nodes[id].set_data(title_s, KIND_ICON[sq.kind], str(n), sq.morale(), selected.has(id), sq.routed, note)
 		_card_nodes[id].visible = n > 0
 	var all_sel := selected.size() > 1
 	_card_nodes[-1].set_data("Wszyscy", "men", str(alive_all), 1.0, all_sel, false)
@@ -365,7 +400,6 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 		for f in ["line", "wedge", "loose"]:
 			_cmd["formation:" + f].set_active(f == form)
 		for o in ["hold", "follow", "charge"]:
-			_cmd["order:" + o].visible = not deploy
 			_cmd["order:" + o].set_active(o == order)
 		var fb: ActionButton = _cmd["fire:"]
 		fb.visible = has_ranged
@@ -376,6 +410,18 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 					mode = sq.fire_mode
 			fb.set_caption({ "free": "Ognia", "volley": "Salwa", "hold": "Cisza" }[mode])
 			fb.set_active(mode != "free")
+	_cmd_bar2.visible = selected.size() == 1
+	if _cmd_bar2.visible:
+		var sq1: BattleSim.Squad = sim.squads[selected[0]]
+		var men := 0
+		for u in sq1.units:
+			if u.alive() and not u.is_companion:
+				men += 1
+		_cmd["squad:split"].set_state(0.0, false, men < 4)
+		_cmd["squad:commander"].set_state(0.0, false, sim.player_companions().is_empty())
+		_cmd["squad:commander"].set_caption(String(sq1.commander.name).get_slice(" ", 1) if sq1.commander != null else "Dowódca")
+		_cmd["squad:auto"].set_state(0.0, false, sq1.commander == null)
+		_cmd["squad:auto"].set_active(sq1.auto)
 	if deploy:
 		_hint.text = "Rozstaw wojsko: wybierz oddział i dotknij ziemi w swojej strefie" if selected.is_empty() else "Dotknij ziemi, by przestawić oddział"
 	elif not selected.is_empty():

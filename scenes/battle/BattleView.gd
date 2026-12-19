@@ -23,6 +23,7 @@ var _slots := {}         # unit.id -> [klucz ciała, indeks, klucz broni, indeks
 var _hero_mm: MultiMesh
 var _hero_wmm: MultiMesh
 var _banners := {}              # squad.id -> Node3D
+var _colors: Array = []
 var _markers: Array = []        # pierścienie celów marszu
 var _target_ring: MeshInstance3D
 var _nums: Array = []           # [Label3D, age, vel]
@@ -82,20 +83,9 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 		_target_ring.material_override = red
 		add_child(_target_ring)
 	_build_overlays()
+	_colors = colors
 	for sq in sim.squads:
-		if sq.kind == "hero":
-			continue
-		var col: Array = colors[sq.side]
-		var node := Node3D.new()
-		var pole := MeshBuilder.new()
-		pole.cylinder(0.04, 3.4, UnitModels.WOOD, Vector3(0, 1.7, 0), -1.0, 5)
-		pole.cone(0.07, 0.25, UiTheme.GOLD, Vector3(0, 3.5, 0), 5)
-		node.add_child(pole.instance())
-		var fl := Decor.banner(1.3, 0.8, col[1] if sq.side == 0 else col[0], col[0] if sq.side == 0 else col[1], 0.25)
-		fl.position = Vector3(0.66, 3.0, 0)
-		node.add_child(fl)
-		add_child(node)
-		_banners[sq.id] = node
+		_make_banner(sq)
 	for i in 6:
 		var r := Decor.target_ring(1.8)
 		r.visible = false
@@ -112,6 +102,22 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 		l.visible = false
 		add_child(l)
 		_nums.append([l, 9.0, Vector3.ZERO])
+
+
+func _make_banner(sq) -> void:
+	if sq.kind == "hero" or _banners.has(sq.id):
+		return
+	var col: Array = _colors[sq.side]
+	var node := Node3D.new()
+	var pole := MeshBuilder.new()
+	pole.cylinder(0.04, 3.4, UnitModels.WOOD, Vector3(0, 1.7, 0), -1.0, 5)
+	pole.cone(0.07, 0.25, UiTheme.GOLD, Vector3(0, 3.5, 0), 5)
+	node.add_child(pole.instance())
+	var fl := Decor.banner(1.3, 0.8, col[1] if sq.side == 0 else col[0], col[0] if sq.side == 0 else col[1], 0.25)
+	fl.position = Vector3(0.66, 3.0, 0)
+	node.add_child(fl)
+	add_child(node)
+	_banners[sq.id] = node
 
 
 func _add_mm(mm: MultiMesh) -> void:
@@ -266,8 +272,10 @@ func update(delta: float) -> void:
 		if _target_ring.visible:
 			_target_ring.position = Vector3(t.pos.x, _h(t.pos) + 0.08, t.pos.y)
 	for sq in sim.squads:
-		if not _banners.has(sq.id):
+		if sq.kind == "hero":
 			continue
+		if not _banners.has(sq.id):
+			_make_banner(sq)
 		var node: Node3D = _banners[sq.id]
 		var bearer = null
 		for u in sq.units:

@@ -35,9 +35,15 @@ func _run() -> void:
 		if sq.kind != "hero":
 			ids.append(sq.id)
 	battle.hud.select([ids[0]])
+	battle._squad_command(sim.squads[ids[0]], "split")
+	battle._squad_command(sim.squads[battle.hud.selected[0]], "commander")
 	for i in 5:
 		await process_frame
 	await _shot("b_deploy")
+	if sim.squads.back().commander == null:
+		printerr("BŁĄD: podział lub dowódca nie zadziałał")
+		quit(1)
+		return
 	battle.hud.select([])
 	battle.begin()
 	if sim.phase != "battle":
