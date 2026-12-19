@@ -89,8 +89,8 @@ func _process(delta: float) -> void:
 	if path.is_empty():
 		_figure.position.y = lerpf(_figure.position.y, 0.0, 0.2)
 		return
-	var hours := delta / float(DataDB.map_setting("real_seconds_per_game_hour", 0.35))
-	var step := float(DataDB.map_setting("party_speed_units_per_hour", 1.2)) * hours
+	var hours := delta / float(DataDB.map_setting("real_seconds_per_game_hour", 0.875))
+	var step := float(DataDB.map_setting("party_speed_units_per_hour", 3.0)) * hours
 	GameState.advance_time(hours)
 	var flat := Vector2(position.x, position.z)
 	while step > 0.0 and not path.is_empty():
