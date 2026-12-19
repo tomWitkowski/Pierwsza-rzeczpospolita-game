@@ -8,7 +8,7 @@ Godot 4.8, GDScript, renderer Compatibility (GLES3), orientacja pozioma.
 
 ```
 autoload/   EventBus, DataDB, GameState, SaveSystem (singletony)
-data/       *.json: jednostki, frakcje, miejsca, zadania, balans
+data/       *.json: jednostki, frakcje, miejsca, mapa, zadania, balans
 logic/      czysta logika bez scen (walidacja danych, format zapisu, ...)
 scenes/     main/ (Boot, MainMenu), world_map/, battle/, ui/
 tests/unit/ testy GUT
@@ -36,6 +36,12 @@ Gdy czegoś brakuje, skrypt wypisuje listę zamiast próbować to obejść.
 
 ```
 ./tools/run_tests.sh      # przy pierwszym uruchomieniu instaluje GUT do addons/gut
+```
+
+Test dymny mapy (oddział odwiedza po kolei wszystkie miejsca):
+
+```
+godot --headless --path . -s tools/smoke_travel.gd
 ```
 
 Na desktopie mysz emuluje dotyk (`emulate_touch_from_mouse`), więc sterowanie

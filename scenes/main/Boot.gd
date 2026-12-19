@@ -3,7 +3,7 @@ extends Node
 
 
 func _ready() -> void:
-	get_tree().root.theme = UiTheme.build()
+	get_tree().root.theme = UiTheme.shared()
 	if not DataDB.errors.is_empty():
 		push_error("Błędy danych: %s" % ", ".join(DataDB.errors))
 	Router.go(Router.MAIN_MENU)

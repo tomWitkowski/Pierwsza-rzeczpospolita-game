@@ -77,3 +77,12 @@ func from_dict(d: Dictionary) -> void:
 	for fid in raw_rel:
 		faction_relations[fid] = int(raw_rel[fid])
 	in_game = true
+
+
+## Przesuwa zegar gry; emituje day_passed za każdy pełny dzień.
+func advance_time(dh: float) -> void:
+	var r := MapClock.advance(day, hours, dh)
+	hours = r.hours
+	for i in r.days_passed:
+		day += 1
+		EventBus.day_passed.emit(day)

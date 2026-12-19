@@ -6,6 +6,15 @@
     "day": 1,
     "location": "lwow",
     "faction": "rp",
-    "party": { "czeladz": 6, "pacholek": 2 }
+    "party": {
+      "czeladz": 6,
+      "pacholek": 2
+    }
+  },
+  "map": {
+    "party_speed_units_per_hour": 1.2,
+    "real_seconds_per_game_hour": 0.35,
+    "arrive_radius": 0.6,
+    "location_tap_radius": 3.0
   }
 }

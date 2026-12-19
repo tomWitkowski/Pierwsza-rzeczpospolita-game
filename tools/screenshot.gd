@@ -12,8 +12,9 @@ func _initialize() -> void:
 	_out = args[1]
 	if args.size() > 2:
 		_target = int(args[2])
-	root.theme = UiTheme.build()
+	root.theme = UiTheme.shared()
 	if args.size() > 3 and args[3] == "new_game":
+		root.get_node("DataDB").load_all()
 		root.get_node("GameState").new_game()
 	change_scene_to_file(args[0])
 

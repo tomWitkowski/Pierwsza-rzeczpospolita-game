@@ -13,6 +13,17 @@ const CRIMSON_LIGHT := Color("b8202e")
 const GOLD := Color("d9b45a")
 
 
+static var _shared: Theme
+
+
+## Wspólna instancja motywu. CanvasLayer przerywa dziedziczenie motywu,
+## więc korzeń każdej warstwy UI musi go dostać jawnie.
+static func shared() -> Theme:
+	if _shared == null:
+		_shared = build()
+	return _shared
+
+
 static func build() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = FONT_SIZE

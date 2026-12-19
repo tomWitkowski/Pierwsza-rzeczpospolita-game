@@ -1,22 +1,228 @@
-extends Control
-## Zaślepka mapy strategicznej (M0). Pełna mapa powstaje w M1.
+extends Node3D
+## Mapa strategiczna: teren, miejsca, oddział gracza, kamera dotykowa i czas.
+
+const LocationScene := preload("res://scenes/world_map/Location.tscn")
+const PartyScene := preload("res://scenes/world_map/Party.tscn")
+const TAP_MAX_MOVE := 14.0      # px: większy ruch palca to przeciąganie, nie tap
+const TAP_MAX_TIME := 0.45      # s
+const LOCATION_TAP_PX := 70.0
+
+var geo: MapGeo
+var rig: CameraRig
+var party: Node3D
+var hud: MapHUD
+var town_menu: TownMenu
+var nav_map: RID
+var follow_party := true
+var locations: Array[Node3D] = []
+
+var _touches := {}               # index -> pozycja
+var _tap_start := Vector2.ZERO
+var _tap_time := 0.0
+var _tap_moved := 0.0
+var _pinch_dist := 0.0
+var _marker: MeshInstance3D
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var safe := SafeAreaContainer.new()
-	add_child(safe)
-	var col := VBoxContainer.new()
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	safe.add_child(col)
-	var l := Label.new()
-	l.text = "Dzień %d · %s · %d złotych · %d ludzi" % [GameState.day,
-		DataDB.get_location(GameState.current_location).get("name", "?"),
-		GameState.gold, GameState.party_size()]
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(l)
-	var back := UiTheme.make_button("Menu główne")
-	back.pressed.connect(func():
+	if not GameState.in_game:
+		GameState.new_game()
+	geo = MapGeo.new(DataDB.map)
+	_build_environment()
+
+	var avoid: Array[Vector2] = []
+	for l in DataDB.locations.values():
+		avoid.append(Vector2(l.x, l.z))
+	add_child(TerrainBuilder.build(geo, DataDB.map, avoid))
+
+	var region := NavigationRegion3D.new()
+	region.navigation_mesh = NavMeshBuilder.build(geo)
+	add_child(region)
+	nav_map = get_world_3d().navigation_map
+	NavigationServer3D.map_set_cell_size(nav_map, region.navigation_mesh.cell_size)
+
+	for l in DataDB.locations.values():
+		var node: Node3D = LocationScene.instantiate()
+		node.setup(l)
+		add_child(node)
+		locations.append(node)
+
+	_marker = Shapes.cylinder(0.35, 0.05, Color(1, 0.9, 0.5), Vector3.ZERO, -1.0, 12)
+	_marker.visible = false
+	add_child(_marker)
+
+	party = PartyScene.instantiate()
+	add_child(party)
+	party.arrived.connect(_on_party_arrived)
+	party.started_moving.connect(_on_party_started)
+
+	rig = CameraRig.new()
+	rig.bounds = Rect2(geo.min_x, geo.min_z, geo.max_x - geo.min_x, geo.max_z - geo.min_z)
+	add_child(rig)
+	rig.look_at_point(party.position)
+	rig.zoom_changed.connect(_on_zoom_changed)
+	_on_zoom_changed(rig.distance)
+
+	hud = MapHUD.new()
+	add_child(hud)
+	hud.menu_pressed.connect(_on_menu)
+	hud.center_pressed.connect(func():
+		follow_party = true
+		rig.look_at_point(party.position))
+
+	town_menu = TownMenu.new()
+	add_child(town_menu)
+	town_menu.leave_pressed.connect(_on_leave_town)
+
+	EventBus.day_passed.connect(func(_d): hud.refresh())
+	if GameState.current_location != "":
+		town_menu.open(GameState.current_location)
+	_update_status()
+
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("2a2420")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.72, 0.68)
+	env.ambient_light_energy = 0.6
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.light_energy = 1.0
+	sun.shadow_enabled = false
+	add_child(sun)
+
+
+func _process(_delta: float) -> void:
+	if party.is_moving():
+		hud.refresh()
+		if follow_party:
+			rig.look_at_point(party.position)
+
+
+func _on_zoom_changed(distance: float) -> void:
+	for l in locations:
+		l.update_label(distance)
+
+
+# --- wejście dotykowe ---
+
+func _unhandled_input(event: InputEvent) -> void:
+	if town_menu.visible:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touches[event.index] = event.position
+			if _touches.size() == 1:
+				_tap_start = event.position
+				_tap_time = Time.get_ticks_msec() / 1000.0
+				_tap_moved = 0.0
+			elif _touches.size() == 2:
+				_pinch_dist = _two_finger_distance()
+				_tap_moved = INF  # pinch nigdy nie jest tapem
+		else:
+			var was_single := _touches.size() == 1
+			_touches.erase(event.index)
+			if was_single and _tap_moved < TAP_MAX_MOVE \
+					and Time.get_ticks_msec() / 1000.0 - _tap_time < TAP_MAX_TIME:
+				_on_tap(event.position)
+	elif event is InputEventScreenDrag:
+		_touches[event.index] = event.position
+		if _touches.size() == 1:
+			_tap_moved += event.relative.length()
+			if _tap_moved >= TAP_MAX_MOVE:
+				follow_party = false
+				rig.pan_pixels(event.relative)
+		elif _touches.size() == 2:
+			var d := _two_finger_distance()
+			if _pinch_dist > 0.0 and d > 0.0:
+				rig.zoom_by(d / _pinch_dist)
+			_pinch_dist = d
+	elif event is InputEventMagnifyGesture:
+		rig.zoom_by(event.factor)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			rig.zoom_by(1.1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			rig.zoom_by(1.0 / 1.1)
+
+
+func _two_finger_distance() -> float:
+	var pts := _touches.values()
+	return pts[0].distance_to(pts[1]) if pts.size() >= 2 else 0.0
+
+
+func _on_tap(screen_pos: Vector2) -> void:
+	var loc := _location_at(screen_pos)
+	var target: Vector3
+	if loc:
+		target = loc.position
+	else:
+		var hit = rig.ground_point(screen_pos)
+		if hit == null:
+			return
+		target = hit
+	var path := NavigationServer3D.map_get_path(nav_map, party.position, target, true)
+	if path.is_empty():
+		return
+	_marker.position = path[path.size() - 1] + Vector3(0, 0.03, 0)
+	_marker.visible = true
+	party.go(path, loc.location_id if loc else "")
+	follow_party = true
+	_update_status()
+
+
+func _location_at(screen_pos: Vector2) -> Node3D:
+	var best: Node3D = null
+	var best_d := LOCATION_TAP_PX
+	for l in locations:
+		if rig.camera.is_position_behind(l.position):
+			continue
+		var d := rig.camera.unproject_position(l.position + Vector3(0, 0.6, 0)).distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = l
+	return best
+
+
+# --- miasta ---
+
+func _on_party_started() -> void:
+	if GameState.current_location != "":
+		EventBus.location_left.emit(GameState.current_location)
+		GameState.current_location = ""
+
+
+func _on_party_arrived(location_id: String) -> void:
+	_marker.visible = false
+	hud.refresh()
+	if location_id != "":
+		GameState.current_location = location_id
+		EventBus.location_entered.emit(location_id)
 		SaveSystem.autosave()
-		Router.go(Router.MAIN_MENU))
-	col.add_child(back)
+		town_menu.open(location_id)
+	_update_status()
+
+
+func _on_leave_town() -> void:
+	town_menu.hide()
+	_update_status()
+
+
+func _update_status() -> void:
+	if party.is_moving():
+		var name: String = DataDB.get_location(party.target_location).get("name", "")
+		hud.set_status("W drodze" + (" do: " + name if name != "" else ""))
+	elif GameState.current_location != "":
+		hud.set_status("Obóz pod: " + DataDB.get_location(GameState.current_location).get("name", ""))
+	else:
+		hud.set_status("Dotknij mapę lub miasto, by ruszyć")
+
+
+func _on_menu() -> void:
+	SaveSystem.autosave()
+	Router.go(Router.MAIN_MENU)
