@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "terror": { "radius": 14.0, "morale_per_sec": 1.0, "max_stack": 3.0 },
+  "units": {
+    "larwa": { "radius": 0.4, "terror": 0.3, "swarm": { "min_count": 3, "attack_mult": 1.5 } },
+    "zebacz": { "radius": 0.7, "terror": 0.8 },
+    "plwacz": { "radius": 0.6, "terror": 0.6, "venom": { "dps": 3.0, "duration": 6.0, "defense_ignore": 0.6 } },
+    "mackowiec": { "radius": 1.2, "terror": 1.5 },
+    "drazyciel": { "radius": 0.9, "terror": 1.0,
+      "burrow": { "hidden_fraction": 0.6, "emerge_radius": 9.0, "emerge_time": 40.0, "burst_radius": 4.0, "burst_damage": 14.0, "stagger": 1.2, "burst_morale": 6.0 } },
+    "matka": { "radius": 2.2, "terror": 2.5,
+      "regen": { "hp_per_sec": 12.0 },
+      "aura": { "radius": 45.0, "morale_per_sec": 3.0, "floor": 0.5 } }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "_comment": "Pomiot: zakażenie ziemi, wyprawy roju i odbijanie grodów (logic/Infection.gd). Poziom zakażenia 0..1 na miejsce w GameState.infection.",
+  "faction": "pomiot",
+  "defender": "dania",
+  "nest": "gniazdo",
+  "_region_comment": "Zakażenie rozlewa się tylko po tych miejscach (północ, okolice Danii); reszta mapy jest bezpieczna.",
+  "region": ["kopenhaga", "elsynor", "roskilde", "odense", "aarhus", "ribe", "aalborg", "skagen", "gniazdo"],
+  "start_owned": { "aalborg": "dania", "skagen": "dania" },
+  "never_capture": ["gniazdo"],
+  "spread": {
+    "radius": 48.0,
+    "rate_per_day": 0.05,
+    "min_source": 0.35,
+    "max_daily": 0.14,
+    "natural_decay": 0.012,
+    "types": ["city", "town", "fort", "village"]
+  },
+  "capture": {
+    "level": 0.995,
+    "army_radius": 5.0,
+    "adjacent_radius": 16.0,
+    "types": ["city", "town", "fort", "village"]
+  },
+  "retake": {
+    "level_after": 0.8,
+    "recede_per_day": 0.12,
+    "shield_days": 12,
+    "fame": 45,
+    "relation": 12,
+    "defender_relation": 10
+  },
+  "army_beaten": { "recede": 0.35, "shield_days": 5 },
+  "nest_defeat": {
+    "down_days": 45,
+    "recede_mult": 2.5,
+    "fame": 160,
+    "relation": 25,
+    "recede_all_per_day": 0.08
+  },
+  "war": {
+    "start_day": 18,
+    "launch_chance_per_day": 0.09,
+    "max_armies": 2,
+    "target_types": ["city", "town", "fort", "village"],
+    "templates": ["pomiot_roj", "pomiot_roj_maly"],
+    "template_weights": [2, 3]
+  },
+  "templates": {
+    "pomiot_roj": {
+      "name": "Rój",
+      "faction": "pomiot",
+      "units": { "larwa": [20, 40], "zebacz": [8, 16], "plwacz": [4, 9], "mackowiec": [1, 4], "drazyciel": [0, 2] }
+    },
+    "pomiot_roj_maly": {
+      "name": "Mały rój",
+      "faction": "pomiot",
+      "units": { "larwa": [14, 26], "zebacz": [4, 9], "plwacz": [2, 5], "mackowiec": [0, 2] }
+    }
+  },
+  "garrisons": {
+    "default": {
+      "name": "Załoga roju",
+      "faction": "pomiot",
+      "units": { "larwa": [12, 22], "zebacz": [6, 11], "plwacz": [3, 6], "drazyciel": [1, 2] }
+    },
+    "nest": {
+      "name": "Strażnicy gniazda",
+      "faction": "pomiot",
+      "units": { "larwa": [30, 46], "zebacz": [14, 22], "plwacz": [8, 12], "mackowiec": [4, 7], "drazyciel": [4, 6], "matka": [1, 1] }
+    },
+    "offset": 1.8
+  },
+  "visual": {
+    "radius_base": 2.2,
+    "radius_per_level": 6.5,
+    "blobs_base": 6,
+    "blobs_per_level": 34,
+    "spikes_per_level": 16,
+    "veins": 7,
+    "min_level": 0.04,
+    "color_a": "#6b3a7a",
+    "color_b": "#9bd13a",
+    "color_dark": "#2c1a38"
+  }
+}

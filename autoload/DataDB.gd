@@ -21,8 +21,10 @@ var companions_cfg: Dictionary = {}
 var map_events: Dictionary = {}  # data/map_events.json: { config, events }
 
 var goods_cfg: Dictionary = {}   # kupiectwo: config, goods, rules
+var world_events: Dictionary = {}  # data/world_events.json: zdarzenia świata (bunt, jarmark, pożar...)
 
 var chronicle: Dictionary = {}   # kronika 1648-49 i wojna armii
+var infection_cfg: Dictionary = {}   # Pomiot: zakażenie, wyprawy roju, odbijanie grodów
 
 var errors: PackedStringArray = []
 
@@ -48,12 +50,15 @@ func load_all() -> bool:
 	items = _index(items_cfg.get("items", []))
 	companions_cfg = _read_json("companions.json")
 	chronicle = _read_json("chronicle.json")
+	infection_cfg = _read_json("infection.json")
 	companions = _index(companions_cfg.get("companions", []))
 	map_events = _read_json("map_events.json")
 	goods_cfg = _read_json("goods.json")
+	world_events = _read_json("world_events.json")
 	errors.append_array(DataValidator.validate_hero(hero, items, companions, locations))
 	errors.append_array(DataValidator.validate_battle(battle, units, factions))
 	errors.append_array(MapEvents.validate(map_events, units, factions, items))
+	errors.append_array(WorldEvents.validate(world_events, units, factions))
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
 	for e in errors:
 		push_error("DataDB: " + e)

@@ -15,7 +15,7 @@ const FIELD_A := Color("b8a24e")
 const FIELD_B := Color("8fa04a")
 
 ## Do jakiej odległości kamery widać podpis (wsie znikają przy oddaleniu).
-const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": INF, "village": 32.0 }
+const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": INF, "village": 32.0, "nest": INF }
 
 var location_id := ""
 var location_name := ""
@@ -51,10 +51,20 @@ func setup(loc: Dictionary, field: TerrainField) -> void:
 			flag_at = _town(b)
 		"fort":
 			flag_at = _fort(b)
+		"nest":
+			flag_at = _nest(b)
 		_:
 			flag_at = _village(b)
-	var shadow := Decor.blob_shadow(2.6 if loc.type == "city" else 2.0)
+	var shadow := Decor.blob_shadow(2.6 if loc.type in ["city", "nest"] else 2.0)
 	add_child(shadow)
+	if loc.type == "nest":
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("b05cff")
+		glow.light_energy = 1.6
+		glow.omni_range = 5.0
+		glow.position = Vector3(0, 1.2, 0)
+		glow.shadow_enabled = false
+		add_child(glow)
 	add_child(b.instance())
 
 	if flag_at != Vector3.ZERO:
@@ -227,6 +237,25 @@ func _fort(b: MeshBuilder) -> Vector3:
 		_house(b, Vector3(cos(a), 0, sin(a)) * 1.05, Vector3(0.55, 0.3, 0.3), WOOD_LIGHT.lightened(0.15), THATCH, -a)
 	b.cylinder(0.03, 2.0, WOOD, Vector3(0.4, 1.0, 0.35), -1.0, 4)
 	return Vector3(0.4, 1.95, 0.35)
+
+
+func _nest(b: MeshBuilder) -> Vector3:
+	# gniazdo Pomiotu: ciemny kopiec, organiczne iglice, jarzące się purpurowe wejście
+	var flesh := Color("3b2447")
+	var glow := Color("b05cff")
+	b.cylinder(2.2, 0.12, Color("2a1a30"), Vector3(0, 0.0, 0), -1.0, 14)
+	b.sphere(1.5, flesh, Vector3(0, 0.15, 0), 12, 0.65)
+	for i in 9:
+		var a := TAU * i / 9.0 + 0.3
+		var r := 1.2 + 0.25 * sin(i * 2.7)
+		var h := 1.1 + 0.55 * fmod(i * 0.37, 1.0)
+		b.cone(0.2, h, Color("4d2c5c").lightened(0.04 * (i % 3)), Vector3(cos(a), 0, sin(a)) * r + Vector3(0, h * 0.5 + 0.1, 0), 5)
+	b.cone(0.34, 2.0, Color("5a3368"), Vector3(0, 1.2, 0), 6)
+	b.sphere(0.34, glow, Vector3(0, 0.55, 1.2), 8, 0.7)
+	for i in 5:
+		var a := TAU * i / 5.0 + 0.9
+		b.sphere(0.12, Color("9bd13a"), Vector3(cos(a), 0.12, sin(a)) * 1.9, 5, 0.6)
+	return Vector3.ZERO
 
 
 func _village(b: MeshBuilder) -> Vector3:

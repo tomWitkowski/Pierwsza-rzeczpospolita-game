@@ -11,7 +11,8 @@ signal zoom_changed(distance: float)
 @export var min_distance := 9.0
 @export var max_distance := 75.0
 var distance := 26.0
-var bounds := Rect2(-8, -8, 108, 78)
+var bounds := Rect2(-62, -88, 162, 158)
+var clamp_extra: Callable = Callable()  # (Vector2) -> Vector2: dodatkowe ograniczenie (np. puste morze)
 var camera: Camera3D
 var ground_height: Callable = func(_x, _z): return 0.0
 
@@ -92,7 +93,10 @@ func ground_point(screen_pos: Vector2) -> Variant:
 
 
 func _clamp(p: Vector3) -> Vector3:
-	return Vector3(clampf(p.x, bounds.position.x, bounds.end.x), 0, clampf(p.z, bounds.position.y, bounds.end.y))
+	var c := Vector2(clampf(p.x, bounds.position.x, bounds.end.x), clampf(p.z, bounds.position.y, bounds.end.y))
+	if clamp_extra.is_valid():
+		c = clamp_extra.call(c)
+	return Vector3(c.x, 0, c.y)
 
 
 func _apply() -> void:

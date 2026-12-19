@@ -16,11 +16,26 @@ func _init(map_cfg: Dictionary, locations: Dictionary) -> void:
 	near_dist = float(r.get("near", 0.9))
 	speed_mult = float(r.get("speed_mult", 1.35))
 	for link in r.get("links", []):
-		var a: Dictionary = locations.get(link[0], {})
-		var b: Dictionary = locations.get(link[1], {})
-		if a.is_empty() or b.is_empty():
+		# [a, b] albo dłuższa łamana: elementy to id miejsc lub punkty [x, z] (omijają morze i jeziora)
+		var pts: Array[Vector2] = []
+		var valid := true
+		for e in link:
+			if e is Array:
+				pts.append(Vector2(float(e[0]), float(e[1])))
+			else:
+				var loc: Dictionary = locations.get(e, {})
+				if loc.is_empty():
+					valid = false
+					break
+				pts.append(Vector2(loc.x, loc.z))
+		if not valid or pts.size() < 2:
 			continue
-		var line := shape(Vector2(a.x, a.z), Vector2(b.x, b.z), String(link[0]) + String(link[1]))
+		var line := PackedVector2Array()
+		for i in pts.size() - 1:
+			var seg := shape(pts[i], pts[i + 1], str(link[0]) + str(link[link.size() - 1]) + str(i))
+			if i > 0:
+				seg.remove_at(0)
+			line.append_array(seg)
 		lines.append(line)
 		for i in line.size() - 1:
 			_index(line[i], line[i + 1])

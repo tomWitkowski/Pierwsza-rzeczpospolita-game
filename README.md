@@ -156,3 +156,12 @@ Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektor
 - **Kronika 1648** (`data/chronicle.json`): datowane wieści, wielkie armie oblegające i zdobywające miasta, odsiecz.
 - **Żywa mapa:** oddziały polują na siebie, bandy łupią wsie (`map_parties.rival_*`, `raid_*`).
 - **Księga i podpowiedzi** (`data/codex.json`).
+
+## 0.7: Pomiot z północy
+
+- **Północ** (`data/map.json` → `seas`, `isles`, `causeways`): Bałtyk, Jutlandia i wyspy duńskie, 9 nowych miejsc, szlak z Brodów do Ribe.
+- **Pomiot** (`data/infection.json`, `logic/Infection.gd`): zaraza rozlewa się z Gniazda, roje oblegają i zdobywają grody; odbicie grodu cofa zarazę, rozbicie Gniazda (z Matką Roju) ucisza je na długo.
+- **Potwory w bitwie** (`data/monster_abilities.json`): jad, regeneracja, aura Matki, strach, zasadzki spod ziemi, rój larw.
+- **Nowe oddziały**: dragonia, rajtaria, hajducy, arkebuzerzy, towarzysze husarscy, serdiucy, samopalnicy, zaporożcy, nogajowie, bej, moskiewscy pikinierzy i rajtarzy, Duńczycy, zbójnicy, watażkowie, buntownicy.
+- **Zdarzenia na świecie** (`data/world_events.json`): bunt chłopów, zaraza bydła, jarmark, pożar, dezercja, najazd czambułu.
+- **Bitwy**: pole 200×140 m, do 250 ludzi na stronę (siatka przestrzenna w symulacji), nowe modele ludzi z dwoma poziomami szczegółów i płynnym przejściem.

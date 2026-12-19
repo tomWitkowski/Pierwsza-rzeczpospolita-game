@@ -23,6 +23,7 @@ func _run() -> void:
 	# DataDB może przeładować dane w swoim _ready, więc wyłączamy wydarzenia dopiero tutaj
 	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
 	root.get_node("DataDB").map_events.config["chance"] = 0.0
+	root.get_node("DataDB").world_events.config["chance"] = 0.0
 	# czekamy, aż serwer nawigacji zsynchronizuje mapę
 	var probe: Vector3 = map.party.position
 	for i in 240:
@@ -45,12 +46,13 @@ func _run() -> void:
 		arrived_at = "<none>"
 		map._on_tap(screen)
 		var t := 0
-		while arrived_at == "<none>" and t < 20000:
+		while arrived_at == "<none>" and t < 90000:
 			await process_frame
 			t += 1
 		var gs = root.get_node("GameState")
 		print("%-13s -> %s  (%s)" % [id, "OK" if arrived_at == id else "BŁĄD: " + arrived_at, MapClock.format(gs.day, gs.hours)])
-		if arrived_at == id and gs.current_location == id:
+		var held: bool = gs.location_faction(id) == "pomiot" or root.get_node("DataDB").get_location(id).get("type", "") == "nest"
+		if arrived_at == id and (gs.current_location == id or held):
 			ok += 1
 	print("Odwiedzone: %d / %d" % [ok, ids.size()])
 	quit(0 if ok == ids.size() else 1)

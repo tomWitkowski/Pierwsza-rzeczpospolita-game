@@ -4,7 +4,7 @@ extends RefCounted
 
 const UNIT_FIELDS := ["id", "name", "faction", "tier", "hp", "attack", "defense", "speed",
 	"range", "reload", "mounted", "recruit_cost", "weekly_wage", "xp_to_upgrade", "upgrades_to"]
-const LOCATION_TYPES := ["city", "town", "fort", "village"]
+const LOCATION_TYPES := ["city", "town", "fort", "village", "nest"]
 
 
 static func validate(factions: Dictionary, units: Dictionary, locations: Dictionary,

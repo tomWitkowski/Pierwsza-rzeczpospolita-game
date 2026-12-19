@@ -13,6 +13,7 @@ const SEA_FLOOR := -1.3
 const RIVER_BED := 0.02
 const HILL_AMP := 1.1
 const LAND_BASE := 0.32
+const OLD_MIN_Z := -8.0       # północna granica pierwotnej mapy (skala szerokości geograficznej)
 
 static var _cache: TerrainField
 
@@ -29,7 +30,7 @@ var _detail: FastNoiseLite
 
 
 static func shared(p_geo: MapGeo, locations: Array) -> TerrainField:
-	if _cache == null or _cache.geo.coastline != p_geo.coastline:
+	if _cache == null or _cache.geo.coastline != p_geo.coastline or _cache.geo.seas.size() != p_geo.seas.size() or _cache.geo.min_z != p_geo.min_z:
 		_cache = TerrainField.new(p_geo, locations)
 	return _cache
 
@@ -56,26 +57,23 @@ func _build_mask(locations: Array) -> void:
 	var h := int(extent.y * MASK_RES)
 	var land := PackedByteArray()
 	land.resize(w * h)
-	var bboxes: Array[Rect2] = []
-	for poly in geo.peninsulas:
-		var r := Rect2(poly[0], Vector2.ZERO)
-		for p in poly:
-			r = r.expand(p)
-		bboxes.append(r)
 	for px in w:
 		var x := origin.x + (px + 0.5) / MASK_RES
-		var cz := geo.coast_z(x)
-		for pz in h:
-			var z := origin.y + (pz + 0.5) / MASK_RES
-			var is_land := z <= cz
-			if not is_land:
-				for i in geo.peninsulas.size():
-					if bboxes[i].has_point(Vector2(x, z)) and Geometry2D.is_point_in_polygon(Vector2(x, z), geo.peninsulas[i]):
-						is_land = true
-						break
-			land[pz * w + px] = 255 if is_land else 0
+		var rows := clampi(int(floor((geo.coast_z(x) - origin.y) * MASK_RES - 0.5)) + 1, 0, h)
+		for pz in rows:
+			land[pz * w + px] = 255
+	for poly in geo.peninsulas:
+		_fill_polygon(land, w, h, poly, 255)
+	for poly in geo.seas:
+		_fill_polygon(land, w, h, poly, 0)
+	for poly in geo.isles:
+		_fill_polygon(land, w, h, poly, 255)
 	var land_img := Image.create_from_data(w, h, false, Image.FORMAT_L8, land)
 	_blur(land_img, 4)
+	if not geo.causeways.is_empty():
+		var bytes := land_img.get_data()
+		_stamp_causeways(bytes, w, h)
+		land_img = Image.create_from_data(w, h, false, Image.FORMAT_L8, bytes)
 
 	var river := PackedByteArray()
 	river.resize(w * h)
@@ -118,6 +116,53 @@ func _build_mask(locations: Array) -> void:
 		rgba[i * 4 + 3] = 255
 	mask = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
 	mask_texture = ImageTexture.create_from_image(mask)
+
+
+## Wypełnia wielokąt (współrzędne mapy) wartością v, wierszami (szybciej niż test punktu na piksel).
+func _fill_polygon(buf: PackedByteArray, w: int, h: int, poly: PackedVector2Array, v: int) -> void:
+	var lo := INF
+	var hi := -INF
+	for p in poly:
+		lo = minf(lo, p.y)
+		hi = maxf(hi, p.y)
+	var pz0 := maxi(0, int(floor((lo - origin.y) * MASK_RES - 0.5)))
+	var pz1 := mini(h - 1, int(ceil((hi - origin.y) * MASK_RES - 0.5)))
+	var xs: Array[float] = []
+	for pz in range(pz0, pz1 + 1):
+		var z := origin.y + (pz + 0.5) / MASK_RES
+		xs.clear()
+		var n := poly.size()
+		for i in n:
+			var a := poly[i]
+			var c := poly[(i + 1) % n]
+			if (a.y <= z) != (c.y <= z):
+				xs.append(a.x + (z - a.y) / (c.y - a.y) * (c.x - a.x))
+		xs.sort()
+		for k in range(0, xs.size() - 1, 2):
+			var px0 := maxi(0, int(ceil((xs[k] - origin.x) * MASK_RES - 0.5)))
+			var px1 := mini(w - 1, int(floor((xs[k + 1] - origin.x) * MASK_RES - 0.5)))
+			for px in range(px0, px1 + 1):
+				buf[pz * w + px] = v
+
+
+## Groble i brody: pas lądu o miękkim brzegu, nanoszony po rozmyciu maski (inaczej by zanikł).
+func _stamp_causeways(buf: PackedByteArray, w: int, h: int) -> void:
+	for c in geo.causeways:
+		var pts: PackedVector2Array = c.points
+		var hw: float = c.width * 0.5
+		for i in range(1, pts.size()):
+			var a := pts[i - 1]
+			var b := pts[i]
+			var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(hw + 1.0, hw + 1.0)
+			var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(hw + 1.0, hw + 1.0)
+			for pz in range(maxi(0, int((lo.y - origin.y) * MASK_RES)), mini(h, int((hi.y - origin.y) * MASK_RES) + 1)):
+				for px in range(maxi(0, int((lo.x - origin.x) * MASK_RES)), mini(w, int((hi.x - origin.x) * MASK_RES) + 1)):
+					var p := origin + (Vector2(px, pz) + Vector2(0.5, 0.5)) / MASK_RES
+					var d := Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p)
+					var v := int(255.0 * (1.0 - smoothstep(hw - 0.3, hw + 0.5, d)))
+					var k := pz * w + px
+					if v > buf[k]:
+						buf[k] = v
 
 
 static func _blur(img: Image, factor: int) -> void:
@@ -181,8 +226,13 @@ func _build_heights() -> void:
 func _raw_height(x: float, z: float) -> float:
 	var m := sample_mask(x, z)
 	# więcej wzgórz na zachodzie (Podole), płaski step na południowym wschodzie
-	var t := clampf((z - geo.min_z) / (geo.max_z - geo.min_z), 0.0, 1.0)
+	var t := clampf((z - OLD_MIN_Z) / (geo.max_z - OLD_MIN_Z), 0.0, 1.0)
 	var hilly := lerpf(1.0, 0.35, t)
+	# daleka północ (Dania) jest płaska
+	var tc: Dictionary = geo.terrain
+	var flat_z := float(tc.get("flat_from_z", -22.0))
+	var flat_k := clampf((flat_z - z) / maxf(float(tc.get("flat_span", 30.0)), 1.0), 0.0, 1.0)
+	hilly *= lerpf(1.0, float(tc.get("flat_mult", 0.35)), flat_k)
 	var hills := (_noise.get_noise_2d(x, z) * 0.5 + 0.5)
 	hills = hills * hills * HILL_AMP * hilly + _detail.get_noise_2d(x, z) * 0.06
 	var land_h := LAND_BASE + maxf(hills, 0.0)

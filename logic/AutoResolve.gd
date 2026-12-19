@@ -27,10 +27,11 @@ static func resolve(player: Dictionary, enemy: Dictionary, units: Dictionary, wi
 			var foes: Array = sides[1 - s].filter(func(x): return x.hp > 0.0)
 			if foes.is_empty():
 				break
+			var cum := _cumulative(foes, float(a.hero_target_weight))
 			for x in sides[s]:
 				if x.hp <= 0.0:
 					continue
-				var t: Dictionary = _pick(foes, float(a.hero_target_weight), rng)
+				var t: Dictionary = _pick_cum(foes, cum, rng)
 				var rand := rng.randf_range(float(a.round_damage_rand_min), float(a.round_damage_rand_max))
 				var per_hit: float
 				var p: float
@@ -69,17 +70,27 @@ static func resolve(player: Dictionary, enemy: Dictionary, units: Dictionary, wi
 	}
 
 
-## Losowy cel; bohater (wyróżniony na polu) przyciąga więcej ataków.
-static func _pick(foes: Array, hero_w: float, rng: RandomNumberGenerator) -> Dictionary:
+## Skumulowane wagi celów (bohater przyciąga więcej ataków) do losowania w O(log n).
+static func _cumulative(foes: Array, hero_w: float) -> Array:
+	var cum := []
 	var total := 0.0
 	for f in foes:
 		total += hero_w if f.get("hero", false) else 1.0
-	var r := rng.randf() * total
-	for f in foes:
-		r -= hero_w if f.get("hero", false) else 1.0
-		if r <= 0.0:
-			return f
-	return foes[foes.size() - 1]
+		cum.append(total)
+	return cum
+
+
+static func _pick_cum(foes: Array, cum: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var r: float = rng.randf() * cum[cum.size() - 1]
+	var lo := 0
+	var hi := cum.size() - 1
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		if cum[mid] >= r:
+			hi = mid
+		else:
+			lo = mid + 1
+	return foes[lo]
 
 
 static func _soldiers(party: Dictionary, units: Dictionary, c: Dictionary) -> Array:

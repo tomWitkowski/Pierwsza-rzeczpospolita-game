@@ -72,7 +72,7 @@ static func goal(p: Dictionary, mode: String, player_pos: Vector2, cfg: Dictiona
 static func are_enemies(fa: String, fb: String, factions: Dictionary, cfg := {}) -> bool:
 	if fa == fb:
 		return false
-	if fa == "bandy" or fb == "bandy":
+	if fa == "bandy" or fb == "bandy" or fa == "pomiot" or fb == "pomiot":
 		return true
 	var rel := int(factions.get(fa, {}).get("relations", {}).get(fb, 0))
 	return rel <= int(cfg.get("rival_relation", -40))
@@ -153,8 +153,13 @@ static func pick_spawn(locations: Array, player_pos: Vector2, cfg: Dictionary, r
 	return null
 
 
-## Losowy szablon według wag ("weight", domyślnie 1).
-static func pick_template(templates: Array, rng: RandomNumberGenerator) -> Dictionary:
+## Losowy szablon według wag ("weight", domyślnie 1). Szablony z "min_day" pojawiają się
+## dopiero od tego dnia gry (day = 0: bez filtra).
+static func pick_template(templates: Array, rng: RandomNumberGenerator, day := 0) -> Dictionary:
+	if day > 0:
+		var ok := templates.filter(func(t): return int(t.get("min_day", 0)) <= day)
+		if not ok.is_empty():
+			templates = ok
 	var total := 0.0
 	for t in templates:
 		total += float(t.get("weight", 1))

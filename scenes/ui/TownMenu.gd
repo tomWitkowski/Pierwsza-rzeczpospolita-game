@@ -7,7 +7,7 @@ extends ModalLayer
 signal leave_pressed
 signal party_pressed
 
-const TYPE_NAMES := { "city": "Miasto", "town": "Miasteczko", "fort": "Twierdza", "village": "Wieś" }
+const TYPE_NAMES := { "city": "Miasto", "town": "Miasteczko", "fort": "Twierdza", "village": "Wieś", "nest": "Gniazdo" }
 const BLURBS := {
 	"city": "Za murami gwar kupców i cechów. Oddział rozbił obóz przed bramą.",
 	"town": "Rynek, karczma i kilka kramów. Ludzie odpoczywają przy ogniskach.",

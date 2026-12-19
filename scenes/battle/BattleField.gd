@@ -17,6 +17,7 @@ var half_d := 40.0
 var _noise := FastNoiseLite.new()
 var _relief := 0.6
 var _hill_h := 2.4
+var _river_y := Vector2.ZERO   # przedział y nurtu (szybkie odrzucanie punktów z dala od rzeki)
 
 
 func build(cfg: Dictionary, variant: String, rng: RandomNumberGenerator) -> void:
@@ -30,7 +31,7 @@ func build(cfg: Dictionary, variant: String, rng: RandomNumberGenerator) -> void
 	var g1 := Color(t.ground)
 	var g2 := Color(t.ground_dark)
 	_depth = float(cfg.terrain_mods.get("river_depth", 1.1))
-	road_x = rng.randf_range(-20.0, 20.0)
+	road_x = rng.randf_range(-half_w * 0.2, half_w * 0.2)
 	if rng.randf() < float(t.get("river_chance", 0.0)):
 		_place_river(cfg, rng)
 	_place_obstacles(cfg, t, rng)
@@ -61,7 +62,7 @@ func height_at(p: Vector2) -> float:
 			if d < 1.0:
 				h += _hill_h * (0.5 + 0.5 * cos(d * PI))
 	if not river.is_empty():
-		var rd := BattleSim.polyline_distance(p, river.pts)
+		var rd := _river_dist(p, river.r + 2.0)
 		var bank: float = river.r + 1.8
 		if rd < bank:
 			var cut := _depth * smoothstep(bank, river.r * 0.4, rd)
@@ -91,6 +92,7 @@ func _place_river(cfg: Dictionary, rng: RandomNumberGenerator) -> void:
 		pts.append(Vector2(x, rz + sin(x * freq + ph) * amp))
 		x += 3.0
 	river = { "pos": Vector2(0, rz), "r": float(tm.get("river_half_width", 2.6)), "kind": "river", "pts": pts }
+	_river_y = Vector2(rz - amp, rz + amp)
 	obstacles.append(river)
 	var fr: Array = tm.get("fords", [2, 3])
 	var n := rng.randi_range(int(fr[0]), int(fr[1]))
@@ -103,6 +105,13 @@ func _place_river(cfg: Dictionary, rng: RandomNumberGenerator) -> void:
 			xs.append(fx)
 	for fx in xs:
 		obstacles.append({ "pos": Vector2(fx, rz + sin(fx * freq + ph) * amp), "r": float(tm.get("ford_radius", 3.6)), "kind": "ford" })
+
+
+## Odległość od nurtu; punkty dalej niż `cut` od pasa rzeki dostają zawyżoną wartość bez liczenia łamanej.
+func _river_dist(p: Vector2, cut: float) -> float:
+	if p.y < _river_y.x - cut or p.y > _river_y.y + cut:
+		return cut + 100.0
+	return BattleSim.polyline_distance(p, river.pts)
 
 
 func _near_river(p: Vector2, r: float) -> bool:
@@ -119,14 +128,14 @@ func _place_obstacles(cfg: Dictionary, t: Dictionary, rng: RandomNumberGenerator
 	for i in int(t.get("hills", 1)):
 		want.append(["hill", rng.randf_range(float(hr[0]), float(hr[1]))])
 	for i in int(t.get("forests", 2)):
-		want.append(["forest", rng.randf_range(4.0, 6.5)])
+		want.append(["forest", rng.randf_range(5.0, 9.0)])
 	for i in int(t.get("huts", 1)):
 		want.append(["hut", 2.0])
 	for w in want:
 		for attempt in 60:
 			var p := Vector2(rng.randf_range(-half_w + 7, half_w - 7), rng.randf_range(-half_d + 6, half_d - 6))
 			# strefy rozstawienia zostają wolne (wzgórza mogą być między wojskami)
-			var zone: bool = absf(p.x) < 30.0 and absf(absf(p.y) - gap - depth * 0.4) < depth * 0.6 + float(w[1]) * 0.5
+			var zone: bool = absf(p.x) < half_w * 0.5 and absf(absf(p.y) - gap - depth * 0.4) < depth * 0.6 + float(w[1]) * 0.5
 			var ok: bool = not zone or ((w[0] == "hill" or w[0] == "village") and absf(p.y) < gap - 2.0)
 			if _near_river(p, float(w[1]) * (1.35 if w[0] == "hill" else 1.0)):
 				ok = false
@@ -146,8 +155,8 @@ func _ground(g1: Color, g2: Color, rng: RandomNumberGenerator) -> MeshInstance3D
 	detail.frequency = 0.16
 	var w := half_w * 2.0 + 70.0
 	var d := half_d * 2.0 + 70.0
-	var nx := 120
-	var nz := 96
+	var nx := ceili(w / 2.1)   # ok. 13 tys. wierzchołków przy polu 200 x 140
+	var nz := ceili(d / 2.1)
 	var road := Color("9a8358")
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -170,7 +179,7 @@ func _ground(g1: Color, g2: Color, rng: RandomNumberGenerator) -> MeshInstance3D
 			var rx := road_x + sin(z * 0.05) * 6.0
 			col = col.lerp(road, clampf(1.0 - absf(x - rx) / 2.2, 0.0, 1.0) * 0.5)
 			if not river.is_empty():
-				var rd := BattleSim.polyline_distance(p, river.pts)
+				var rd := _river_dist(p, river.r + 3.0)
 				col = col.lerp(mud, clampf(1.0 - (rd - river.r) / 2.5, 0.0, 1.0) * 0.7)
 			for o in obstacles:
 				if o.kind == "ford" and p.distance_to(o.pos) < o.r + 0.5:
@@ -290,7 +299,7 @@ func _grass(g1: Color, g2: Color, rng: RandomNumberGenerator) -> MultiMeshInstan
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = b.commit()
-	mm.instance_count = 1400 if Settings.get_value("quality", "high") == "high" else 500
+	mm.instance_count = 3200 if Settings.get_value("quality", "high") == "high" else 1100
 	var flowers := [Color("d8c040"), Color("e8e4d8"), Color("b04a6a"), Color("5a6ec0")]
 	for i in mm.instance_count:
 		var p := Vector2(rng.randf_range(-half_w - 10, half_w + 10), rng.randf_range(-half_d - 6, half_d + 10))

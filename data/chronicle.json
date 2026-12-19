@@ -135,6 +135,30 @@
       "title": "Ugoda zborowska",
       "text": "Król Jan Kazimierz stanął pod Zborowem, a chan zawarł układ i odciągnął Tatarów. Spisanie rejestru zwiększono, ale wojna się nie skończyła.",
       "effects": { "relations": { "kozacy": 12, "tatarzy": 10 }, "fame": 5 }
+    },
+    {
+      "id": "pomiot_morze",
+      "day": 21,
+      "kicker": "Dziwne wieści z północy",
+      "title": "Robaki z morza",
+      "text": "Kupcy z Gdańska opowiadają rzeczy, w które trudno uwierzyć. Na duńskim wybrzeżu, tam gdzie sztorm wyrzucił na brzeg dziwny kamień, ziemia zaczęła gnić, a z piasku wypełzają białe robaki grube jak wół. Rybacy porzucili Skagen. Nikt nie wie, czy to klątwa, czy kara za grzechy.",
+      "effects": { "morale": -1 }
+    },
+    {
+      "id": "pomiot_aalborg",
+      "day": 52,
+      "kicker": "Dziwne wieści z północy",
+      "title": "Aalborg milczy",
+      "text": "Z Jutlandii nie przychodzą już listy. Ostatni kupiec, który uszedł z Aalborga, mówi, że bramy stoją otworem, a w mieście nie świeci się żadne okno. Tylko coś wielkiego pełza pod rynkiem. Ziemia wokół jest fioletowa i ciepła jak żywe ciało.",
+      "effects": { "relations": { "dania": 3 } }
+    },
+    {
+      "id": "pomiot_poslowie",
+      "day": 88,
+      "kicker": "Dziwne wieści z północy",
+      "title": "Duńscy posłowie proszą o pomoc",
+      "text": "Do Warszawy dotarło poselstwo króla Fryderyka. Posłowie nie ukrywają strachu: zaraza z Jutlandii zjada wyspy jedna po drugiej, a duńskie chorągwie nie dają rady. Za pomoc obiecują wdzięczność korony i pokaźną nagrodę każdemu, kto odbije choć jeden gród i zabije Matkę roju.",
+      "effects": { "relations": { "dania": 6 }, "fame": 2 }
     }
   ],
   "war": {

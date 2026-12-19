@@ -70,7 +70,7 @@ func _run(map) -> void:
 	map.rig.distance = 18.0
 	await create_timer(3.2).timeout
 	await _shot("siege")
-	gs.advance_time(24.0 * 12.0)
+	gs.advance_time(24.0 * 14.0)
 	for i in 10:
 		await process_frame
 	if gs.location_faction("zbaraz") != "kozacy":

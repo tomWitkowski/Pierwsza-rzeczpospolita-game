@@ -33,6 +33,15 @@
     { "id": "oczakow", "name": "Oczaków", "type": "fort", "faction": "tatarzy", "x": 51.0, "z": 42.0 },
     { "id": "perekop", "name": "Perekop", "type": "fort", "faction": "tatarzy", "x": 71.0, "z": 45.0 },
     { "id": "kaffa", "name": "Kaffa", "type": "city", "faction": "tatarzy", "x": 83.0, "z": 56.0 },
-    { "id": "ulus", "name": "Ułus nogajski", "type": "village", "faction": "tatarzy", "x": 64.0, "z": 36.0 }
+    { "id": "ulus", "name": "Ułus nogajski", "type": "village", "faction": "tatarzy", "x": 64.0, "z": 36.0 },
+    { "id": "kopenhaga", "name": "Kopenhaga", "type": "city", "faction": "dania", "x": 0.0, "z": -51.0 },
+    { "id": "elsynor", "name": "Elsynor", "type": "fort", "faction": "dania", "x": -2.0, "z": -59.0 },
+    { "id": "roskilde", "name": "Roskilde", "type": "town", "faction": "dania", "x": -6.5, "z": -52.0 },
+    { "id": "odense", "name": "Odense", "type": "town", "faction": "dania", "x": -23.0, "z": -47.0 },
+    { "id": "aarhus", "name": "Aarhus", "type": "town", "faction": "dania", "x": -36.0, "z": -57.0 },
+    { "id": "ribe", "name": "Ribe", "type": "village", "faction": "dania", "x": -44.0, "z": -46.0 },
+    { "id": "aalborg", "name": "Aalborg", "type": "town", "faction": "dania", "x": -40.0, "z": -67.0 },
+    { "id": "skagen", "name": "Skagen", "type": "village", "faction": "pomiot", "x": -38.0, "z": -77.0 },
+    { "id": "gniazdo", "name": "Gniazdo Pomiotu", "type": "nest", "faction": "pomiot", "x": -34.0, "z": -82.0 }
   ]
 }

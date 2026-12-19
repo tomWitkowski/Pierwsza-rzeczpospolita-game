@@ -125,8 +125,14 @@ static func generate_pool(location: Dictionary, faction_units: Array, week: int,
 	var share := float(cfg.get("tier2_share", 0.3)) if max_tier >= 2 and not t2.is_empty() else 0.0
 	if t1.is_empty():
 		share = 1.0
+	var t3: Array = faction_units.filter(func(u): return int(u.tier) == 3) if max_tier >= 3 else []
+	var share3 := float(cfg.get("tier3_share", 0.14)) if not t3.is_empty() else 0.0
 	for i in total:
 		var list: Array = t2 if rng.randf() < share else t1
+		if share3 > 0.0 and rng.randf() < share3:
+			list = t3
+		if list.is_empty():
+			list = t2 if not t2.is_empty() else t1
 		var u: Dictionary = list[rng.randi_range(0, list.size() - 1)]
 		pool[u.id] = int(pool.get(u.id, 0)) + 1
 	return pool

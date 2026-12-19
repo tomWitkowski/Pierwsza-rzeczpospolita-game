@@ -7,7 +7,7 @@ extends Node3D
 
 const PITCH := deg_to_rad(38.0)      # niżej = bardziej trójwymiarowy widok zza pleców
 const MIN_DIST := 10.0
-const MAX_DIST := 70.0
+const MAX_DIST := 150.0
 
 var sim: BattleSim
 var view: BattleView
@@ -22,7 +22,7 @@ var rng := RandomNumberGenerator.new()
 var title := ""
 var cam_mode := "hero"            # hero / overview
 var cam_dist := 17.0
-var overview_dist := 44.0
+var overview_dist := 70.0
 var _cam_target := Vector3.ZERO
 var _shake := 0.0
 var _end_t := -1.0
@@ -161,7 +161,7 @@ func _environment() -> void:
 	env.tonemap_exposure = 1.08
 	env.fog_enabled = true
 	env.fog_light_color = Color("b4c2cc")
-	env.fog_density = 0.0028
+	env.fog_density = 0.0015
 	env.fog_sky_affect = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12

@@ -30,6 +30,7 @@ var nav_map: RID
 var roads: Roads
 var follow_party := true
 var chronicle_screen: ChronicleScreen
+var infection_overlay: InfectionOverlay
 var locations: Array[Node3D] = []
 
 var _touches := {}
@@ -51,6 +52,9 @@ func _ready() -> void:
 	geo = scenery.geo
 	field = scenery.field
 	locations = scenery.locations
+	infection_overlay = InfectionOverlay.new()
+	add_child(infection_overlay)
+	infection_overlay.setup(field)
 
 	roads = Roads.new(DataDB.map, DataDB.locations)
 	add_child(_road_mesh())
@@ -82,6 +86,7 @@ func _ready() -> void:
 	rig = CameraRig.new()
 	rig.bounds = Rect2(geo.min_x, geo.min_z, geo.max_x - geo.min_x, geo.max_z - geo.min_z)
 	rig.ground_height = field.height_at
+	rig.clamp_extra = geo.clamp_camera
 	add_child(rig)
 	rig.look_at_point(party.position, true)
 	rig.zoom_changed.connect(_on_zoom_changed)
@@ -184,9 +189,14 @@ func _spawn_bandits(announce: bool) -> void:
 	if GameState.map_parties.size() >= int(cfg.get("max_parties", 0)):
 		return
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
-	var t := MapAI.pick_template(cfg.templates, GameState.rng)
+	var t := MapAI.pick_template(cfg.templates, GameState.rng, GameState.day)
 	var spawn_faction: String = t.get("spawn_faction", "")
-	var pos = MapAI.pick_spawn(DataDB.locations.values(), player, cfg, GameState.rng,
+	# zwykłe bandy (bez spawn_faction) nie pojawiają się na północy: tam rządzi Pomiot i duńska straż
+	var far_north: Array = cfg.get("no_bandit_factions", ["dania", "pomiot"])
+	var spots: Array = DataDB.locations.values()
+	if spawn_faction == "":
+		spots = spots.filter(func(l): return not far_north.has(l.get("faction", "")))
+	var pos = MapAI.pick_spawn(spots, player, cfg, GameState.rng,
 		func(x, z): return geo.is_land(x, z) and field.is_dry(x, z), spawn_faction)
 	if pos == null:
 		return
@@ -480,7 +490,18 @@ func _open_encounter(n: MapParty) -> void:
 	var parts := []
 	for uid in d.units:
 		parts.append("%d× %s" % [int(d.units[uid]), DataDB.get_unit(uid).get("name", uid)])
-	if fac == "bandy":
+	if d.has("garrison_of"):
+		var gname: String = DataDB.get_location(String(d.garrison_of)).get("name", "")
+		if Infection.is_nest(String(d.garrison_of)):
+			encounter.header("Serce roju: " + gname, "Matka Roju strzeże gniazda", 54)
+			encounter.text("Z tuneli wypełza cały rój: " + ", ".join(parts) + ". Zabij Matkę, a zaraza osłabnie.", 25, UiTheme.PARCHMENT)
+		else:
+			encounter.header("Odbij gród: " + gname, d.name, 54)
+			encounter.text("Mury należą do Pomiotu. Przed bramą czeka: " + ", ".join(parts) + ". Rozbij załogę, a miasto wróci do swoich.", 25, UiTheme.PARCHMENT)
+	elif fac == "pomiot":
+		encounter.header("Rój na szlaku!", d.name, 54)
+		encounter.text("Ziemia drży, a z mgły wypełzają stwory: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
+	elif fac == "bandy":
 		encounter.header("Zasadzka na szlaku!", d.name, 54)
 		encounter.text("Drogę zastępuje wam banda: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
 	elif hostile:
@@ -524,6 +545,14 @@ func _open_encounter(n: MapParty) -> void:
 		SaveSystem.autosave()
 		battle_summary.show_report(report))
 	var buttons: Array = [fight, auto]
+	if d.has("garrison_of"):
+		fight.text = "Szturm!"
+		var back := UiTheme.make_button("Wycofaj się")
+		back.icon_name = "flag"
+		back.pressed.connect(func():
+			GameState.immune_until = GameState.now_hours() + 3.0
+			encounter.close())
+		buttons.append(back)
 	if fac != "bandy" and not hostile:
 		fight.text = "Uderz!"
 		var leave := UiTheme.make_button("Rozjedźcie się")
@@ -779,7 +808,14 @@ func _on_party_arrived(location_id: String) -> void:
 		_check_encounters.call_deferred()
 	_route.multimesh.visible_instance_count = 0
 	hud.refresh()
-	if location_id != "":
+	if location_id != "" and Infection.is_pomiot_held(GameState, location_id):
+		_open_garrison(location_id)
+		_update_status()
+		return
+	if location_id != "" and DataDB.get_location(location_id).get("type", "") == "nest":
+		# gniazdo nie jest miejscem do obozowania: bez menu miasta
+		EventBus.notify.emit("Gniazdo Pomiotu — tu nie wejdziesz bez walki.", "bad")
+	elif location_id != "":
 		GameState.current_location = location_id
 		EventBus.location_entered.emit(location_id)
 		SaveSystem.autosave()
@@ -787,6 +823,29 @@ func _on_party_arrived(location_id: String) -> void:
 		if not GameState.completable_quests(location_id).is_empty():
 			EventBus.notify.emit("Możesz tu oddać zlecenie: zajrzyj do karczmy.", "good")
 	_update_status()
+
+
+## Dotarliśmy do miejsca zajętego przez Pomiot: wychodzi załoga ("Odbij gród!"). Gniazdo ma Matkę.
+func _open_garrison(location_id: String) -> void:
+	var loc := DataDB.get_location(location_id)
+	if Infection.is_nest(location_id) and Infection.nest_down(GameState):
+		EventBus.notify.emit("Gniazdo jest martwe: zapadnięte tunele i śluz. Rój jeszcze się nie odrodził.", "info")
+		return
+	var d := Infection.find_garrison(GameState.map_parties, location_id)
+	if d.is_empty():
+		d = Infection.make_garrison(location_id, GameState.next_party_id, Vector2(party.position.x, party.position.z), GameState.rng)
+		if d.is_empty():
+			return
+		GameState.next_party_id += 1
+		GameState.map_parties.append(d)
+	var n: MapParty = null
+	for b in bandits:
+		if is_instance_valid(b) and b.data == d:
+			n = b
+	if n == null:
+		n = _add_bandit_node(d)
+	EventBus.notify.emit("Brama %s jest pod władzą Pomiotu." % loc.get("name", ""), "warn")
+	_open_encounter(n)
 
 
 func _on_leave_town() -> void:
@@ -833,6 +892,7 @@ func _war_tick(dh: float) -> void:
 			if not known.has(int(d.id)):
 				_add_bandit_node(d)
 	_refresh_war_labels()
+	infection_overlay.refresh()
 
 
 func _refresh_war_labels() -> void:

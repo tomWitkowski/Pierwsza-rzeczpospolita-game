@@ -6,9 +6,9 @@ extends ModalLayer
 signal closed
 
 const TABS := [["units", "Jednostki"], ["factions", "Frakcje"], ["battle", "Bitwa"], ["map", "Mapa"], ["places", "Miejsca"]]
-const FACTION_ORDER := ["rp", "kozacy", "tatarzy", "moskwa", "bandy"]
-const TYPE_NAMES := { "city": "miasto", "town": "miasteczko", "fort": "twierdza", "village": "wieś" }
-const TIERS := ["", "I", "II", "III"]
+const FACTION_ORDER := ["rp", "kozacy", "tatarzy", "moskwa", "dania", "bandy", "pomiot"]
+const TYPE_NAMES := { "city": "miasto", "town": "miasteczko", "fort": "twierdza", "village": "wieś", "nest": "gniazdo" }
+const TIERS := ["", "I", "II", "III", "IV", "V"]
 const BODY_H := 292.0
 
 var tab := "units"
@@ -181,7 +181,7 @@ func _units(list: VBoxContainer) -> void:
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 8)
 		head.add_child(_bold(u.name, 27))
-		head.add_child(UiTheme.label(TIERS[clampi(int(u.tier), 0, 3)], 22, UiTheme.GOLD))
+		head.add_child(UiTheme.label(TIERS[clampi(int(u.tier), 0, 5)], 22, UiTheme.GOLD))
 		if bool(u.get("mounted", false)):
 			head.add_child(IconRect.new("horse", 30))
 		if float(u.get("range", 0)) > 3.0:

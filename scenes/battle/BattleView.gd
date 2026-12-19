@@ -10,6 +10,8 @@ const SMOKE_POOL := 120
 const NUM_POOL := 10
 const BAR_W := 0.9
 const BAR_H := 0.11
+## Floaty na instancję w buforze MultiMesh: transformacja 12 + kolor 4 + dane własne 4.
+const FLOATS := 20
 
 var sim: BattleSim
 var show_hp_bars := true
@@ -21,7 +23,6 @@ var frame_events: Array = []      # zdarzenia z ostatniej klatki (dźwięk)
 var _groups := {}        # klucz siatki -> { mm: MultiMesh, units: Array }
 var _slots := {}         # unit.id -> [klucz ciała, indeks, klucz broni, indeks]
 var _hero_mm: MultiMesh
-var _hero_wmm: MultiMesh
 var _banners := {}              # squad.id -> Node3D
 var _colors: Array = []
 var _markers: Array = []        # pierścienie celów marszu
@@ -39,6 +40,12 @@ var _smoke_next := 0
 var _hero_ring: MeshInstance3D
 var _leader_flag: Node3D
 var _time := 0.0
+var _mfx: MonsterFX
+var _near := PackedByteArray()       # unit.id -> 1 gdy jednostka jest w siatce bliskiej (histereza)
+var _fade := PackedFloat32Array()    # unit.id -> udział siatki bliskiej 0..1 (przenikanie LOD)
+var _vis := PackedByteArray()        # unit.id -> 1 gdy narysowana w tej klatce
+var drawn_near := 0                  # statystyki ostatniej klatki (bench)
+var drawn_far := 0
 
 
 func build(p_sim: BattleSim, colors: Array) -> void:
@@ -47,33 +54,44 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 	for u in sim.units:
 		if u.is_hero:
 			continue
-		var lk := UnitModels.look(u.uid)
+		if MonsterModels.is_monster(u.uid):  # potwory (MonsterModels): bez broni, własny shader
+			var mkey: String = "m|" + u.uid
+			if not _groups.has(mkey):
+				_groups[mkey] = { "mesh": MonsterModels.body(u.uid), "units": [], "mat": MonsterModels.material(u.uid) }
+			_slots[u.id] = [mkey, _groups[mkey].units.size(), "", 0]
+			_groups[mkey].units.append(u)
+			continue
 		var variant: int = u.id % UnitModels.variant_count(u.uid)
 		var col: Array = colors[u.side]
 		var bkey := "%s|%d|%d" % [u.uid, u.side, variant]
 		if not _groups.has(bkey):
-			_groups[bkey] = { "mesh": UnitModels.body(u.uid, u.mounted, col[0], col[1], variant), "units": [] }
-		var wkind: String = lk[1]
-		var wkey := "w|" + wkind
-		if not _groups.has(wkey):
-			_groups[wkey] = { "mesh": UnitModels.weapon(wkind), "units": [] }
-		_slots[u.id] = [bkey, _groups[bkey].units.size(), wkey, _groups[wkey].units.size()]
+			_groups[bkey] = { "mesh": UnitModels.body(u.uid, u.mounted, col[0], col[1], variant, 0),
+				"far_mesh": UnitModels.body(u.uid, u.mounted, col[0], col[1], variant, 1), "units": [] }
+		_slots[u.id] = [bkey, _groups[bkey].units.size(), "", 0]
 		_groups[bkey].units.append(u)
-		_groups[wkey].units.append(u)
+	var max_id := 0
+	for u in sim.units:
+		max_id = maxi(max_id, u.id)
+	_near = PackedByteArray()
+	_near.resize(max_id + 1)
+	_near.fill(1)
+	_fade.resize(max_id + 1)
+	_fade.fill(1.0)
+	_vis.resize(max_id + 1)
+	_vis.fill(1)
+	var field_box := AABB(Vector3(-400, -60, -400), Vector3(800, 160, 800))
 	for key in _groups:
 		var g: Dictionary = _groups[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.use_custom_data = true
-		mm.mesh = g.mesh
-		mm.instance_count = g.units.size()
-		g["mm"] = mm
-		_add_mm(mm)
+		g["mm"] = _make_mm(g.mesh, g.units.size(), g.get("mat"), field_box if not g.has("far_mesh") else field_box)
+		if g.has("far_mesh"):
+			g["mm_far"] = _make_mm(g.far_mesh, g.units.size(), null, field_box)
+			g["buf"] = PackedFloat32Array()
+			g["buf"].resize(g.units.size() * FLOATS)
+			g["buf_far"] = PackedFloat32Array()
+			g["buf_far"].resize(g.units.size() * FLOATS)
 	if sim.hero:
 		var hc: Array = colors[0]
-		_hero_mm = _single(UnitModels.hero_body(hc[0], hc[1]))
-		_hero_wmm = _single(UnitModels.weapon(sim.hero_weapon))
+		_hero_mm = _single(UnitModels.hero_body(hc[0], hc[1], sim.hero_weapon))
 		_hero_ring = Decor.target_ring(1.6)
 		add_child(_hero_ring)
 		_target_ring = Decor.target_ring(1.2)
@@ -83,6 +101,9 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 		_target_ring.material_override = red
 		add_child(_target_ring)
 	_build_overlays()
+	_mfx = MonsterFX.new()  # potwory (MonsterFX): pociski jadu, kurz zakopanych
+	_mfx.view = self
+	add_child(_mfx)
 	_colors = colors
 	for sq in sim.squads:
 		_make_banner(sq)
@@ -120,12 +141,24 @@ func _make_banner(sq) -> void:
 	_banners[sq.id] = node
 
 
-func _add_mm(mm: MultiMesh) -> void:
+func _add_mm(mm: MultiMesh, mat: Material = null) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.material_override = UnitModels.material()
+	mi.material_override = mat if mat != null else UnitModels.material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+func _make_mm(mesh: Mesh, n: int, mat: Material, box: AABB) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = n
+	mm.custom_aabb = box  # własne odrzucanie poza widokiem robi update()
+	_add_mm(mm, mat)
+	return mm
 
 
 func _single(mesh: Mesh) -> MultiMesh:
@@ -242,29 +275,14 @@ func puff(p: Vector3, color: Color, size: float, life := 1.4) -> void:
 func update(delta: float) -> void:
 	_time += delta
 	_consume_events()
-	for key in _groups:
-		var g: Dictionary = _groups[key]
-		var is_weapon: bool = key.begins_with("w|")
-		var mm: MultiMesh = g.mm
-		var list: Array = g.units
-		for i in list.size():
-			var u: BattleSim.Unit = list[i]
-			var body := _body_xform(u)
-			if is_weapon:
-				mm.set_instance_transform(i, body * _weapon_local(u, UnitModels.look(u.uid)[1]))
-			else:
-				mm.set_instance_transform(i, body)
-			mm.set_instance_color(i, _tint(u))
-			mm.set_instance_custom_data(i, _custom(u))
+	_update_units(delta)
 	if sim.hero:
 		var h := sim.hero
 		var hb := _body_xform(h)
+		var hp := _weapon_pose(h, sim.hero_weapon)
 		_hero_mm.set_instance_transform(0, hb)
 		_hero_mm.set_instance_color(0, _tint(h))
-		_hero_mm.set_instance_custom_data(0, _custom(h))
-		_hero_wmm.set_instance_transform(0, hb * _weapon_local(h, sim.hero_weapon))
-		_hero_wmm.set_instance_color(0, Color.WHITE)
-		_hero_wmm.set_instance_custom_data(0, Color(0, 0, 0, 0))
+		_hero_mm.set_instance_custom_data(0, _custom(h, hp, 1.0, false))
 		_hero_ring.visible = h.alive()
 		_hero_ring.position = Vector3(h.pos.x, _h(h.pos) + 0.07, h.pos.y)
 		var t := sim.hero_target
@@ -304,20 +322,132 @@ func update(delta: float) -> void:
 		l.modulate.a = 1.0 - maxf(0.0, (e[1] - 0.5) / 0.4)
 	_update_bars()
 	_update_effects(delta)
+	_mfx.update(delta)
 
 
-func _custom(u: BattleSim.Unit) -> Color:
+func _custom(u: BattleSim.Unit, pose := Vector2.ZERO, cov := 1.0, far := false) -> Color:
+	if MonsterModels.is_monster(u.uid):  # potwory (MonsterModels)
+		return MonsterModels.custom(u)
 	var amp := 0.0
 	if u.alive():
 		amp = clampf(u.vel.length() / maxf(u.speed, 0.1), 0.0, 1.0) * (0.55 if u.mounted else 0.6)
 	var flash := clampf(1.0 - u.hit_t / 0.15, 0.0, 1.0)
-	var coat := float(UnitModels.COAT_WHITE) / 8.0 if u.is_hero else UnitModels.coat_for(u.id)
-	return Color(u.walk, amp, flash, coat)
+	var coat := UnitModels.COAT_WHITE if u.is_hero else UnitModels.coat_index(u.id)
+	return UnitLod.custom(u.walk, amp, flash, pose.x, pose.y, coat, cov, far)
+
+
+## Zapisuje instancję do bufora MultiMesh (transformacja, kolor, dane własne).
+func _put(buf: PackedFloat32Array, idx: int, xf: Transform3D, sc: float, tint: Color, cd: Color) -> void:
+	var i := idx * FLOATS
+	var bs := xf.basis
+	var o := xf.origin
+	buf[i] = bs.x.x * sc
+	buf[i + 1] = bs.y.x * sc
+	buf[i + 2] = bs.z.x * sc
+	buf[i + 3] = o.x
+	buf[i + 4] = bs.x.y * sc
+	buf[i + 5] = bs.y.y * sc
+	buf[i + 6] = bs.z.y * sc
+	buf[i + 7] = o.y
+	buf[i + 8] = bs.x.z * sc
+	buf[i + 9] = bs.y.z * sc
+	buf[i + 10] = bs.z.z * sc
+	buf[i + 11] = o.z
+	buf[i + 12] = tint.r
+	buf[i + 13] = tint.g
+	buf[i + 14] = tint.b
+	buf[i + 15] = tint.a
+	buf[i + 16] = cd.r
+	buf[i + 17] = cd.g
+	buf[i + 18] = cd.b
+	buf[i + 19] = cd.a
+
+
+## Rysowanie ludzi: dla każdego żołnierza wybór siatki bliskiej / dalekiej z histerezą,
+## przenikanie (dither w shaderze) i pomijanie tych poza widokiem (z zapasem 25%).
+## LOD liczymy dla wszystkich, więc jednostka wchodząca w kadr ma już właściwą siatkę.
+func _update_units(delta: float) -> void:
+	var has_cam := camera != null and camera.is_inside_tree()
+	var inv := Transform3D.IDENTITY
+	var cam_pos := Vector3.ZERO
+	var tan_h := 0.5
+	var aspect := 1.78
+	var far_p := 500.0
+	if has_cam:
+		inv = camera.global_transform.affine_inverse()
+		cam_pos = camera.global_position
+		tan_h = tan(deg_to_rad(camera.fov) * 0.5)
+		var vs := camera.get_viewport().get_visible_rect().size
+		aspect = vs.x / maxf(vs.y, 1.0)
+		far_p = camera.far
+	drawn_near = 0
+	drawn_far = 0
+	for key in _groups:
+		var g: Dictionary = _groups[key]
+		var list: Array = g.units
+		if not g.has("far_mesh"):
+			# potwory: jedna siatka, bez LOD-u
+			var mm: MultiMesh = g.mm
+			for i in list.size():
+				var u: BattleSim.Unit = list[i]
+				mm.set_instance_transform(i, _body_xform(u))
+				mm.set_instance_color(i, _tint(u))
+				mm.set_instance_custom_data(i, _custom(u))
+			drawn_near += list.size()
+			continue
+		if list.is_empty():
+			continue
+		var wkind: String = UnitModels.look(list[0].uid)[1]
+		var buf: PackedFloat32Array = g.buf
+		var buf_far: PackedFloat32Array = g.buf_far
+		var nn := 0
+		var nf := 0
+		for u in list:
+			var id: int = u.id
+			if u.state == "fled":
+				_vis[id] = 0
+				continue
+			var xf := _body_xform(u)
+			var p := xf.origin
+			var near := true
+			var vis := true
+			if has_cam:
+				near = UnitLod.wants_near((p - cam_pos).length(), _near[id] == 1)
+				vis = UnitLod.in_view(inv * (p + Vector3(0, 1.2, 0)), tan_h, aspect, UnitLod.VIEW_MARGIN, UnitLod.UNIT_RADIUS, far_p)
+			_near[id] = 1 if near else 0
+			var f: float = _fade[id]
+			if vis:
+				f = UnitLod.step_fade(f, near, delta)
+			else:
+				f = 1.0 if near else 0.0  # poza widokiem bez przenikania: wraca już ustawiony
+			_fade[id] = f
+			_vis[id] = 1 if vis else 0
+			if not vis:
+				continue
+			var pose := _weapon_pose(u, wkind)
+			var tint := _tint(u)
+			var sc := 0.96 + 0.08 * float((id * 37) % 11) / 10.0
+			if f > 0.0:
+				_put(buf, nn, xf, sc, tint, _custom(u, pose, f, false))
+				nn += 1
+			if f < 1.0:
+				_put(buf_far, nf, xf, sc, tint, _custom(u, pose, 1.0 - f, true))
+				nf += 1
+		var mm_n: MultiMesh = g.mm
+		var mm_f: MultiMesh = g.mm_far
+		mm_n.buffer = buf
+		mm_n.visible_instance_count = nn
+		mm_f.buffer = buf_far
+		mm_f.visible_instance_count = nf
+		drawn_near += nn
+		drawn_far += nf
 
 
 func _body_xform(u: BattleSim.Unit) -> Transform3D:
 	if u.state == "fled":
 		return Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
+	if MonsterModels.is_monster(u.uid):  # potwory (MonsterModels)
+		return MonsterModels.pose(u, Vector3(u.pos.x, _h(u.pos), u.pos.y))
 	var basis := Basis(Vector3.UP, u.facing)
 	var pos := Vector3(u.pos.x, _h(u.pos), u.pos.y)
 	if u.state == "dead":
@@ -347,9 +477,9 @@ func _body_xform(u: BattleSim.Unit) -> Transform3D:
 	return Transform3D(basis, pos)
 
 
-func _weapon_local(u: BattleSim.Unit, kind: String) -> Transform3D:
+## Kąt ramienia z bronią (x) i odchylenie (y) dla shadera; obrót wokół barku.
+func _weapon_pose(u: BattleSim.Unit, kind: String) -> Vector2:
 	# kąt wokół osi X barku: dodatni pochyla broń do przodu
-	var sh := UnitModels.SHOULDER_RIDER if u.mounted else UnitModels.SHOULDER_FOOT
 	var aiming := u.state == "fight"
 	var ang := 0.35
 	var side := 0.0
@@ -372,7 +502,7 @@ func _weapon_local(u: BattleSim.Unit, kind: String) -> Transform3D:
 				side = sin(k * PI) * 0.6
 	if u.state == "dead":
 		ang = 1.5
-	return Transform3D(Basis(Vector3.UP, side) * Basis(Vector3.RIGHT, ang), sh)
+	return Vector2(ang, side)
 
 
 func _tint(u: BattleSim.Unit) -> Color:
@@ -388,12 +518,12 @@ func _update_bars() -> void:
 	var right := cam_basis.x
 	for i in sim.units.size():
 		var u: BattleSim.Unit = sim.units[i]
-		if not show_hp_bars or not u.alive():
+		if not show_hp_bars or not u.alive() or (u.id < _vis.size() and _vis[u.id] == 0):
 			_bars.set_instance_transform(i * 2, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 			_bars.set_instance_transform(i * 2 + 1, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 			_shadows.set_instance_transform(i, _shadow_xform(u))
 			continue
-		var top := Vector3(u.pos.x, _h(u.pos) + (2.75 if u.mounted else 2.15) + (0.2 if u.is_hero else 0.0), u.pos.y)
+		var top := Vector3(u.pos.x, _h(u.pos) + MonsterModels.bar_height(u.uid, 2.75 if u.mounted else 2.15) + (0.2 if u.is_hero else 0.0), u.pos.y)
 		var ratio := clampf(u.hp / u.max_hp, 0.0, 1.0)
 		var w := BAR_W * (1.4 if u.is_hero else 1.0)
 		var bg := Transform3D(cam_basis * Basis.from_scale(Vector3(w + 0.08, BAR_H + 0.06, 1.0)), top)
@@ -414,9 +544,9 @@ func _update_bars() -> void:
 
 
 func _shadow_xform(u: BattleSim.Unit) -> Transform3D:
-	if u.state == "fled":
+	if u.state == "fled" or u.state == "burrowed":
 		return Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
-	var s := 2.2 if u.mounted else 1.1
+	var s := MonsterModels.shadow_size(u.uid, 2.2 if u.mounted else 1.1)
 	var b := Basis(Vector3.UP, u.facing).scaled(Vector3(s * (0.7 if u.mounted else 1.0), 1, s * (1.2 if u.mounted else 1.0)))
 	return Transform3D(b, Vector3(u.pos.x, _h(u.pos) + 0.05, u.pos.y))
 
@@ -425,8 +555,12 @@ func _consume_events() -> void:
 	frame_events = sim.events.duplicate()
 	for e in sim.events:
 		match e.type:
+			"spit", "emerge", "poison":  # potwory (MonsterFX)
+				_mfx.on_event(e)
 			"shot":
 				var u: BattleSim.Unit = e.unit
+				if MonsterModels.is_monster(u.uid):
+					continue  # potwory plują jadem (zdarzenie "spit"), bez dymu prochowego
 				var h := (2.0 if u.mounted else 1.4)
 				var from := Vector3(e.from.x, _h(e.from) + h, e.from.y)
 				var to := Vector3(e.to.x, _h(e.to) + 1.2, e.to.y)

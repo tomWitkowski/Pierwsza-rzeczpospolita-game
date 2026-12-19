@@ -11,6 +11,7 @@ extends RefCounted
 
 const PLAYER := 0
 const ENEMY := 1
+const ROMAN := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
 const KIND_NAMES := { "inf": "Piechota", "cav": "Jazda", "ranged": "Strzelcy", "hero": "Poczet" }
 
 
@@ -55,9 +56,15 @@ class Unit:
 	var kills := 0
 	var walk := 0.0           # faza kroku do animacji
 	var trampled := -1
+	var ab := {}              # potwory (MonsterAbilities): zdolności i stan
+	var desired := Vector2.ZERO   # ostatnia decyzja ruchu (myślenie rzadsze niż krok)
+	var think_wait := 0.0
+	var think_dt := 0.0
+	var think_n := 0
+	var zone_t := -1.0
 
 	func alive() -> bool:
-		return state != "dead" and state != "fled"
+		return state != "dead" and state != "fled" and state != "burrowed"  # potwory: zakopany = poza grą
 
 
 class Squad:
@@ -80,6 +87,9 @@ class Squad:
 	var commander = null      # Unit towarzysza, który prowadzi oddział
 	var auto := false         # dowódca decyduje sam (tylko z dowódcą)
 	var ai_t := 0.0
+	var n_alive := 0          # liczba żywych (odświeżana raz na krok)
+	var focus = null          # ogólny cel oddziału (daleki wróg), odświeżany co jakiś czas
+	var focus_until := -1.0
 
 	func alive_units() -> Array:
 		return units.filter(func(u): return u.alive())
@@ -151,6 +161,13 @@ var _feign_until := -1.0             # pozorowana ucieczka tatarów trwa do tego
 var _feign_turn_until := -1.0        # po niej jazda zawraca i uderza do tego czasu
 var _next_feign := -1.0
 var _counter := false                # kozacy: kontruderzenie rozpoczęte
+var _grid: Array = [{}, {}]          # siatka przestrzenna: strona -> { klucz komórki: [Unit] }
+var _cell := 2.0
+var _max_r := 0.75
+var _perf: Dictionary = {}
+var _throttle := false               # duże bitwy: ruch co krok, decyzje rzadziej
+var _think_iv := 0.0
+var _abil := MonsterAbilities.new()   # potwory (MonsterAbilities)
 var _ambush := {}                    # bandy: id oddziału w zasadzce -> true (dopóki nie wyskoczy)
 
 
@@ -159,6 +176,8 @@ func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionar
 		hero_stats: Dictionary = {}, companions: Array = [], enemy_formation := "line") -> void:
 	cfg = battle_cfg
 	c = cfg.combat
+	_perf = cfg.get("perf", {})
+	_cell = float(_perf.get("cell", 2.0))
 	hero_cfg = cfg.hero.duplicate()
 	hero_cfg.merge(hero_stats, true)
 	hero_weapon = hero_cfg.get("weapon_kind", "sabre")
@@ -290,7 +309,7 @@ func split_squad(sq: Squad) -> Squad:
 	for o in squads:
 		if o.side == sq.side and o.kind == sq.kind:
 			same += 1
-	ns.name = KIND_NAMES[sq.kind] + " " + ["I", "II", "III", "IV", "V", "VI"][mini(same, 5)]
+	ns.name = KIND_NAMES[sq.kind] + " " + ROMAN[mini(same, ROMAN.size() - 1)]
 	ns.base_name = ns.name
 	if sq.base_name == "" or sq.base_name == KIND_NAMES[sq.kind]:
 		sq.base_name = KIND_NAMES[sq.kind] + " I"
@@ -354,6 +373,7 @@ func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
 	x.cooldown = rng.randf_range(0.0, x.reload)
 	x.walk = rng.randf() * TAU
 	units.append(x)
+	_abil.init_unit(x)  # potwory
 	return x
 
 
@@ -370,6 +390,7 @@ func _make_squads(side: int, fighters: Dictionary, unit_db: Dictionary, morale: 
 		if list.is_empty():
 			continue
 		var parts := 2 if list.size() > 12 else 1
+		parts = maxi(parts, ceili(list.size() / float(maxi(int(cfg.squad.get("max_size", 40)), 4))))
 		var per := ceili(list.size() / float(parts))
 		for p in parts:
 			var sq := Squad.new()
@@ -377,7 +398,7 @@ func _make_squads(side: int, fighters: Dictionary, unit_db: Dictionary, morale: 
 			sq.side = side
 			sq.kind = g
 			sq.formation = formation if g != "cav" else ("wedge" if formation == "line" else formation)
-			sq.name = KIND_NAMES[g] + (" " + ["I", "II"][p] if parts > 1 else "")
+			sq.name = KIND_NAMES[g] + (" " + ROMAN[mini(p, ROMAN.size() - 1)] if parts > 1 else "")
 			for i in range(p * per, mini((p + 1) * per, list.size())):
 				var u := _new_unit(side, list[i], unit_db[list[i]], morale)
 				u.squad = sq
@@ -403,21 +424,43 @@ func _deploy() -> void:
 				"inf": inf.append(sq)
 				"ranged": ranged.append(sq)
 				"cav": cav.append(sq)
-		var row := func(list: Array, z: float) -> void:
-			var w := 0.0
+		# rząd oddziałów; gdy nie mieści się na szerokość pola, zawija się w kolejne szeregi w głąb
+		var max_row := float(cfg.field.width) - 14.0
+		var row := func(list: Array, z: float) -> float:
+			var lines: Array = [[]]
+			var lw := 0.0
 			for sq in list:
-				w += _squad_width(sq) + 4.0
-			var x := -w * 0.5
-			for sq in list:
-				var sw := _squad_width(sq)
-				_place_squad(sq, Vector2(x + sw * 0.5 + 2.0, z), yaw)
-				x += sw + 4.0
-		row.call(ranged, front)
-		row.call(inf, front + (7.0 if not ranged.is_empty() else 0.0) * dir)
+				var sw := _squad_width(sq) + 4.0
+				if lw + sw > max_row and not lines[lines.size() - 1].is_empty():
+					lines.append([])
+					lw = 0.0
+				lines[lines.size() - 1].append(sq)
+				lw += sw
+			var zz := z
+			for ln in lines:
+				var w := 0.0
+				for sq in ln:
+					w += _squad_width(sq) + 4.0
+				var x := -w * 0.5
+				for sq in ln:
+					var sw := _squad_width(sq)
+					_place_squad(sq, Vector2(x + sw * 0.5 + 2.0, zz), yaw)
+					x += sw + 4.0
+				zz += 7.0 * dir
+			return zz - 7.0 * dir
+		var last: float = row.call(ranged, front)
+		row.call(inf, (last + 7.0 * dir) if not ranged.is_empty() else front)
+		var flank_x := [22.0, 22.0]
 		for i in cav.size():
-			var flank := 1.0 if i % 2 == 0 else -1.0
-			var x := flank * (22.0 + (i / 2) * 10.0)
-			_place_squad(cav[i], Vector2(x, front + 3.0 * dir), yaw)
+			var fi := i % 2
+			var flank := 1.0 if fi == 0 else -1.0
+			var cw := _squad_width(cav[i])
+			var x: float = flank_x[fi]
+			if i >= 2:
+				x += cw * 0.5
+			flank_x[fi] = x + cw * 0.5 + 4.0 if i >= 2 else 22.0 + maxf(10.0, cw * 0.5 + 4.0)
+			var lim := float(cfg.field.width) * 0.5 - cw * 0.5 - 2.0
+			_place_squad(cav[i], Vector2(flank * minf(x, lim), front + 3.0 * dir), yaw)
 	if hero:
 		_place_squad(hero_squad, Vector2(0, float(cfg.field.deploy_gap) * 0.5 + 15.0), PI)
 		hero.pos = hero_squad.pos
@@ -601,6 +644,7 @@ func hero_charge() -> bool:
 
 
 func hero_shoot() -> bool:
+	_build_grid()
 	if hero == null or not hero.alive() or hero_pistol_cd > 0.0 or phase != "battle":
 		return false
 	var h: Dictionary = hero_cfg
@@ -655,15 +699,68 @@ func _cone_target(u: Unit, max_d: float, cone: float) -> Unit:
 	var f := Vector2(sin(u.facing), cos(u.facing))
 	var best: Unit = null
 	var bd := max_d
-	for e in units:
-		if e.side == u.side or not e.alive():
-			continue
+	for e in _collect(1 - u.side, u.pos, max_d):
 		var rel: Vector2 = e.pos - u.pos
 		var d := rel.length()
 		if d <= bd and absf(f.angle_to(rel)) <= cone * 0.5:
 			bd = d
 			best = e
 	return best
+
+
+# --- siatka przestrzenna ---
+
+## Buduje siatkę żywych żołnierzy (osobno dla stron). Wołana raz na krok.
+func _build_grid() -> void:
+	_grid = [{}, {}]
+	var inv := 1.0 / _cell
+	var mr := 0.4
+	var n := 0
+	for u in units:
+		if u.state == "dead" or u.state == "fled" or u.state == "burrowed":  # potwory: zakopany poza siatką
+			continue
+		n += 1
+		if u.radius > mr:
+			mr = u.radius
+		var k: int = ((floori(u.pos.x * inv) + 512) << 10) + floori(u.pos.y * inv) + 512
+		var g: Dictionary = _grid[u.side & 1]
+		var cellv = g.get(k)
+		if cellv == null:
+			g[k] = [u]
+		else:
+			cellv.append(u)
+	_max_r = mr
+	_alive_n = n
+	_grid_valid = true
+
+
+var _alive_n := 0
+var _grid_valid := false
+
+
+## Żywi żołnierze strony `side` w promieniu `radius` od punktu (z siatki).
+func _collect(side: int, p: Vector2, radius: float) -> Array:
+	var out := []
+	if not _grid_valid:
+		_build_grid()
+	var g: Dictionary = _grid[side & 1]
+	if g.is_empty():
+		return out
+	var inv := 1.0 / _cell
+	var cx := floori(p.x * inv)
+	var cy := floori(p.y * inv)
+	var rc := ceili(radius * inv)
+	var r2 := radius * radius
+	for dx in range(-rc, rc + 1):
+		var kx := (cx + dx + 512) << 10
+		for dy in range(-rc, rc + 1):
+			var cellv = g.get(kx + cy + dy + 512)
+			if cellv == null:
+				continue
+			for e in cellv:
+				if e.state != "dead" and e.state != "fled" and p.distance_squared_to(e.pos) <= r2:
+					out.append(e)
+	return out
 
 
 func counts(side: int) -> Vector2i:
@@ -696,6 +793,12 @@ func step(dt: float) -> void:
 			_reindex(sq)
 	var recover := float(cfg.morale.recover_per_sec) * dt
 	var thr := float(cfg.morale.flee_threshold)
+	_build_grid()
+	for sq in squads:
+		sq.n_alive = sq.count_alive()
+	_throttle = _alive_n >= int(_perf.get("throttle_min_units", 160))
+	_think_iv = float(_perf.get("think_interval", 0.1)) if _throttle else 0.0
+	var zone_iv := float(_perf.get("zone_interval", 0.15)) if _throttle else 0.0
 	for u in units:
 		u.swing_t += dt
 		u.hit_t += dt
@@ -704,15 +807,39 @@ func step(dt: float) -> void:
 			u.died_t += dt
 			continue
 		u.cooldown -= dt
-		u.zone = zone_at(u.pos)
+		u.zone_t -= dt
+		if u.zone_t <= 0.0:
+			var first: bool = u.zone_t < -0.5
+			u.zone = zone_at(u.pos)
+			u.zone_t = zone_iv * (float(u.id % 8 + 1) / 8.0 if first else 1.0)
 		if u.state != "flee" and u.morale > thr:
 			u.morale = minf(u.morale_max, u.morale + recover)
+	_abil.tick(self, dt)  # potwory
 	for sq in squads:
 		_squad_think(sq, dt)
 	for u in units:
 		if not u.alive():
 			continue
-		var desired: Vector2 = _hero_think(u, dt) if u.is_hero else _think(u, dt)
+		var desired: Vector2
+		if u.is_hero:
+			desired = _hero_think(u, dt)
+		else:
+			# decyzje zapadają rzadziej niż krok (rozłożone w czasie po numerze żołnierza)
+			u.think_dt += dt
+			u.think_wait -= dt
+			if u.stagger > 0.0 and _throttle:
+				u.stagger -= u.think_dt
+				u.think_dt = 0.0
+				u.desired = Vector2.ZERO
+			elif u.think_wait > 0.0:
+				pass
+			else:
+				var first_think: bool = u.think_n == 0
+				u.desired = _think(u, u.think_dt)
+				u.think_dt = 0.0
+				u.think_wait = _think_iv * (float((u.id * 7) % 10) / 10.0 if first_think else 1.0)
+				u.think_n = 1
+			desired = u.desired
 		_move(u, desired, dt)
 	_separate()
 	_check_end()
@@ -724,7 +851,12 @@ func zone_at(p: Vector2) -> String:
 			return "ford"
 	for o in obstacles:
 		if o.kind == "river":
-			if polyline_distance(p, o.pts) < o.r:
+			if not o.has("bb"):
+				var bb := Rect2((o.pts as Array)[0], Vector2.ZERO)
+				for q in o.pts:
+					bb = bb.expand(q)
+				o["bb"] = bb.grow(float(o.r))
+			if (o.bb as Rect2).has_point(p) and polyline_distance(p, o.pts) < o.r:
 				return "river"
 		elif o.kind != "hut" and o.kind != "ford" and p.distance_to(o.pos) < o.r:
 			return o.kind
@@ -1189,7 +1321,7 @@ func _think(u: Unit, dt: float) -> Vector2:
 		events.append({ "type": "flee", "unit": u })
 		return _flee(u)
 	var sq: Squad = u.squad
-	var n := sq.count_alive() - (1 if sq.kind == "hero" and hero and hero.alive() else 0)
+	var n := sq.n_alive - (1 if sq.kind == "hero" and hero and hero.alive() else 0)
 	var slot := _slot_world(sq, u.slot, maxi(n, 1))
 	var order: String = sq.order
 	var fire_ok: bool = u.ranged and sq.fire_mode != "hold" and (u.side == ENEMY or fire_at_will or sq.fire_mode == "volley")
@@ -1197,6 +1329,8 @@ func _think(u: Unit, dt: float) -> Vector2:
 	u.retarget_t -= dt
 	if u.target == null or not u.target.alive() or u.retarget_t <= 0.0:
 		u.retarget_t = float(c.retarget_interval) * rng.randf_range(0.8, 1.2)
+		if _throttle and u.think_n == 0:
+			u.retarget_t += float(u.id % 10) * 0.05
 		u.target = _pick_target(u, order, slot, fire_ok)
 	var t: Unit = u.target
 	var close := _nearest_enemy(u, float(c.ranged_min_enemy_distance)) if u.ranged else null
@@ -1245,21 +1379,28 @@ func _reach(u: Unit) -> float:
 
 func _pick_target(u: Unit, order: String, slot: Vector2, fire_ok: bool) -> Unit:
 	var sqc: Dictionary = cfg.squad
+	var prefer = u.squad.target_squad if order == "attack" else null
+	var radius := float(_perf.get("target_radius", 14.0))
+	var limited := false
+	var lim := 0.0
+	if order == "hold":
+		lim = _range_of(u) if (u.ranged and fire_ok) else float(sqc.hold_engage_radius)
+		radius = lim
+		limited = true
+	elif order == "move" or order == "follow":
+		lim = _range_of(u) if (u.ranged and fire_ok and order == "follow") else float(sqc.self_defense_radius)
+		radius = lim
+		limited = true
+	var slot_d := 0.0
+	if order == "hold":
+		slot_d = slot.distance_to(u.pos)
+	var cands := _collect(1 - u.side, u.pos, radius + slot_d)
 	var best: Unit = null
 	var best_score := INF
-	var prefer = u.squad.target_squad if order == "attack" else null
-	for e in units:
-		if e.side == u.side or not e.alive():
-			continue
+	for e in cands:
 		var d := u.pos.distance_to(e.pos)
-		if order == "hold":
-			var lim := _range_of(u) if (u.ranged and fire_ok) else float(sqc.hold_engage_radius)
-			if slot.distance_to(e.pos) > lim and d > lim:
-				continue
-		elif order == "move" or order == "follow":
-			var lim2 := _range_of(u) if (u.ranged and fire_ok and order == "follow") else float(sqc.self_defense_radius)
-			if d > lim2:
-				continue
+		if limited and d > lim and (order != "hold" or slot.distance_to(e.pos) > lim):
+			continue
 		var score := d
 		if prefer != null and e.squad == prefer:
 			score -= 30.0
@@ -1273,26 +1414,88 @@ func _pick_target(u: Unit, order: String, slot: Vector2, fire_ok: bool) -> Unit:
 		if score < best_score:
 			best_score = score
 			best = e
+	if best == null and not limited:
+		return _squad_focus(u.squad, prefer)
+	return best
+
+
+## Daleki cel całego oddziału (gdy nikt nie jest w pobliżu): najbliższy żołnierz
+## wskazanego oddziału albo najbliższy wróg. Odświeżany co kilka dziesiątych sekundy.
+func _squad_focus(sq: Squad, prefer) -> Unit:
+	if sq.focus != null and sq.focus.alive() and time < sq.focus_until:
+		return sq.focus
+	var ctr := sq.pos
+	var best: Unit = null
+	var bd := INF
+	var pool: Array = prefer.units if prefer != null else units
+	for e in pool:
+		if e.side == sq.side or not e.alive():
+			continue
+		var d := ctr.distance_squared_to(e.pos)
+		if d < bd:
+			bd = d
+			best = e
+	if best == null and prefer != null:
+		return _squad_focus_any(sq)
+	sq.focus = best
+	sq.focus_until = time + float(_perf.get("focus_interval", 0.5))
+	return best
+
+
+func _squad_focus_any(sq: Squad) -> Unit:
+	var best: Unit = null
+	var bd := INF
+	for e in units:
+		if e.side != sq.side and e.alive():
+			var d := sq.pos.distance_squared_to(e.pos)
+			if d < bd:
+				bd = d
+				best = e
 	return best
 
 
 func _is_isolated(e: Unit) -> bool:
 	var r := float(c.isolation_radius)
-	for o in units:
-		if o != e and o.side == e.side and o.alive() and o.pos.distance_to(e.pos) < r:
+	for o in _collect(e.side, e.pos, r):
+		if o != e:
 			return false
 	return true
 
 
+## Najbliższy żywy wróg w promieniu max_d: pierścienie komórek siatki od środka,
+## z wcześniejszym wyjściem, gdy dalsze pierścienie nie mogą być bliżej.
 func _nearest_enemy(u: Unit, max_d: float) -> Unit:
+	if not _grid_valid:
+		_build_grid()
+	var g: Dictionary = _grid[(1 - u.side) & 1]
+	if g.is_empty():
+		return null
+	var inv := 1.0 / _cell
+	var p := u.pos
+	var cx := floori(p.x * inv)
+	var cy := floori(p.y * inv)
+	var rmax := mini(ceili(max_d * inv), ceili((half_w + half_d) * 2.0 * inv) + 2)
 	var best: Unit = null
-	var bd := max_d
-	for e in units:
-		if e.side != u.side and e.alive():
-			var d := u.pos.distance_to(e.pos)
-			if d <= bd:
-				bd = d
-				best = e
+	var bd2 := max_d * max_d
+	for ring in rmax + 1:
+		if best != null:
+			var lo := (ring - 1) * _cell
+			if lo > 0.0 and lo * lo > bd2:
+				break
+		for dx in range(-ring, ring + 1):
+			var kx := (cx + dx + 512) << 10
+			var step_y := 1 if (absi(dx) == ring or ring == 0) else 2 * ring
+			var dy := -ring
+			while dy <= ring:
+				var cellv = g.get(kx + cy + dy + 512)
+				if cellv != null:
+					for e in cellv:
+						if e.state != "dead" and e.state != "fled":
+							var d2 := p.distance_squared_to(e.pos)
+							if d2 <= bd2:
+								bd2 = d2
+								best = e
+				dy += step_y
 	return best
 
 
@@ -1349,40 +1552,51 @@ func _move(u: Unit, desired: Vector2, dt: float) -> void:
 		u.pos.y = clampf(u.pos.y, -half_d, half_d)
 
 
-## Rozsuwanie postaci. Bohater przejeżdża przez swoich (to oni ustępują).
+## Rozsuwanie postaci (sąsiednie komórki siatki). Bohater przejeżdża przez swoich.
 func _separate() -> void:
-	var n := units.size()
-	for i in n:
-		var a: Unit = units[i]
-		if not a.alive():
+	_build_grid()
+	var inv := 1.0 / _cell
+	var rc := ceili((_max_r * 2.0) * inv)
+	var g0: Dictionary = _grid[0]
+	var g1: Dictionary = _grid[1]
+	for a in units:
+		if a.state == "dead" or a.state == "fled" or a.state == "burrowed":
 			continue
-		for j in range(i + 1, n):
-			var b: Unit = units[j]
-			if not b.alive():
-				continue
-			var rel := b.pos - a.pos
-			var minr := a.radius + b.radius
-			var d2 := rel.length_squared()
-			if d2 >= minr * minr:
-				continue
-			var d := sqrt(d2)
-			var nrm := rel / d if d > 0.0001 else Vector2(1, 0)
-			var push: float = minr - d
-			var wa := 0.5
-			if a.is_hero and a.side == b.side:
-				wa = 0.0
-			elif b.is_hero and a.side == b.side:
-				wa = 1.0
-			elif a.mounted != b.mounted:
-				wa = 0.25 if a.mounted else 0.75
-			a.pos -= nrm * push * wa
-			b.pos += nrm * push * (1.0 - wa)
+		var cx := floori(a.pos.x * inv)
+		var cy := floori(a.pos.y * inv)
+		for g in [g0, g1]:
+			for dx in range(-rc, rc + 1):
+				var kx := (cx + dx + 512) << 10
+				for dy in range(-rc, rc + 1):
+					var cellv = g.get(kx + cy + dy + 512)
+					if cellv == null:
+						continue
+					for b in cellv:
+						if b.id <= a.id or b.state == "dead" or b.state == "fled":
+							continue
+						var rel: Vector2 = b.pos - a.pos
+						var minr: float = a.radius + b.radius
+						var d2 := rel.length_squared()
+						if d2 >= minr * minr:
+							continue
+						var d := sqrt(d2)
+						var nrm := rel / d if d > 0.0001 else Vector2(1, 0)
+						var push: float = minr - d
+						var wa := 0.5
+						if a.is_hero and a.side == b.side:
+							wa = 0.0
+						elif b.is_hero and a.side == b.side:
+							wa = 1.0
+						elif a.mounted != b.mounted:
+							wa = 0.25 if a.mounted else 0.75
+						a.pos -= nrm * push * wa
+						b.pos += nrm * push * (1.0 - wa)
 
 
 func _melee(u: Unit, t: Unit) -> void:
 	u.cooldown = u.reload * rng.randf_range(0.85, 1.15)
 	u.swing_t = 0.0
-	var att := u.attack * (float(c.ranged_melee_factor) if u.ranged else 1.0)
+	var att := u.attack * (float(c.ranged_melee_factor) if u.ranged else 1.0) * _abil.swarm_mult(u)  # potwory
 	var def_mult := 1.0
 	if t.squad != null and t.squad.kind != "hero":
 		def_mult = float(cfg.formations[t.squad.formation].def_mult)
@@ -1450,7 +1664,8 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 	events.append({ "type": "shot", "unit": u, "from": u.pos, "to": to, "hit": hit, "volley": volley })
 	if hit:
 		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
-		_damage(t, BattleRules.ranged_damage(attack, t.defense, rand, c), u, false)
+		_damage(t, BattleRules.ranged_damage(attack, t.defense * _abil.def_mult(u), rand, c), u, false)
+	_abil.after_shot(self, u, t, to, hit)  # potwory
 
 
 func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> void:
@@ -1467,18 +1682,7 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> vo
 	t.target = null
 	src.kills += 1
 	events.append({ "type": "death", "unit": t, "by": src })
-	for o in units:
-		if not o.alive() or o.is_hero:
-			continue
-		if o.side == t.side:
-			if t.is_leader or t.is_hero:
-				o.morale -= float(m.leader_death)
-			elif (t.is_bearer or t.is_companion) and o.squad == t.squad:
-				o.morale -= float(cfg.squad.banner_death_morale)
-			elif o.pos.distance_to(t.pos) < float(m.nearby_radius):
-				o.morale -= float(m.nearby_death)
-		elif o.pos.distance_to(t.pos) < float(m.nearby_radius):
-			o.morale = minf(o.morale_max, o.morale + float(m.nearby_death) * 0.3)
+	_death_morale(t)
 	if t.is_companion and t.squad != null and t.squad.commander == t:
 		t.squad.commander = null
 		t.squad.auto = false
@@ -1491,6 +1695,32 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> vo
 				break
 		t.is_bearer = false
 		events.append({ "type": "banner", "squad": t.squad })
+
+
+## Śmierć żołnierza wstrząsa swoimi (dowódca/bohater: wszystkimi; chorąży: oddziałem;
+## inni: pobliskimi) i dodaje otuchy wrogom wokół.
+func _death_morale(t: Unit) -> void:
+	var m: Dictionary = cfg.morale
+	var radius := float(m.nearby_radius)
+	var done := {}
+	if t.is_leader or t.is_hero:
+		for o in units:
+			if o.alive() and not o.is_hero and o.side == t.side:
+				o.morale -= float(m.leader_death)
+				done[o] = true
+	elif (t.is_bearer or t.is_companion) and t.squad != null:
+		for o in t.squad.units:
+			if o.alive() and not o.is_hero and o.side == t.side:
+				o.morale -= float(cfg.squad.banner_death_morale)
+				done[o] = true
+	for side in 2:
+		for o in _collect(side, t.pos, radius):
+			if o.is_hero or done.has(o):
+				continue
+			if o.side == t.side:
+				o.morale -= float(m.nearby_death)
+			else:
+				o.morale = minf(o.morale_max, o.morale + float(m.nearby_death) * 0.3)
 
 
 func _check_end() -> void:

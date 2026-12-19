@@ -152,7 +152,7 @@ static func pick_target(faction: String, from: Vector2, retake_only: bool, ctx: 
 		if not (l.type in c.get("target_types", ["town"])) or busy.has(id):
 			continue
 		var own := owner_of(id, ctx.owners, locs)
-		if own == faction:
+		if own == faction or own == "pomiot":
 			continue
 		if retake_only:
 			if l.faction != faction:

@@ -18,6 +18,8 @@ static func build(field: TerrainField, data: Dictionary, avoid: Array[Vector2]) 
 	gmat.shader = load("res://shaders/terrain.gdshader")
 	gmat.set_shader_parameter("noise_tex", noise)
 	gmat.set_shader_parameter("bounds", bounds)
+	var tc: Dictionary = field.geo.terrain
+	gmat.set_shader_parameter("cold_range", Vector2(float(tc.get("cold_from_z", -12.0)), float(tc.get("cold_to_z", -50.0))))
 	gmat.set_shader_parameter("mask_tex", field.mask_texture)
 	gmat.set_shader_parameter("mask_origin", field.origin)
 	gmat.set_shader_parameter("mask_size", field.extent)
@@ -45,6 +47,9 @@ static func build(field: TerrainField, data: Dictionary, avoid: Array[Vector2]) 
 
 	for f in _forests(field, data.get("forests", {}), avoid):
 		root.add_child(f)
+	var bridges := _bridges(field)
+	if bridges != null:
+		root.add_child(bridges)
 	return root
 
 
@@ -97,16 +102,19 @@ static func _forests(field: TerrainField, cfg: Dictionary, avoid: Array[Vector2]
 	var leafy_cols: Array[Color] = []
 	var attempts := 0
 	var made := 0
-	while made < clusters and attempts < clusters * 60:
+	while made < clusters and attempts < clusters * 250:
 		attempts += 1
 		var c := Vector2(rng.randf_range(geo.min_x, geo.max_x), rng.randf_range(geo.min_z, geo.max_z))
-		var south := (c.y - geo.min_z) / (geo.max_z - geo.min_z)
+		# szerokość geograficzna liczona względem pierwotnej mapy (północ za jej granicą = 0)
+		var south := clampf((c.y - TerrainField.OLD_MIN_Z) / (geo.max_z - TerrainField.OLD_MIN_Z), 0.0, 1.0)
 		if rng.randf() < south * bias * 1.4 or not field.is_dry(c.x, c.y) or _near(c, avoid, keep):
 			continue
 		made += 1
 		var r := rng.randf_range(rad[0], rad[1])
 		# na północy więcej sosen, na południu drzew liściastych
 		var pine_share := lerpf(0.75, 0.2, south)
+		if c.y < TerrainField.OLD_MIN_Z:
+			pine_share = lerpf(0.75, 0.93, clampf((TerrainField.OLD_MIN_Z - c.y) / 30.0, 0.0, 1.0))
 		for i in rng.randi_range(per[0], per[1]):
 			var p := c + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * r
 			if not field.is_dry(p.x, p.y) or _near(p, avoid, keep * 0.7):
@@ -122,6 +130,36 @@ static func _forests(field: TerrainField, cfg: Dictionary, avoid: Array[Vector2]
 				leafy.append(xf)
 				leafy_cols.append(tint)
 	return [_multimesh(_pine_mesh(), pines, pine_cols, "Pines"), _multimesh(_leafy_mesh(), leafy, leafy_cols, "LeafyTrees")]
+
+
+## Drewniane mosty na grobli: deski i pale wzdłuż każdego odcinka brodu.
+static func _bridges(field: TerrainField) -> MeshInstance3D:
+	var geo := field.geo
+	if geo.causeways.is_empty():
+		return null
+	var b := MeshBuilder.new()
+	var plank := Color("8a6a40")
+	var post := Color("5b3d24")
+	for c in geo.causeways:
+		var pts: PackedVector2Array = c.points
+		var hw: float = c.width * 0.5
+		for i in range(1, pts.size()):
+			var a := pts[i - 1]
+			var d := pts[i] - a
+			var len := d.length()
+			var rot := -atan2(d.y, d.x)
+			var mid := a + d * 0.5
+			b.box(Vector3(len, 0.06, c.width * 0.55), plank, Vector3(mid.x, field.height_at(mid.x, mid.y) + 0.07, mid.y), rot)
+			var n := int(len / 1.2)
+			for k in n + 1:
+				var q := a + d * (float(k) / maxf(n, 1))
+				var side := Vector2(-d.y, d.x).normalized() * hw * 0.5
+				for sgn in [-1.0, 1.0]:
+					var pp: Vector2 = q + side * sgn
+					b.cylinder(0.06, 0.55, post, Vector3(pp.x, field.height_at(pp.x, pp.y) + 0.2, pp.y), -1.0, 5)
+	var inst := b.instance()
+	inst.name = "Bridges"
+	return inst
 
 
 static func _multimesh(mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color], node_name: String) -> MultiMeshInstance3D:

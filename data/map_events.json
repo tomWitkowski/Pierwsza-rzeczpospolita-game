@@ -733,6 +733,38 @@
           "outcome": { "text": "Starzec kiwa głową z uśmiechem. — Zawsze to samo. Młodzi nie mają czasu. A potem się dziwią, że wojna wraca.", "morale": 0 }
         }
       ]
+    },
+    {
+      "id": "wesele_szlacheckie",
+      "kicker": "Przy dworze",
+      "title": "Wesele szlacheckie",
+      "text": "Z dworu za sadem niesie się muzyka, a przed bramą stoi rząd karoc i koni. Pan młody, drobny szlachcic w żupanie, macha do was kapeluszem. — Panowie rycerze! Przy takim weselu żaden szabelnik nie może przejechać suchą gębą!",
+      "weight": 7,
+      "cooldown_hours": 200,
+      "conditions": { "near_faction": ["rp"], "near_dist": 15, "near_type": ["village", "town"], "min_day": 3 },
+      "choices": [
+        {
+          "text": "Zasiąść do stołu i wznieść toast",
+          "hint": "−10 racji, sława",
+          "requires": { "food": 10 },
+          "roll": {
+            "chance": 0.75,
+            "win": { "text": "Biesiada trwa do rana. Wasza wesoła kompania trafia w serca gości: ktoś opowiada o was przez pół powiatu, a gospodarz wciska wam w dłoń sakiewkę na drogę.", "food": -10, "gold": 40, "fame": 3, "morale": 6, "relation": { "rp": 4 } },
+            "lose": { "text": "Wino leje się strumieniami, a w końcu jakiś zakrapiany kuzyn zaczyna kłótnię o stary zajazd. Kończy się na pięściach, ale gospodarz wybacza i wyprawia was z dworu.", "food": -10, "morale": 3, "fame": 1, "wound": 1 }
+          }
+        },
+        {
+          "text": "Złożyć życzenia i dać prezent",
+          "hint": "−30 zł",
+          "requires": { "gold": 30 },
+          "outcome": { "text": "Młoda para dziękuje za srebrny puchar, a pan ojciec przy wszystkich chwali was jako ludzi honoru. Przy okazji ktoś mówi o ochotnikach z pobliskich wsi.", "gold": -30, "fame": 2, "relation": { "rp": 3 }, "join": { "czeladz": 2 } }
+        },
+        {
+          "text": "Pogratulować i jechać dalej",
+          "hint": "bez kosztów",
+          "outcome": { "text": "Skłaniacie się, życzycie zdrowia i jedziecie. Przy takiej wojnie szkoda każdej godziny.", "morale": 0 }
+        }
+      ]
     }
   ]
 }

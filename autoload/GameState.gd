@@ -35,6 +35,7 @@ var next_det_id: int = 1
 var event_hours: float = 0.0           # godziny podróży od ostatniego losowania zdarzenia
 var event_seen: Dictionary = {}        # id zdarzenia -> godzina gry ostatniego wystąpienia
 var event_last: String = ""            # ostatnie zdarzenie (nie powtarza się z rzędu)
+var world_state: Dictionary = {}       # WorldEvents: cooldowny, modyfikatory cen, pożary (zdarzenia świata)
 var cargo: Dictionary = {}             # towar -> sztuki w taborze (kupiectwo)
 var market_pressure: Dictionary = {}   # location_id -> { towar: presja } (kupno podnosi, sprzedaż obniża)
 var price_memory: Dictionary = {}      # towar -> { location_id: { "sell": zł, "day": n } } ostatnio widziane ceny
@@ -48,6 +49,13 @@ var chronicle_log: Array = []          # wpisy kroniki: { day, id, title, text, 
 var chronicle_flags: Dictionary = {}   # flaga -> do którego dnia trwa (np. panika)
 var sieges: Dictionary = {}            # location_id -> { army, day }
 var parties_dirty: bool = false        # mapa ma dosynchronizować żetony oddziałów
+
+# --- Pomiot (logic/Infection.gd) ---
+var infection: Dictionary = {}         # location_id -> poziom zakażenia 0..1
+var infection_prev: Dictionary = {}    # location_id -> frakcja, która władała miejscem przed Pomiotem
+var infection_shield: Dictionary = {}  # location_id -> dzień, do którego zaraza tam nie wraca
+var nest_down_until: int = 0           # do tego dnia gniazdo milczy (po pokonaniu Matki)
+var infection_started: bool = false    # początkowe zajęcia (Aalborg, Skagen) już wykonane
 
 ## Bitwa w toku (nie trafia do zapisu): { source, enemy_id, enemy_name, enemy_faction, enemy_units, terrain }
 var pending_battle: Dictionary = {}
@@ -78,6 +86,11 @@ func new_game() -> void:
 	map_parties = []
 	next_party_id = 1
 	parties_seeded = false
+	infection = {}
+	infection_prev = {}
+	infection_shield = {}
+	nest_down_until = 0
+	infection_started = false
 	raided_until = {}
 	spawn_hours = 0.0
 	immune_until = 0.0
@@ -90,6 +103,7 @@ func new_game() -> void:
 	event_hours = 0.0
 	event_seen = {}
 	event_last = ""
+	world_state = {}
 	cargo = {}
 	market_pressure = {}
 	price_memory = {}
@@ -101,6 +115,7 @@ func new_game() -> void:
 	chronicle_log = []
 	chronicle_flags = {}
 	sieges = {}
+	Infection.ensure_start(self)
 	rng.seed = int(Time.get_unix_time_from_system())
 	in_game = true
 	EventBus.new_game_started.emit()
@@ -138,7 +153,7 @@ func relation(faction_id: String) -> int:
 
 ## Czy oddziały tej strony napadają na gracza.
 func is_hostile(faction_id: String) -> bool:
-	if faction_id == "bandy":
+	if faction_id == "bandy" or faction_id == "pomiot":
 		return true
 	if faction_id == player_faction:
 		return false
@@ -147,13 +162,13 @@ func is_hostile(faction_id: String) -> bool:
 
 ## Skutki walki ze stroną (nie z bandą): spadek stosunków, a jej wrogowie są wdzięczni.
 func _battle_politics(faction_id: String) -> void:
-	if faction_id == "" or faction_id == "bandy" or faction_id == player_faction:
+	if faction_id == "" or faction_id == "bandy" or faction_id == "pomiot" or faction_id == player_faction:
 		return
 	var mp: Dictionary = DataDB.battle.map_parties
 	faction_relations[faction_id] = clampi(relation(faction_id) - int(mp.get("attack_relation_penalty", 6)), -100, 100)
 	var rels: Dictionary = DataDB.get_faction(faction_id).get("relations", {})
 	for f in rels:
-		if f != player_faction and f != "bandy" and int(rels[f]) <= -40:
+		if f != player_faction and f != "bandy" and f != "pomiot" and int(rels[f]) <= -40:
 			faction_relations[f] = clampi(relation(f) + int(mp.get("enemy_of_enemy_bonus", 2)), -100, 100)
 
 
@@ -180,6 +195,67 @@ func now_hours() -> float:
 func _chronicle_day() -> void:
 	for entry in Chronicle.on_new_day(self):
 		EventBus.chronicle_event.emit(entry)
+	_infection_day()
+	_world_events_day()
+
+
+## Zdarzenia świata (bunt chłopów, jarmark, pożar...) na nowy dzień: toast i wieść w oknie kroniki.
+func _world_events_day() -> void:
+	for r in WorldEvents.step_day(self, DataDB.world_events, rng):
+		EventBus.notify.emit(String(r.toast), String(r.kind_ui))
+		var entry := { "day": day, "id": "%s_%d" % [r.id, day], "kind": "event", "kicker": "Wieści z kraju",
+			"title": r.title, "text": r.text }
+		Chronicle.add_log(self, entry)
+		EventBus.chronicle_event.emit(entry)
+		parties_dirty = true
+
+
+## Pomiot na nowy dzień: zaraza się rozlewa, grody padają, rój rusza na wyprawę.
+func _infection_day() -> void:
+	for e in Infection.step_day(self):
+		if e.type == "fell":
+			var nm: String = DataDB.get_location(e.loc).get("name", e.loc)
+			var entry := { "day": day, "id": "fell_%s_%d" % [e.loc, day], "kind": "war", "kicker": "Wieści z północy",
+				"title": "%s zniknęło pod Pomiotem" % nm,
+				"text": "Zaraza z gniazda zalała %s. Mury stoją, ale ludzie w nich już nie są sobą. Od dziś miejsce należy do Pomiotu." % nm }
+			Chronicle.add_log(self, entry)
+			EventBus.chronicle_event.emit(entry)
+			parties_dirty = true
+	var a := Infection.launch(self, rng)
+	if not a.is_empty():
+		next_party_id += 1
+		map_parties.append(a)
+		parties_dirty = true
+		var target: String = DataDB.get_location(String(a.goal)).get("name", "")
+		notify_war("%s wypełza i rusza na %s." % [a.name, target], "warn")
+		Chronicle.add_log(self, { "day": day, "id": "march_%d" % int(a.id), "kind": "war",
+			"title": "%s ruszył na %s" % [a.name, target], "text": "Z północy ciągnie rój. Cel: %s." % target })
+
+
+## Gracz pokonał załogę zajętego przez Pomiot miejsca (albo Matkę w gniazdzie).
+func infection_victory(loc_id: String) -> void:
+	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
+	if Infection.is_nest(loc_id):
+		var r := Infection.nest_defeated(self)
+		fame += int(r.fame)
+		faction_relations[r.defender] = clampi(relation(r.defender) + int(r.relation), -100, 100)
+		notify_war("Matka Roju padła! Gniazdo zamilkło, a zaraza zaczyna ustępować.", "good")
+		Chronicle.add_log(self, { "day": day, "id": "nest_%d" % day, "kind": "war", "title": "Matka Roju zabita",
+			"text": "Zniszczyłeś Matkę w gniazdzie. Rój traci rozum i przez dłuższy czas nie wyjdzie z nor." })
+	else:
+		var r := Infection.retake(self, loc_id)
+		if r.is_empty():
+			return
+		fame += int(r.fame)
+		faction_relations[r.defender] = clampi(relation(r.defender) + int(r.defender_relation), -100, 100)
+		if r.to != r.defender:
+			faction_relations[r.to] = clampi(relation(r.to) + int(r.relation), -100, 100)
+		var owner_name: String = DataDB.get_faction(r.to).get("name", r.to)
+		notify_war("Odbito gród %s! Wraca pod władzę: %s." % [nm, owner_name], "good")
+		Chronicle.add_log(self, { "day": day, "id": "retake_%s_%d" % [loc_id, day], "kind": "war", "title": "Odbito %s" % nm,
+			"text": "Rozbiłeś załogę Pomiotu w %s. Zaraza zaczyna się cofać, a miasto wraca do: %s." % [nm, owner_name] })
+	parties_dirty = true
+	EventBus.party_changed.emit()
 
 
 ## Krok wojny armii o dh godzin (woła mapa po przesunięciu oddziałów).
@@ -423,12 +499,12 @@ func trade_pressure(location_id: String, good_id: String) -> int:
 
 
 func trade_buy_total(location_id: String, good_id: String, n: int) -> int:
-	return Trade.buy_total(DataDB.goods_cfg, good_id, DataDB.get_location(location_id), trade_pressure(location_id, good_id),
+	return Trade.buy_total(WorldEvents.goods_cfg_for(DataDB.goods_cfg, world_state, location_id, day), good_id, DataDB.get_location(location_id), trade_pressure(location_id, good_id),
 			n, day, relation(DataDB.get_location(location_id).get("faction", "")), trade_discount(), is_raided(location_id))
 
 
 func trade_sell_total(location_id: String, good_id: String, n: int) -> int:
-	return Trade.sell_total(DataDB.goods_cfg, good_id, DataDB.get_location(location_id), trade_pressure(location_id, good_id),
+	return Trade.sell_total(WorldEvents.goods_cfg_for(DataDB.goods_cfg, world_state, location_id, day), good_id, DataDB.get_location(location_id), trade_pressure(location_id, good_id),
 			n, day, relation(DataDB.get_location(location_id).get("faction", "")), trade_discount(), is_raided(location_id))
 
 
@@ -703,12 +779,14 @@ func _quest_band_beaten(band_id: int) -> void:
 # --- werbunek ---
 
 func recruit_pool(location_id: String) -> Dictionary:
+	if WorldEvents.pool_blocked(world_state, location_id, day):
+		return {}
 	var cfg := DataDB.economy()
 	var week := Economy.week_of(day, cfg)
 	var entry: Dictionary = recruit_pools.get(location_id, {})
 	if entry.is_empty() or int(entry.get("week", -1)) != week:
 		var loc := DataDB.get_location(location_id)
-		var units := DataDB.units_of_faction(location_faction(location_id))
+		var units := DataDB.units_of_faction(location_faction(location_id)).filter(func(u): return Infection.recruitable(u))
 		entry = { "week": week, "units": Economy.generate_pool(loc, units, week, cfg) }
 		recruit_pools[location_id] = entry
 	return entry.units
@@ -724,6 +802,8 @@ func recruit(location_id: String, unit_id: String, n: int = 1) -> String:
 	var loc := DataDB.get_location(location_id)
 	if not Economy.can_recruit_from(relation(location_faction(location_id)), DataDB.economy()):
 		return "Tutejsi nie chcą służyć pod twoją chorągwią."
+	if not Infection.recruitable(DataDB.get_unit(unit_id)):
+		return "Tych nikt nie najmie."
 	var pool := recruit_pool(location_id)
 	var available := int(pool.get(unit_id, 0))
 	n = mini(n, available)
@@ -766,6 +846,7 @@ func food_bundle_price(location_id: String) -> int:
 	var rel := relation(location_faction(location_id))
 	# ceny: handel bohatera i stosunki z panami miasta (-100..100 -> +15%..-15%)
 	var mult := (1.0 - trade_discount()) * (1.0 - rel * 0.0015)
+	mult *= WorldEvents.food_mult(world_state, location_id, day)
 	return maxi(1, int(round(Economy.food_bundle_price(loc.get("type", "town"), DataDB.economy()) * mult)))
 
 
@@ -867,8 +948,11 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	var e := find_map_party(eid)
 	if not e.is_empty():
 		if result.won:
+			Infection.on_army_beaten(self, e)
 			Chronicle.on_army_beaten(self, e)
 			map_parties.erase(e)
+			if String(e.get("garrison_of", "")) != "":
+				infection_victory(String(e.garrison_of))
 			_quest_band_beaten(eid)
 		else:
 			var units_left: Dictionary = e.units
@@ -952,9 +1036,15 @@ func to_dict() -> Dictionary:
 		"chronicle_log": chronicle_log.duplicate(true),
 		"chronicle_flags": chronicle_flags.duplicate(),
 		"sieges": sieges.duplicate(true),
+		"infection": infection.duplicate(),
+		"infection_prev": infection_prev.duplicate(),
+		"infection_shield": infection_shield.duplicate(),
+		"nest_down_until": nest_down_until,
+		"infection_started": infection_started,
 		"event_hours": event_hours,
 		"event_seen": event_seen.duplicate(),
 		"event_last": event_last,
+		"world_state": world_state.duplicate(true),
 		"cargo": cargo.duplicate(),
 		"market_pressure": market_pressure.duplicate(true),
 		"price_memory": price_memory.duplicate(true),
@@ -1041,12 +1131,24 @@ func from_dict(d: Dictionary) -> void:
 	var sg: Dictionary = d.get("sieges", {})
 	for k in sg:
 		sieges[k] = { "army": int(sg[k].get("army", -1)), "day": int(sg[k].get("day", 0)) }
+	infection = {}
+	var inf: Dictionary = d.get("infection", {})
+	for k in inf:
+		infection[k] = float(inf[k])
+	infection_prev = {}
+	var ip: Dictionary = d.get("infection_prev", {})
+	for k in ip:
+		infection_prev[k] = String(ip[k])
+	infection_shield = _int_dict(d.get("infection_shield", {}))
+	nest_down_until = int(d.get("nest_down_until", 0))
+	infection_started = bool(d.get("infection_started", false))
 	event_hours = float(d.get("event_hours", 0.0))
 	event_seen = {}
 	var es: Dictionary = d.get("event_seen", {})
 	for k in es:
 		event_seen[k] = float(es[k])
 	event_last = String(d.get("event_last", ""))
+	world_state = d.get("world_state", {}).duplicate(true)
 	cargo = _int_dict(d.get("cargo", {}))
 	market_pressure = {}
 	var mpr: Dictionary = d.get("market_pressure", {})

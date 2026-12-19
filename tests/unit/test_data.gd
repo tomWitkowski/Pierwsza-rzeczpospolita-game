@@ -26,7 +26,7 @@ func test_upgrade_lines_from_design():
 
 
 func test_map_has_many_locations():
-	assert_between(DataDB.locations.size(), 25, 40)
+	assert_between(DataDB.locations.size(), 25, 60)
 
 
 func test_validator_catches_broken_upgrade():

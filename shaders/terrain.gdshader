@@ -15,6 +15,8 @@ uniform vec3 sand_color : source_color = vec3(0.80, 0.76, 0.60);
 uniform vec3 earth_color : source_color = vec3(0.42, 0.33, 0.22);
 uniform vec3 seabed_color : source_color = vec3(0.30, 0.36, 0.30);
 uniform float cloud_strength = 0.22;
+uniform vec2 cold_range = vec2(-12.0, -50.0);   // z, od którego ziemia robi się chłodniejsza, i z pełnego chłodu
+uniform vec3 cold_color : source_color = vec3(0.40, 0.50, 0.38);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -26,13 +28,15 @@ void vertex() {
 
 void fragment() {
 	vec2 wp = world_pos.xz;
-	float span = bounds.w - bounds.y;
-	float t = clamp((wp.y - bounds.y) / span, 0.0, 1.0);
+	// szerokość geograficzna liczona od pierwotnej północnej granicy mapy (z = -8)
+	float t = clamp((wp.y + 8.0) / 78.0, 0.0, 1.0);
 	float n_large = texture(noise_tex, wp * 0.018).r;
 	float n_small = texture(noise_tex, wp * 0.21).r;
 	float n_grain = texture(noise_tex, wp * 1.3).r;
 
 	vec3 col = mix(north_color, south_color, smoothstep(0.12, 0.9, t + (n_large - 0.5) * 0.35));
+	float cold = smoothstep(cold_range.x, cold_range.y, wp.y);
+	col = mix(col, cold_color, cold * 0.55);
 	col = mix(col, hill_color, smoothstep(0.45, 1.1, world_pos.y) * 0.6);
 	col *= 0.86 + 0.28 * n_small;
 	col *= 0.94 + 0.12 * n_grain;
