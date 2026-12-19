@@ -13,14 +13,14 @@ const SEA_FLOOR := -1.3
 const RIVER_BED := 0.02
 const HILL_AMP := 1.1
 const LAND_BASE := 0.32
-const OLD_MIN_Z := -8.0       # północna granica pierwotnej mapy (skala szerokości geograficznej)
+const STEPPE_FROM_Z := -2.0   # domyślnie: od tej szerokości (z) ziemia robi się płaska jak step; nadpisuje map.json terrain.steppe_from_z
 
 static var _cache: TerrainField
 
 var geo: MapGeo
 var origin := Vector2.ZERO    # (x, z) lewego górnego rogu obszaru
 var extent := Vector2.ZERO    # rozmiar obszaru w jednostkach
-var mask: Image               # R = ląd, G = rzeka (wygładzone)
+var mask: Image               # R = ląd, G = rzeka, B = bagno (wygładzone)
 var mask_texture: ImageTexture
 var nx := 0                   # liczba wierzchołków siatki w x
 var nz := 0
@@ -30,7 +30,8 @@ var _detail: FastNoiseLite
 
 
 static func shared(p_geo: MapGeo, locations: Array) -> TerrainField:
-	if _cache == null or _cache.geo.coastline != p_geo.coastline or _cache.geo.seas.size() != p_geo.seas.size() or _cache.geo.min_z != p_geo.min_z:
+	if _cache == null or _cache.geo.coastline != p_geo.coastline or _cache.geo.seas != p_geo.seas or _cache.geo.min_z != p_geo.min_z \
+			or _cache.geo.max_z != p_geo.max_z or _cache.geo.min_x != p_geo.min_x or _cache.geo.max_x != p_geo.max_x or _cache.geo.isles != p_geo.isles:
 		_cache = TerrainField.new(p_geo, locations)
 	return _cache
 
@@ -57,11 +58,14 @@ func _build_mask(locations: Array) -> void:
 	var h := int(extent.y * MASK_RES)
 	var land := PackedByteArray()
 	land.resize(w * h)
-	for px in w:
-		var x := origin.x + (px + 0.5) / MASK_RES
-		var rows := clampi(int(floor((geo.coast_z(x) - origin.y) * MASK_RES - 0.5)) + 1, 0, h)
-		for pz in rows:
-			land[pz * w + px] = 255
+	if geo.coastline.is_empty():
+		land.fill(255)
+	else:
+		for px in w:
+			var x := origin.x + (px + 0.5) / MASK_RES
+			var rows := clampi(int(floor((geo.coast_z(x) - origin.y) * MASK_RES - 0.5)) + 1, 0, h)
+			for pz in rows:
+				land[pz * w + px] = 255
 	for poly in geo.peninsulas:
 		_fill_polygon(land, w, h, poly, 255)
 	for poly in geo.seas:
@@ -104,15 +108,23 @@ func _build_mask(locations: Array) -> void:
 					if v > river[k]:
 						river[k] = v
 	var river_img := Image.create_from_data(w, h, false, Image.FORMAT_L8, river)
+	var marsh := PackedByteArray()
+	marsh.resize(w * h)
+	for poly in geo.marshes:
+		_fill_polygon(marsh, w, h, poly, 255)
+	var marsh_img := Image.create_from_data(w, h, false, Image.FORMAT_L8, marsh)
+	if not geo.marshes.is_empty():
+		_blur(marsh_img, 8)
 
 	var rgba := PackedByteArray()
 	rgba.resize(w * h * 4)
 	var ld := land_img.get_data()
 	var rd := river_img.get_data()
+	var md := marsh_img.get_data()
 	for i in w * h:
 		rgba[i * 4] = ld[i]
 		rgba[i * 4 + 1] = rd[i]
-		rgba[i * 4 + 2] = 0
+		rgba[i * 4 + 2] = md[i]
 		rgba[i * 4 + 3] = 255
 	mask = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
 	mask_texture = ImageTexture.create_from_image(mask)
@@ -190,6 +202,16 @@ static func _near(p: Vector2, pts: Array[Vector2], d: float) -> bool:
 
 ## Wartości maski (ląd, rzeka) w punkcie mapy, 0..1, z interpolacją dwuliniową.
 func sample_mask(x: float, z: float) -> Vector2:
+	var c := _sample_rgb(x, z)
+	return Vector2(c.r, c.g)
+
+
+## Stopień podmokłości (0..1) w punkcie mapy.
+func marsh_at(x: float, z: float) -> float:
+	return _sample_rgb(x, z).b
+
+
+func _sample_rgb(x: float, z: float) -> Color:
 	var u := (x - origin.x) * MASK_RES - 0.5
 	var v := (z - origin.y) * MASK_RES - 0.5
 	var w := mask.get_width()
@@ -206,8 +228,7 @@ func sample_mask(x: float, z: float) -> Vector2:
 	var c11 := mask.get_pixel(x1, y1)
 	var top := c00.lerp(c10, fx)
 	var bot := c01.lerp(c11, fx)
-	var c := top.lerp(bot, fy)
-	return Vector2(c.r, c.g)
+	return top.lerp(bot, fy)
 
 
 # --- wysokości ---
@@ -225,11 +246,12 @@ func _build_heights() -> void:
 
 func _raw_height(x: float, z: float) -> float:
 	var m := sample_mask(x, z)
-	# więcej wzgórz na zachodzie (Podole), płaski step na południowym wschodzie
-	var t := clampf((z - OLD_MIN_Z) / (geo.max_z - OLD_MIN_Z), 0.0, 1.0)
-	var hilly := lerpf(1.0, 0.35, t)
-	# daleka północ (Dania) jest płaska
+	# więcej wzgórz na północy i w Podolu, płaski step na południu
 	var tc: Dictionary = geo.terrain
+	var steppe_z := float(tc.get("steppe_from_z", STEPPE_FROM_Z))
+	var t := clampf((z - steppe_z) / (geo.max_z - steppe_z), 0.0, 1.0)
+	var hilly := lerpf(1.0, 0.35, t)
+	# pobrzeże i Dania są płaskie
 	var flat_z := float(tc.get("flat_from_z", -22.0))
 	var flat_k := clampf((flat_z - z) / maxf(float(tc.get("flat_span", 30.0)), 1.0), 0.0, 1.0)
 	hilly *= lerpf(1.0, float(tc.get("flat_mult", 0.35)), flat_k)

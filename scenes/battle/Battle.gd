@@ -32,6 +32,10 @@ var weather := {}                 # { kind, time } z BattleWeather
 var _env: Environment
 var _sun: DirectionalLight3D
 var weather_fx: WeatherFX
+var _slow_enabled := true         # ustawienie: spowolnienie przy rozkazach
+var _slow_left := 0.0             # pozostałe rzeczywiste sekundy spowolnienia
+var _bt := 0.0                    # czas rzeczywisty trwania bitwy (do pomiaru FPS)
+var _fps_checked := false
 
 
 func _ready() -> void:
@@ -40,6 +44,8 @@ func _ready() -> void:
 		ctx = test_context()
 	rng.randomize()
 	var b: Dictionary = DataDB.battle
+	_slow_enabled = bool(Settings.get_value("slowmo", true))
+	_apply_quality(b)
 	# pogoda: z godziny gry (mapa) albo losowa (potyczka próbna); ctx.weather wymusza
 	if ctx.has("weather"):
 		weather = ctx.weather
@@ -122,6 +128,7 @@ func _ready() -> void:
 	hud.begin_pressed.connect(begin)
 	hud.zoom_by.connect(_zoom)
 	hud.command.connect(_on_command)
+	hud.selection_changed.connect(_on_selection_changed)
 	hud.ground_tapped.connect(_on_ground_tap)
 	hud.enemy_tapped.connect(_on_enemy_tap)
 	var toasts := Toasts.new()
@@ -228,15 +235,18 @@ func _process(delta: float) -> void:
 		if k.length() > 0.0:
 			input = k.normalized()
 		sim.hero_input = input     # ekran: w górę = -z świata (kamera patrzy na północ)
-		var scale := 1.0
-		if not hud.selected.is_empty():
-			scale = float(DataDB.battle.get("slowmo", 0.3))
+		var bc: Dictionary = DataDB.battle
+		var scale := BattleTiming.slow_scale(_slow_enabled, _slow_left, float(bc.get("slowmo", 0.5)))
+		_slow_left = BattleTiming.tick_slow(_slow_left, delta)
 		if sim.result != "":
 			scale = 0.35
-		var dt := minf(delta, 0.1) * scale
-		var steps := 2 if dt > 1.0 / 40.0 else 1
-		for i in steps:
-			sim.step(dt / steps)
+		# prędkość gry niezależna od FPS: klatka dzielona na równe kroki symulacji
+		var pl := BattleTiming.plan(delta, scale, float(bc.get("sim_max_step", 0.05)),
+			int(bc.get("sim_max_substeps", 4)), float(bc.get("sim_max_frame", 0.2)))
+		for i in int(pl.steps):
+			sim.step(float(pl.dt))
+		hud.set_slowmo(_slow_enabled and _slow_left > 0.0 and scale < 1.0, _slow_left)
+		_check_low_fps(delta)
 	view.update(delta)
 	audio.listener = Vector2(_cam_target.x, _cam_target.z)
 	audio.on_events(view.frame_events)
@@ -256,6 +266,46 @@ func _process(delta: float) -> void:
 		_end_t += delta
 		if _end_t > 2.2:
 			_finish()
+
+
+## Zaznaczenie oddziału zwalnia czas na ograniczony czas rzeczywisty; odznaczenie,
+## rozkaz albo "Do boju" kończy spowolnienie.
+func _on_selection_changed() -> void:
+	var cnt := hud.selected.size() if sim.phase == "battle" else 0
+	_slow_left = BattleTiming.slow_after_selection(_slow_left, cnt, _slow_enabled, float(DataDB.battle.get("slowmo_max_s", 4.0)))
+
+
+func _exit_tree() -> void:
+	var vp := get_viewport()
+	if vp:
+		vp.scaling_3d_scale = 1.0     # mapa zawsze w pełnej rozdzielczości
+
+
+## Tryb oszczędny: niższa rozdzielczość 3D, bez MSAA (realna oszczędność na telefonie).
+func _apply_quality(b: Dictionary) -> void:
+	var vp := get_viewport()
+	if Settings.get_value("quality", "high") == "low":
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = float(b.get("low_quality_scale_3d", 0.7))
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+	else:
+		vp.scaling_3d_scale = 1.0
+
+
+## Po pierwszych sekundach bitwy: słaby FPS na pełnej grafice -> jednorazowa podpowiedź.
+func _check_low_fps(delta: float) -> void:
+	if _fps_checked:
+		return
+	_bt += delta
+	var b: Dictionary = DataDB.battle
+	if _bt < float(b.get("low_fps_check_s", 5.0)):
+		return
+	_fps_checked = true
+	if Settings.get_value("quality", "high") == "low" or Settings.get_value("fps_tip_shown", false):
+		return
+	if BattleTiming.low_fps_detected(_bt, fps_samples, float(b.get("low_fps_check_s", 5.0)), float(b.get("low_fps_threshold", 25.0))):
+		Settings.set_value("fps_tip_shown", true)
+		EventBus.notify.emit("Bitwa chodzi wolno? Ustawienia → Grafika: oszczędna.", "info")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

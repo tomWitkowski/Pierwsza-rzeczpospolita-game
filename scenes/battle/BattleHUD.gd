@@ -30,6 +30,7 @@ const TAP_TIME := 0.35
 const KIND_ICON := { "inf": "shield", "cav": "horse", "ranged": "target", "hero": "star", "all": "men" }
 
 var joystick := Vector2.ZERO
+var slow_left := 0.0            # >0: trwa spowolnienie (plakietka + winieta)
 var blocked := false
 var deploy := false
 var selected: Array = []        # id oddziałów gracza
@@ -549,7 +550,26 @@ func _flash(c: Control) -> void:
 		get_tree().create_timer(0.12).timeout.connect(func(): c.set_state(c.cooldown, false, c.disabled))
 
 
+## Plakietka "Spowolnienie" i złota winieta, gdy czas jest zwolniony rozkazem.
+func set_slowmo(on: bool, left: float) -> void:
+	var v := left if on else 0.0
+	if (v > 0.0) != (slow_left > 0.0) or (v > 0.0 and absf(v - slow_left) > 0.1):
+		slow_left = v
+		_layer.queue_redraw()
+
+
 func _draw_layer() -> void:
+	if slow_left > 0.0:
+		var sz := _layer.size
+		for i in 4:
+			_layer.draw_rect(Rect2(Vector2(i * 5, i * 5), sz - Vector2(i * 10, i * 10)), Color(UiTheme.GOLD, 0.16 - i * 0.035), false, 5.0)
+		var sf := UiTheme.bold_font()
+		var txt := "SPOWOLNIENIE  %.0f s" % ceilf(slow_left)
+		var tw := sf.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		var br := Rect2(Vector2((sz.x - tw) * 0.5 - 16, sz.y - 120), Vector2(tw + 32, 34))
+		_layer.draw_rect(br, Color(UiTheme.INK, 0.8))
+		_layer.draw_rect(br, Color(UiTheme.GOLD, 0.8), false, 1.5)
+		_layer.draw_string(sf, br.position + Vector2(16, 24), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiTheme.GOLD)
 	# chorągwie oddziałów
 	var f := UiTheme.bold_font()
 	var inv := _layer.get_global_transform().affine_inverse()

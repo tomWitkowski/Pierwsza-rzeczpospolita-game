@@ -15,7 +15,7 @@ const FIELD_A := Color("b8a24e")
 const FIELD_B := Color("8fa04a")
 
 ## Do jakiej odległości kamery widać podpis (wsie znikają przy oddaleniu).
-const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": INF, "village": 32.0, "nest": INF }
+const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": 70.0, "village": 32.0, "nest": INF }
 
 var location_id := ""
 var location_name := ""

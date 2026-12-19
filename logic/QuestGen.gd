@@ -15,9 +15,16 @@ static func make(t: Dictionary, giver: Dictionary, locations: Dictionary, day: i
 	match t.id:
 		"deliver_letter", "escort_merchant":
 			var others := []
+			var max_d := float(t.get("max_distance", 1.0e9))   # na dużej mapie cele nie mogą leżeć setki mil dalej
+			var from := Vector2(float(giver.get("x", 0.0)), float(giver.get("z", 0.0)))
 			for lid in locations:
-				if lid != giver.id and locations[lid].get("type", "") != "village":
+				if lid != giver.id and locations[lid].get("type", "") != "village" \
+						and from.distance_to(Vector2(float(locations[lid].x), float(locations[lid].z))) <= max_d:
 					others.append(lid)
+			if others.is_empty():
+				for lid in locations:
+					if lid != giver.id and locations[lid].get("type", "") != "village":
+						others.append(lid)
 			others.sort()
 			var target: String = others[rng.randi() % others.size()]
 			q["target"] = target

@@ -460,7 +460,14 @@
 			"overcast_mult": { "rain": 0.55, "fog": 0.75, "wind": 0.95 }
 		}
 	},
-	"slowmo": 0.3,
+	"slowmo": 0.5,
+	"slowmo_max_s": 4.0,
+	"sim_max_step": 0.05,
+	"sim_max_substeps": 4,
+	"sim_max_frame": 0.2,
+	"low_fps_threshold": 25.0,
+	"low_fps_check_s": 5.0,
+	"low_quality_scale_3d": 0.7,
   "audio": {
     "master_db": -4.0,
     "max_voices": 14,

@@ -14,11 +14,13 @@ func test_all_locations_on_land():
 
 
 func test_sea_south_of_odessa():
-	assert_false(geo.is_land(50, 55))
+	var p := MapGeo.latlon_to_map(45.5, 31.0)
+	assert_false(geo.is_land(p.x, p.y))
 
 
 func test_crimea_is_land():
-	assert_true(geo.is_land(72, 58))
+	var p := MapGeo.latlon_to_map(45.0, 34.2)
+	assert_true(geo.is_land(p.x, p.y))
 
 
 func test_clock_rolls_over_days():

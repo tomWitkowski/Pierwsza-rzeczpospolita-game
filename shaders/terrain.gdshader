@@ -17,6 +17,7 @@ uniform vec3 seabed_color : source_color = vec3(0.30, 0.36, 0.30);
 uniform float cloud_strength = 0.22;
 uniform vec2 cold_range = vec2(-12.0, -50.0);   // z, od którego ziemia robi się chłodniejsza, i z pełnego chłodu
 uniform vec3 cold_color : source_color = vec3(0.40, 0.50, 0.38);
+uniform vec3 marsh_color : source_color = vec3(0.27, 0.36, 0.25);   // bagna (Polesie): ciemna, podmokła zieleń
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -28,7 +29,7 @@ void vertex() {
 
 void fragment() {
 	vec2 wp = world_pos.xz;
-	// szerokość geograficzna liczona od pierwotnej północnej granicy mapy (z = -8)
+	// barwa wg szerokości: zielona północ (z <= -8), żółtawy step na południu (z ~ 70)
 	float t = clamp((wp.y + 8.0) / 78.0, 0.0, 1.0);
 	float n_large = texture(noise_tex, wp * 0.018).r;
 	float n_small = texture(noise_tex, wp * 0.21).r;
@@ -47,6 +48,8 @@ void fragment() {
 
 	// brzeg: piasek z gładkiej maski (nie z wysokości siatki), pod wodą dno
 	vec4 m = texture(mask_tex, (wp - mask_origin) / mask_size);
+	float marsh = smoothstep(0.15, 0.65, m.b) * smoothstep(0.7, 0.85, m.r);
+	col = mix(col, marsh_color * (0.8 + 0.4 * n_small), marsh * 0.65);
 	float shore = max(1.0 - smoothstep(0.58, 0.78, m.r), smoothstep(0.12, 0.3, m.g));
 	col = mix(col, sand_color, shore * 0.6);
 	col = mix(col, seabed_color, smoothstep(0.1, -0.4, world_pos.y));

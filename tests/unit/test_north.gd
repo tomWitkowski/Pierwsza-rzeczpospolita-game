@@ -1,5 +1,5 @@
 extends GutTest
-## Daleka północ: Dania, Bałtyk, groble przez cieśniny, szlak z Brodów, gniazdo.
+## Daleka północ: Dania, Bałtyk, groble przez cieśniny, szlak lądem przez Pomorze, gniazdo.
 
 const NEW_IDS := ["kopenhaga", "elsynor", "roskilde", "odense", "aarhus", "ribe", "aalborg", "skagen", "gniazdo"]
 
@@ -19,31 +19,31 @@ func test_new_locations_exist_and_on_land():
 
 
 func test_seas_are_water():
-	assert_false(geo.is_land(40, -40), "Bałtyk na wschodzie")
-	assert_false(geo.is_land(-58, -60), "Morze Północne")
-	assert_false(geo.is_land(-24, -38), "cieśnina na południe od Fionii")
-	assert_false(geo.is_land(-8, -9), "jezioro")
+	assert_false(geo.is_land(-30, -70), "Bałtyk na północ od Gdańska")
+	assert_false(geo.is_land(-115, -60), "Morze Północne na zachód od Jutlandii")
+	assert_false(geo.is_land(_ll(56.8, 11.5).x, _ll(56.8, 11.5).y), "Kattegat")
+	assert_false(geo.is_land(_ll(54.35, 11.5).x, _ll(54.35, 11.5).y), "Zatoka Meklemburska")
 
 
 func test_isles_are_land():
-	assert_true(geo.is_land(-23, -47), "Fionia")
-	assert_true(geo.is_land(0, -51), "Zelandia")
-	assert_true(geo.is_land(-40, -60), "Jutlandia")
+	assert_true(geo.is_land(DataDB.get_location("odense").x, DataDB.get_location("odense").z), "Fionia")
+	assert_true(geo.is_land(DataDB.get_location("kopenhaga").x, DataDB.get_location("kopenhaga").z), "Zelandia")
+	assert_true(geo.is_land(DataDB.get_location("aalborg").x, DataDB.get_location("aalborg").z), "Jutlandia")
 
 
 func test_straits_have_causeways():
-	assert_false(geo.is_land(-32, -43), "poza groblą Mały Bełt to woda")
-	assert_true(geo.is_land(-32, -46.5), "Mały Bełt")
-	assert_true(geo.is_land(-14, -47.5), "Wielki Bełt")
+	var mid := _ll(55.52, 9.75)
+	assert_true(geo.is_land(mid.x, mid.y), "Mały Bełt")
+	var sea := _ll(55.75, 10.6)
+	assert_false(geo.is_land(sea.x, sea.y), "poza groblą cieśnina to woda")
+	mid = _ll(55.325, 11.0)
+	assert_true(geo.is_land(mid.x, mid.y), "Wielki Bełt")
 	var f := TerrainField.shared(geo, DataDB.locations.values())
-	assert_gt(f.height_at(-32, -46.5), TerrainField.WATER_LEVEL, "grobla musi wystawać nad wodę")
-	assert_lt(f.height_at(-24, -38), TerrainField.WATER_LEVEL)
+	assert_gt(f.height_at(mid.x, mid.y), TerrainField.WATER_LEVEL, "grobla musi wystawać nad wodę")
 
 
-func test_camera_notch_pushes_out_of_empty_sea():
-	var p := geo.clamp_camera(Vector2(50, -60))
-	assert_false(geo.camera_notch.has_point(p))
-	assert_eq(geo.clamp_camera(Vector2(-20, -50)), Vector2(-20, -50))
+func _ll(lat: float, lon: float) -> Vector2:
+	return MapGeo.latlon_to_map(lat, lon)
 
 
 func test_every_new_location_reachable_by_navmesh():

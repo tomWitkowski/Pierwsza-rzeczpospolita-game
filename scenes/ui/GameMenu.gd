@@ -154,8 +154,21 @@ func _settings() -> void:
 	var qb := UiTheme.make_button("Grafika: " + ("pełna" if q == "high" else "oszczędna (słabszy telefon)"))
 	qb.pressed.connect(func():
 		Settings.set_value("quality", "low" if q == "high" else "high")
+		Power.apply_quality()
 		_go("settings"))
-	button_row([qb])
+	var smooth: bool = int(Settings.get_value("fps_pref", 30)) >= 60
+	var fb := UiTheme.make_button("Klatki: " + ("60 (płynniej)" if smooth else "30 (oszczędza baterię)"))
+	fb.pressed.connect(func():
+		Settings.set_value("fps_pref", 30 if smooth else 60)
+		Power.wake(1.0)
+		_go("settings"))
+	var sm_on: bool = bool(Settings.get_value("slowmo", true))
+	var smb := UiTheme.make_button("Spowolnienie przy rozkazach: " + ("wł." if sm_on else "wył."))
+	smb.pressed.connect(func():
+		Settings.set_value("slowmo", not sm_on)
+		_go("settings"))
+	button_row([qb, smb])
+	button_row([fb])
 	var hints_on := Hints.enabled()
 	var hb := UiTheme.make_button("Podpowiedzi: " + ("wł." if hints_on else "wył."))
 	hb.pressed.connect(func():

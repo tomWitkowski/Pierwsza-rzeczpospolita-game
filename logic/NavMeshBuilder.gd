@@ -2,7 +2,8 @@ class_name NavMeshBuilder
 extends RefCounted
 ## Buduje siatkę nawigacyjną z kwadratów na lądzie (morze jest nieprzechodnie).
 ## Sąsiednie kwadraty współdzielą wierzchołki, więc tworzą spójną siatkę.
-## Komórka 2x2 daje ok. 1800 wielokątów: mniej niż domyślny limit wyszukiwania A* (4096).
+## Komórka 2x2 daje ok. 1800 wielokątów na pierwotnej mapie, ok. 7400 na całej Rzeczypospolitej
+## (sprawdzone: A* serwera nawigacji znajduje ścieżki przez całą mapę, od Skagen po Siewsk).
 
 
 ## filter: Callable(x, z) -> bool; pusty = wszystkie komórki lądu (np. tylko drogi).

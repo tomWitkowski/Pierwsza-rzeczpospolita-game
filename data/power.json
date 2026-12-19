@@ -1,0 +1,16 @@
+{
+	"_doc": "Oszczędzanie baterii: limity klatek na sekundę w zależności od sytuacji (Power.gd, PowerPolicy.gd).",
+	"fps_smooth": 60,
+	"fps_saver": 30,
+	"fps_idle_map": 15,
+	"fps_modal": 20,
+	"fps_background": 5,
+	"fps_menu": 30,
+	"low_proc_sleep_usec": 33000,
+	"input_wake_s": 0.6,
+	"notify_wake_s": 3.0,
+	"poll_interval_s": 0.2,
+	"scale_3d_high": 0.85,
+	"scale_3d_low": 0.65,
+	"msaa_high": 1
+}

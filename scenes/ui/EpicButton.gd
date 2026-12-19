@@ -16,19 +16,50 @@ extends BaseButton
 @export var icon_name := ""
 @export var subtitle := ""
 
+## Ile pikseli może przesunąć się palec, zanim uznamy to za przewijanie, a nie kliknięcie.
+const CANCEL_PX := 14.0
+
 var _hover := 0.0
 var _press := 0.0
 var _tween: Tween
+var _down_pos := Vector2.ZERO
+var _tracking := false
 
 
 func _ready() -> void:
 	focus_mode = Control.FOCUS_ALL
+	# PASS: zdarzenia dochodzą także do przewijanej listy, więc przeciągnięcie palcem
+	# po przycisku przewija, a nie jest połykane przez przycisk
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	gui_input.connect(_track_drag)
 	mouse_entered.connect(_anim.bind(true))
 	mouse_exited.connect(_anim.bind(false))
 	focus_entered.connect(_anim.bind(true))
 	focus_exited.connect(_anim.bind(false))
 	button_down.connect(func(): _press = 1.0; queue_redraw())
 	button_up.connect(func(): _press = 0.0; queue_redraw())
+
+
+## Palec przesunięty dalej niż CANCEL_PX po przycisku: anuluje kliknięcie (to przewijanie).
+func _track_drag(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_tracking = event.pressed
+		_down_pos = event.position
+	elif event is InputEventMouseMotion and _tracking:
+		if BattleTiming.drag_cancels_press(event.position.distance_to(_down_pos), CANCEL_PX):
+			_tracking = false
+			_cancel_press()
+
+
+func _cancel_press() -> void:
+	if disabled:
+		return
+	# przełączenie disabled zrywa trwające naciśnięcie bez wywołania sygnału pressed
+	disabled = true
+	disabled = false
+	_press = 0.0
+	_anim(false)
+	queue_redraw()
 
 
 func _anim(on: bool) -> void:

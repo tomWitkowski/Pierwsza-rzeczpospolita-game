@@ -19,7 +19,7 @@ static func build(field: TerrainField, data: Dictionary, avoid: Array[Vector2]) 
 	gmat.set_shader_parameter("noise_tex", noise)
 	gmat.set_shader_parameter("bounds", bounds)
 	var tc: Dictionary = field.geo.terrain
-	gmat.set_shader_parameter("cold_range", Vector2(float(tc.get("cold_from_z", -12.0)), float(tc.get("cold_to_z", -50.0))))
+	gmat.set_shader_parameter("cold_range", Vector2(float(tc.get("cold_from_z", -20.0)), float(tc.get("cold_to_z", -75.0))))
 	gmat.set_shader_parameter("mask_tex", field.mask_texture)
 	gmat.set_shader_parameter("mask_origin", field.origin)
 	gmat.set_shader_parameter("mask_size", field.extent)
@@ -100,21 +100,38 @@ static func _forests(field: TerrainField, cfg: Dictionary, avoid: Array[Vector2]
 	var leafy: Array[Transform3D] = []
 	var pine_cols: Array[Color] = []
 	var leafy_cols: Array[Color] = []
+	var tc: Dictionary = geo.terrain
+	var steppe_z := float(tc.get("steppe_from_z", TerrainField.STEPPE_FROM_Z))
+	var north_z := float(tc.get("pine_north_z", -30.0))
+	# kępy losowe + dodatkowe kępy w strefach leśnych (Polesie, puszcze): [x, z, promień, liczba kęp]
+	var centers: Array[Vector2] = []
 	var attempts := 0
-	var made := 0
-	while made < clusters and attempts < clusters * 250:
+	while centers.size() < clusters and attempts < clusters * 250:
 		attempts += 1
 		var c := Vector2(rng.randf_range(geo.min_x, geo.max_x), rng.randf_range(geo.min_z, geo.max_z))
-		# szerokość geograficzna liczona względem pierwotnej mapy (północ za jej granicą = 0)
-		var south := clampf((c.y - TerrainField.OLD_MIN_Z) / (geo.max_z - TerrainField.OLD_MIN_Z), 0.0, 1.0)
+		var south := clampf((c.y - steppe_z) / (geo.max_z - steppe_z), 0.0, 1.0)
 		if rng.randf() < south * bias * 1.4 or not field.is_dry(c.x, c.y) or _near(c, avoid, keep):
 			continue
-		made += 1
+		centers.append(c)
+	for zn in cfg.get("zones", []):
+		var placed := 0
+		var tries := 0
+		while placed < int(zn[3]) and tries < 400:
+			tries += 1
+			var c := Vector2(zn[0], zn[1]) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(zn[2])
+			if not field.is_dry(c.x, c.y) or _near(c, avoid, keep):
+				continue
+			centers.append(c)
+			placed += 1
+	for c in centers:
+		var south := clampf((c.y - steppe_z) / (geo.max_z - steppe_z), 0.0, 1.0)
 		var r := rng.randf_range(rad[0], rad[1])
-		# na północy więcej sosen, na południu drzew liściastych
+		# na północy więcej sosen, na południu drzew liściastych; bagna: olsy (liściaste)
 		var pine_share := lerpf(0.75, 0.2, south)
-		if c.y < TerrainField.OLD_MIN_Z:
-			pine_share = lerpf(0.75, 0.93, clampf((TerrainField.OLD_MIN_Z - c.y) / 30.0, 0.0, 1.0))
+		if c.y < north_z:
+			pine_share = lerpf(0.75, 0.93, clampf((north_z - c.y) / 30.0, 0.0, 1.0))
+		if field.marsh_at(c.x, c.y) > 0.4:
+			pine_share *= 0.45
 		for i in rng.randi_range(per[0], per[1]):
 			var p := c + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * r
 			if not field.is_dry(p.x, p.y) or _near(p, avoid, keep * 0.7):

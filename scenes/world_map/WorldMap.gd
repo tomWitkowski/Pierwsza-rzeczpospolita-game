@@ -86,7 +86,7 @@ func _ready() -> void:
 	rig = CameraRig.new()
 	rig.bounds = Rect2(geo.min_x, geo.min_z, geo.max_x - geo.min_x, geo.max_z - geo.min_z)
 	rig.ground_height = field.height_at
-	rig.clamp_extra = geo.clamp_camera
+	rig.max_distance = float(geo.camera_cfg.get("max_distance", rig.max_distance))
 	add_child(rig)
 	rig.look_at_point(party.position, true)
 	rig.zoom_changed.connect(_on_zoom_changed)
@@ -152,10 +152,34 @@ func _ready() -> void:
 	_update_status()
 
 
-func _process(_delta: float) -> void:
+var _ui_t := 0.0
+var _pw_pos := Vector3.ZERO
+var _pw_dist := 0.0
+var _pw_busy_t := 0.0
+
+
+## Dla Power.gd: czy na mapie coś się rusza (oddział, kamera) i trzeba pełnej płynności.
+func power_busy() -> bool:
+	var moved := false
+	if rig:
+		moved = rig.position.distance_squared_to(_pw_pos) > 1.0e-6 or absf(rig.distance - _pw_dist) > 1.0e-4
+		_pw_pos = rig.position
+		_pw_dist = rig.distance
+	if party.is_moving() or moved:
+		_pw_busy_t = 0.4
+	else:
+		_pw_busy_t = maxf(0.0, _pw_busy_t - 0.2)
+	return _pw_busy_t > 0.0
+
+
+func _process(delta: float) -> void:
 	if party.is_moving():
-		hud.refresh()
-		scenery.set_time_of_day(GameState.hours)
+		# odświeżanie interfejsu i pory dnia ~10 razy na sekundę zamiast co klatkę
+		_ui_t += delta
+		if _ui_t >= 0.1:
+			_ui_t = 0.0
+			hud.refresh()
+			scenery.set_time_of_day(GameState.hours)
 		_update_route_progress()
 		if follow_party:
 			rig.look_at_point(party.position)
@@ -471,7 +495,7 @@ func _battle_terrain(p: Vector2) -> String:
 	for loc in DataDB.locations.values():
 		if loc.type == "village" and p.distance_to(Vector2(loc.x, loc.z)) < 6.0:
 			return "village"
-	return "forest" if p.y < 22.0 else "steppe"
+	return "forest" if p.y < float(geo.terrain.get("battle_steppe_from_z", 22.0)) else "steppe"
 
 
 func _open_encounter(n: MapParty) -> void:
@@ -694,14 +718,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		_touches[event.index] = event.position
 		if _touches.size() == 1:
+			var was_tap := _tap_moved < TAP_MAX_MOVE
 			_tap_moved += event.relative.length()
 			if _tap_moved >= TAP_MAX_MOVE:
 				follow_party = false
-				rig.pan_pixels(event.relative)
+				# pierwszy ruch po przekroczeniu progu: nadrabiamy pominięty dystans (bez "skoku" mapy)
+				rig.pan_pixels(event.position - _tap_start if was_tap else event.relative)
 		elif _touches.size() == 2:
 			var d := _two_finger_distance()
+			var mid_before := _two_finger_mid(event.index, event.position - event.relative)
+			var mid_now := _two_finger_mid(event.index, event.position)
 			if _pinch_dist > 0.0 and d > 0.0:
 				rig.zoom_by(d / _pinch_dist)
+				follow_party = false
+				rig.pan_pixels((mid_now - mid_before))     # dwa palce przesuwają też mapę
 			_pinch_dist = d
 	elif event is InputEventMagnifyGesture:
 		rig.zoom_by(event.factor)
@@ -710,6 +740,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			rig.zoom_by(1.15)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			rig.zoom_by(1.0 / 1.15)
+
+
+## Środek między dwoma palcami, z palcem "index" w podanym miejscu.
+func _two_finger_mid(index: int, pos: Vector2) -> Vector2:
+	var sum := Vector2.ZERO
+	for k in _touches:
+		sum += pos if k == index else (_touches[k] as Vector2)
+	return sum / maxf(_touches.size(), 1)
 
 
 func _two_finger_distance() -> float:

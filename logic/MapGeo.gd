@@ -1,19 +1,22 @@
 class_name MapGeo
 extends RefCounted
-## Geografia mapy strategicznej: granice, linia brzegowa, półwyspy, rzeki.
-## Czysta logika na danych z data/map.json.
+## Geografia mapy strategicznej: granice, morza, wyspy, jeziora, bagna, rzeki.
+## Czysta logika na danych z data/map.json (generowanych przez tools/geo/build_geo.py
+## z rzeczywistych współrzędnych geograficznych). Ląd to cała mapa bez mórz i jezior
+## plus wyspy i groble; opcjonalnie stary format: linia brzegowa i półwyspy.
 
 var min_x: float
 var max_x: float
 var min_z: float
 var max_z: float
-var coastline: PackedVector2Array  # (x, z), rosnąco po x; morze leży na południe (większe z)
+var coastline: PackedVector2Array  # (opcjonalnie) (x, z) rosnąco po x; pusta = ląd wszędzie poza morzami
 var peninsulas: Array[PackedVector2Array] = []
 var rivers: Array = []             # [{ name, width, points: PackedVector2Array }]
 var seas: Array[PackedVector2Array] = []   # morza i jeziora wycięte z lądu (woda w granicach mapy)
 var isles: Array[PackedVector2Array] = []  # wyspy: ląd dodany z powrotem na morzu
 var causeways: Array = []          # [{ name, width, points }] brody i groble przez cieśniny (ląd)
-var camera_notch := Rect2()        # pusty obszar (morze), w który nie wjeżdża kamera
+var marshes: Array[PackedVector2Array] = []  # bagna (np. Polesie): przejezdne, ale podmokłe
+var camera_cfg: Dictionary = {}    # "camera" z map.json (max_distance)
 var terrain: Dictionary = {}       # strojenie terenu ("terrain" z map.json)
 
 
@@ -32,19 +35,25 @@ func _init(data: Dictionary) -> void:
 		isles.append(_points(p))
 	for c in data.get("causeways", []):
 		causeways.append({ "name": c.get("name", ""), "width": float(c.width), "points": _points(c.points) })
-	var n: Array = data.get("camera_notch", [])
-	if n.size() == 4:
-		camera_notch = Rect2(n[0], n[1], n[2] - n[0], n[3] - n[1])
+	for p in data.get("marshes", []):
+		marshes.append(_points(p))
+	camera_cfg = data.get("camera", {})
 	terrain = data.get("terrain", {})
 	for r in data.get("rivers", []):
 		rivers.append({ "name": r.name, "width": float(r.width), "points": _points(r.points) })
+
+
+## Rzut szerokości i długości geograficznej na mapę (jak w tools/geo/build_geo.py):
+## równoodległościowy wokół 52°N, Lwów (49.84N 24.03E) = (0.2, 7.3), 1 jednostka ~ 10 km.
+static func latlon_to_map(lat: float, lon: float) -> Vector2:
+	return Vector2((lon - 24.03) * cos(deg_to_rad(52.0)) * 11.132 + 0.2, (49.84 - lat) * 11.132 + 7.3)
 
 
 func in_bounds(x: float, z: float) -> bool:
 	return x >= min_x and x <= max_x and z >= min_z and z <= max_z
 
 
-## Głębokość brzegu (z) dla danego x; na południe od niej jest morze.
+## Głębokość brzegu (z) dla danego x; na południe od niej jest morze (INF = brak linii brzegowej).
 func coast_z(x: float) -> float:
 	if coastline.is_empty():
 		return INF
@@ -96,15 +105,13 @@ func on_causeway(p: Vector2) -> bool:
 	return false
 
 
-## Najbliższy dopuszczalny punkt kamery: wypycha z pustego obszaru morza.
-func clamp_camera(p: Vector2) -> Vector2:
-	var n := camera_notch
-	if n.size == Vector2.ZERO or not n.has_point(p):
-		return p
-	# wypchnij najkrótszą drogą przez krawędź zachodnią albo południową
-	if p.x - n.position.x < n.end.y - p.y:
-		return Vector2(n.position.x - 0.01, p.y)
-	return Vector2(p.x, n.end.y + 0.01)
+## Czy punkt leży na bagnach (Polesie itp.).
+func is_marsh(x: float, z: float) -> bool:
+	var p := Vector2(x, z)
+	for poly in marshes:
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+	return false
 
 
 func clamp_to_bounds(p: Vector3) -> Vector3:

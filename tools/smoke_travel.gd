@@ -12,6 +12,9 @@ func _initialize() -> void:
 	root.get_node("GameState").new_game()
 	# ten test sprawdza tylko drogi: bez band i zasadzek
 	root.get_node("GameState").parties_seeded = true
+	# długa trasa (cała Rzeczpospolita, kilkanaście dni): zapasy i morale nie mogą zatrzymać marszu
+	root.get_node("GameState").food = 100000
+	root.get_node("GameState").gold = 100000
 	root.get_node("GameState").immune_until = 1.0e9
 	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
 	map = load("res://scenes/world_map/WorldMap.tscn").instantiate()
@@ -24,6 +27,8 @@ func _run() -> void:
 	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
 	root.get_node("DataDB").map_events.config["chance"] = 0.0
 	root.get_node("DataDB").world_events.config["chance"] = 0.0
+	root.get_node("GameState").food = 100000
+	root.get_node("GameState").gold = 100000
 	# czekamy, aż serwer nawigacji zsynchronizuje mapę
 	var probe: Vector3 = map.party.position
 	for i in 240:
@@ -46,10 +51,14 @@ func _run() -> void:
 		arrived_at = "<none>"
 		map._on_tap(screen)
 		var t := 0
-		while arrived_at == "<none>" and t < 90000:
+		while arrived_at == "<none>" and t < 900000:
 			await process_frame
 			t += 1
+			# okna kroniki (Pomiot, wieści) zatrzymują czas: zamykamy je od razu
+			if t % 10 == 0 and paused:
+				map.chronicle_screen._show_next()
 		var gs = root.get_node("GameState")
+		gs.morale = 100
 		print("%-13s -> %s  (%s)" % [id, "OK" if arrived_at == id else "BŁĄD: " + arrived_at, MapClock.format(gs.day, gs.hours)])
 		var held: bool = gs.location_faction(id) == "pomiot" or root.get_node("DataDB").get_location(id).get("type", "") == "nest"
 		if arrived_at == id and (gs.current_location == id or held):

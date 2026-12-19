@@ -101,10 +101,7 @@ func button_row(buttons: Array) -> HBoxContainer:
 
 ## Przewijana lista o stałej wysokości (palcem da się przewijać).
 func scroll_list(height: float) -> VBoxContainer:
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, height)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.scroll_deadzone = 12
+	var sc := UiTheme.make_scroll(height)
 	body.add_child(sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -116,6 +113,7 @@ func scroll_list(height: float) -> VBoxContainer:
 ## Wiersz listy: tło z cienką ramką; zwraca HBox na zawartość.
 static func list_row() -> Array:
 	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS    # nie blokuj przeciągania listy
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(UiTheme.INK_SOFT, 0.85)
 	sb.border_color = Color(UiTheme.GOLD, 0.35)

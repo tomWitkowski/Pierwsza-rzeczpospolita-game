@@ -14,12 +14,16 @@ func test_locations_on_dry_land_above_water():
 
 
 func test_open_sea_is_deep():
-	assert_lt(field.height_at(52, 60), TerrainField.WATER_LEVEL - 0.5)
+	var p := MapGeo.latlon_to_map(45.5, 31.0)
+	assert_lt(field.height_at(p.x, p.y), TerrainField.WATER_LEVEL - 0.5)
+	p = MapGeo.latlon_to_map(56.0, 19.0)   # środek Bałtyku
+	assert_lt(field.height_at(p.x, p.y), TerrainField.WATER_LEVEL - 0.5)
 
 
 func test_river_bed_below_water():
 	# Dniepr między Kijowem a Kaniowem (z dala od miast)
-	assert_lt(field.height_at(52, 6), TerrainField.WATER_LEVEL)
+	var p := MapGeo.latlon_to_map(50.1, 31.0)
+	assert_lt(field.height_at(p.x, p.y), TerrainField.WATER_LEVEL)
 
 
 func test_height_matches_mesh_vertices():

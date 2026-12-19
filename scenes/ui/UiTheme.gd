@@ -121,3 +121,11 @@ static func gradient_texture(colors: Array, offsets: Array, horizontal := false,
 	tex.fill_from = Vector2(0, 0)
 	tex.fill_to = Vector2(1, 0) if horizontal else Vector2(0, 1)
 	return tex
+
+
+## Przewijany kontener przyjazny dotykowi (strefa martwa, bezwładność, bez poziomego przewijania).
+static func make_scroll(height := 0.0) -> TouchScroll:
+	var sc := TouchScroll.new()
+	if height > 0.0:
+		sc.custom_minimum_size = Vector2(0, height)
+	return sc
