@@ -93,6 +93,11 @@ func _ready() -> void:
 	var set_btn := UiTheme.make_button("Ustawienia", 225)
 	set_btn.pressed.connect(func(): menu.open("settings", false))
 	mrow.add_child(set_btn)
+	var codex_btn := UiTheme.make_button("Księga", 225)
+	var codex := CodexScreen.new()
+	add_child(codex)
+	codex_btn.pressed.connect(func(): codex.open())
+	mrow.add_child(codex_btn)
 	var quit_btn := _menu_button(col, "Wyjdź", false)
 	quit_btn.pressed.connect(func(): get_tree().quit())
 

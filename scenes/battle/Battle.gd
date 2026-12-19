@@ -28,6 +28,10 @@ var _shake := 0.0
 var _end_t := -1.0
 var _done := false
 var fps_samples: Array = []
+var weather := {}                 # { kind, time } z BattleWeather
+var _env: Environment
+var _sun: DirectionalLight3D
+var weather_fx: WeatherFX
 
 
 func _ready() -> void:
@@ -35,7 +39,15 @@ func _ready() -> void:
 	if ctx.is_empty():
 		ctx = test_context()
 	rng.randomize()
-	var b := DataDB.battle
+	var b: Dictionary = DataDB.battle
+	# pogoda: z godziny gry (mapa) albo losowa (potyczka próbna); ctx.weather wymusza
+	if ctx.has("weather"):
+		weather = ctx.weather
+	elif ctx.source == "map":
+		weather = BattleWeather.pick(GameState.hours, GameState.day, ctx.get("terrain", "steppe"), rng, b)
+	else:
+		weather = BattleWeather.pick(-1.0, 1, ctx.get("terrain", "steppe"), rng, b)
+	b = BattleWeather.apply(b, weather)
 	var player_units: Dictionary
 	var enemy_units: Dictionary = ctx.get("enemy_units", {})
 	var hero_stats := {}
@@ -53,6 +65,7 @@ func _ready() -> void:
 	title = ctx.get("enemy_name", "Bitwa")
 
 	_environment()
+	_apply_weather_look()
 	field = BattleField.new()
 	add_child(field)
 	field.build(b, ctx.get("terrain", "steppe"), rng)
@@ -61,7 +74,9 @@ func _ready() -> void:
 	var enemy_form := "loose" if ctx.get("enemy_faction", "") == "bandy" else "line"
 	sim.setup(player_units, enemy_units, DataDB.units, b, rng, (GameState.morale + int(Hero.battle_morale_bonus(GameState.hero, DataDB.hero))) if ctx.source == "map" else 70, true,
 		field.obstacles, hero_stats, companions, enemy_form)
+	Perks.apply_battle(sim, hero_stats)
 	sim.phase = "deploy"
+	sim.apply_faction(ctx.get("enemy_faction", ""))
 
 	var pf := DataDB.get_faction(GameState.player_faction if ctx.source == "map" else "rp")
 	var ef := DataDB.get_faction(ctx.get("enemy_faction", "bandy"))
@@ -76,6 +91,7 @@ func _ready() -> void:
 	view.show_hp_bars = Settings.get_value("hp_bars", true)
 
 	camera = Camera3D.new()
+	weather_fx.camera = camera
 	camera.fov = 50.0
 	camera.far = 500.0
 	add_child(camera)
@@ -92,6 +108,10 @@ func _ready() -> void:
 	hud.side_colors = [colors[0][0], colors[1][0]]
 	hud.setup(sim)
 	hud.set_deploy(true)
+	var hint_banner := HintBanner.new()
+	hint_banner.at_top = true
+	add_child(hint_banner)
+	EventBus.hint_trigger.emit.call_deferred("deploy")
 	hud.power_pressed.connect(sim.hero_power_strike)
 	hud.shoot_pressed.connect(func():
 		if not sim.hero_shoot():
@@ -112,6 +132,9 @@ func _ready() -> void:
 	add_child(summary)
 	summary.done.connect(_leave)
 	_build_pause()
+	var wmsg := BattleWeather.describe(weather, DataDB.battle)
+	if wmsg != "":
+		EventBus.notify.emit(wmsg, "info")
 	EventBus.notify.emit("Rozstaw chorągwie, podziel je i daj dowódców. Potem: Do boju!", "info")
 
 
@@ -128,6 +151,7 @@ func _deploy_center() -> Vector3:
 
 func _environment() -> void:
 	var env := Environment.new()
+	_env = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("aebfcc")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -146,11 +170,37 @@ func _environment() -> void:
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation = Vector3(deg_to_rad(-48), deg_to_rad(30), 0)
 	sun.light_color = Color("ffeccc")
 	sun.light_energy = 1.2
 	sun.shadow_enabled = false
 	add_child(sun)
+
+
+## Oświetlenie, mgła i efekty cząsteczkowe wg pogody i pory dnia.
+func _apply_weather_look() -> void:
+	var wc: Dictionary = DataDB.battle.get("weather", {})
+	var fx: Dictionary = wc.get("fx", {})
+	var lt: Dictionary = (fx.get("lighting", {}) as Dictionary).get(weather.get("time", "day"), {})
+	if not lt.is_empty():
+		var oc := float((fx.get("overcast_mult", {}) as Dictionary).get(weather.get("kind", ""), 1.0))
+		_sun.rotation.x = deg_to_rad(float(lt.sun_pitch))
+		_sun.light_color = Color(lt.sun_color)
+		_sun.light_energy = float(lt.sun_energy) * oc
+		_env.ambient_light_color = Color(lt.ambient_color)
+		_env.ambient_light_energy = float(lt.ambient_energy)
+		_env.background_color = Color(lt.bg)
+		_env.fog_light_color = Color(lt.fog_color)
+	var fd: Dictionary = fx.get("fog_density", {})
+	var dens := 0.0
+	for key in [str(weather.get("kind", "")), str(weather.get("time", ""))]:
+		dens = maxf(dens, float(fd.get(key, 0.0)))
+	if dens > 0.0:
+		_env.fog_density = maxf(_env.fog_density, dens)
+	weather_fx = WeatherFX.new()
+	add_child(weather_fx)
+	weather_fx.setup(str(weather.get("kind", "")), fx, Settings.get_value("quality", "high") == "low")
 
 
 ## Koniec rozstawienia: zaczyna się bitwa.
@@ -159,6 +209,7 @@ func begin() -> void:
 		return
 	sim.start_battle()
 	hud.set_deploy(false)
+	EventBus.hint_trigger.emit("battle")
 	hud.select([])
 	cam_mode = "hero"
 	audio.play("shout", sim.hero.pos if sim.hero else Vector2.ZERO)
@@ -425,7 +476,7 @@ func _open_pause() -> void:
 	hud.blocked = true
 	pause_menu.clear_body()
 	pause_menu.header("Pauza", "Narada", 48)
-	pause_menu.text("Lewa strona ekranu: jazda bohaterem. Bohater sam tnie wrogów przed sobą.\nKarta lub chorągiew: zaznacz oddział (czas zwalnia), potem dotknij ziemi albo wrogiej chorągwi.\nSzyk klin: silna szarża. Linia: trzyma przed jazdą. Luźny: mniej strat od kul.", 18)
+	pause_menu.text("Lewa strona ekranu: jazda bohaterem. Bohater sam tnie wrogów przed sobą.\nKarta lub chorągiew: zaznacz oddział (czas zwalnia), potem dotknij ziemi albo wrogiej chorągwi.\nSzyk klin: silna szarża. Linia: trzyma przed jazdą. Luźny: mniej strat od kul.\nPogoda: " + BattleWeather.label(weather, DataDB.battle), 18)
 	var resume := UiTheme.make_button("Wznów bitwę", 0, true)
 	resume.pressed.connect(func():
 		pause_menu.close()

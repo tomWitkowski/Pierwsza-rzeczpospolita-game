@@ -74,6 +74,24 @@
     "cav_wait": 7.0,
     "ranged_stop_share": 0.8
   },
+  "faction_tactics": {
+    "default": {},
+    "tatarzy": {
+      "ai_interval": 0.5, "kite_min": 0.55, "kite_max": 0.9, "kite_step": 9.0, "circle_step": 5.0, "circle_offset": 7.0,
+      "cornered_margin": 5.0, "commit_time": 75.0, "cav_wait": 14.0, "flank_dist": 22.0, "flank_morale": 0.65,
+      "feign_first": 18.0, "feign_interval": 28.0, "feign_duration": 5.0, "feign_turn": 9.0, "feign_back_margin": 8.0,
+      "feign_trigger_dist": 20.0
+    },
+    "kozacy": {
+      "ai_interval": 1.0, "counter_dist": 15.0, "counter_timeout": 70.0
+    },
+    "moskwa": {
+      "ai_interval": 1.0, "advance_step": 2.0, "engage_dist": 8.0, "line_gap": 5.0, "cav_timeout": 60.0, "cav_engaged_dist": 6.0
+    },
+    "bandy": {
+      "ai_interval": 1.0, "ambush_share": 0.5, "ambush_trigger": 16.0, "ambush_max_time": 40.0, "rout_bonus": 12.0
+    }
+  },
   "result": {
     "wounded_share": 0.5,
     "loot_gold_per_tier": 9,
@@ -364,7 +382,38 @@
     "march_speed_mult": 0.9,
     "commander_morale": 15
   },
-  "slowmo": 0.3,
+  "weather": {
+		"_comment": "Pogoda i pora dnia w bitwie. weights: wagi losowania (bazowe, mnożone przez mods_*). mods: mnożniki liczb z combat/volley/charge/morale; add: dodatki do morale.",
+		"weights": { "clear": 5.0, "rain": 2.0, "fog": 1.5, "wind": 1.5 },
+		"time_weights": { "dawn": 1.0, "day": 4.0, "dusk": 1.0, "night": 1.0 },
+		"terrain_kind_mult": { "forest": { "fog": 1.6, "rain": 1.2 }, "steppe": { "wind": 1.6 }, "village": { "fog": 1.2 } },
+		"time_hours": { "dawn": [5, 8], "day": [8, 18], "dusk": [18, 21] },
+		"seasons": { "winter_days": [0, 60], "summer_days": [150, 240], "days_per_year": 360, "winter_fog_mult": 1.4, "summer_rain_mult": 1.3 },
+		"kinds": {
+			"clear": { "name": "Pogodnie", "toast": "", "ranged_acc_mult": 1.0, "volley_acc_mult": 1.0, "charge_bonus_mult": 1.0, "charge_slowdown_mult": 1.0 },
+			"rain": { "name": "Deszcz", "toast": "Deszcz: proch moknie, muszkiety zawodzą.", "ranged_acc_mult": 0.7, "volley_acc_mult": 0.85, "charge_bonus_mult": 0.8, "charge_slowdown_mult": 1.3 },
+			"fog": { "name": "Mgła", "toast": "Mgła: nie widać daleko, strzały lecą na ślepo.", "ranged_acc_mult": 0.8, "ranged_acc_far_mult": 0.5, "volley_acc_mult": 0.9, "charge_bonus_mult": 1.0, "charge_slowdown_mult": 1.0 },
+			"wind": { "name": "Wiatr", "toast": "Wiatr: kule znoszą się na bok.", "ranged_acc_mult": 0.9, "volley_acc_mult": 1.0, "charge_bonus_mult": 1.0, "charge_slowdown_mult": 1.0 }
+		},
+		"times": {
+			"dawn": { "name": "Świt", "toast": "Świt: chłodny, mglisty brzask.", "ranged_acc_mult": 0.95, "morale_add": 0 },
+			"day": { "name": "Dzień", "toast": "", "ranged_acc_mult": 1.0, "morale_add": 0 },
+			"dusk": { "name": "Zmierzch", "toast": "Zmierzch: światło gaśnie.", "ranged_acc_mult": 0.9, "morale_add": -2 },
+			"night": { "name": "Noc", "toast": "Noc: ciemno, strzelcy mierzą po omacku, żołnierze się lękają.", "ranged_acc_mult": 0.7, "morale_add": -8 }
+		},
+		"fx": {
+			"rain_particles": 900, "wind_particles": 160, "rain_particles_low": 350, "wind_particles_low": 70,
+			"fog_density": { "fog": 0.016, "rain": 0.006, "dawn": 0.007 },
+			"lighting": {
+				"day": { "sun_pitch": -48, "sun_color": "#ffeccc", "sun_energy": 1.2, "ambient_color": "#c9cfd6", "ambient_energy": 0.55, "bg": "#aebfcc", "fog_color": "#b4c2cc" },
+				"dawn": { "sun_pitch": -10, "sun_color": "#ffb878", "sun_energy": 0.9, "ambient_color": "#c8b4b4", "ambient_energy": 0.5, "bg": "#d8b8a0", "fog_color": "#d8c0b0" },
+				"dusk": { "sun_pitch": -8, "sun_color": "#ff9050", "sun_energy": 0.8, "ambient_color": "#b0a0b8", "ambient_energy": 0.45, "bg": "#c89888", "fog_color": "#b8a0a0" },
+				"night": { "sun_pitch": -60, "sun_color": "#8aa4ff", "sun_energy": 0.35, "ambient_color": "#5a6890", "ambient_energy": 0.4, "bg": "#1c2236", "fog_color": "#262e48" }
+			},
+			"overcast_mult": { "rain": 0.55, "fog": 0.75, "wind": 0.95 }
+		}
+	},
+	"slowmo": 0.3,
   "audio": {
     "master_db": -4.0,
     "max_voices": 14,

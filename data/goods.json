@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "_comment": "Kupiectwo: towary, reguły regionalne (cheap = produkują, tanio; dear = potrzebują, drogo). Reguły z pasujących wpisów sumują się; 'ids' to wyjątki dla konkretnych miejsc.",
+  "config": {
+    "cheap_mult": 0.6,
+    "dear_mult": 1.55,
+    "spread": 0.10,
+    "edge_max": 0.07,
+    "pressure_slope": 0.022,
+    "min_mult": 0.35,
+    "max_mult": 3.0,
+    "recover_per_day": 0.12,
+    "recover_min_step": 1,
+    "season_amplitude": 0.06,
+    "season_period_days": 23,
+    "relation_effect": 0.0006,
+    "raid_price_mult": 1.3,
+    "capacity_base": 40,
+    "capacity_per_man": 2.0,
+    "price_memory_max_age_days": 60
+  },
+  "goods": [
+    { "id": "zboze", "name": "Zboże", "price": 10, "weight": 1 },
+    { "id": "sol", "name": "Sól", "price": 26, "weight": 1 },
+    { "id": "miod", "name": "Miód", "price": 30, "weight": 1 },
+    { "id": "wosk", "name": "Wosk", "price": 36, "weight": 1 },
+    { "id": "futra", "name": "Futra", "price": 70, "weight": 1 },
+    { "id": "sukno", "name": "Sukno", "price": 48, "weight": 2 },
+    { "id": "wino", "name": "Wino", "price": 44, "weight": 2 },
+    { "id": "proch", "name": "Proch", "price": 62, "weight": 2 },
+    { "id": "zelazo", "name": "Żelazo", "price": 40, "weight": 3 },
+    { "id": "bydlo", "name": "Bydło", "price": 56, "weight": 4 },
+    { "id": "jedwab", "name": "Jedwab", "price": 130, "weight": 1 },
+    { "id": "korzenie", "name": "Korzenie", "price": 110, "weight": 1 }
+  ],
+  "rules": [
+    { "type": "village", "cheap": ["zboze", "miod", "wosk"], "dear": ["sol", "zelazo", "sukno"] },
+    { "type": "town", "cheap": ["sukno"], "dear": ["zboze", "futra"] },
+    { "type": "city", "cheap": ["wino"], "dear": ["miod", "bydlo", "futra"] },
+    { "type": "fort", "dear": ["proch", "zboze", "zelazo", "wino"] },
+    { "faction": "kozacy", "cheap": ["bydlo"], "dear": ["proch", "sukno"] },
+    { "faction": "tatarzy", "cheap": ["bydlo", "futra"], "dear": ["zelazo", "wosk"] },
+    { "faction": "moskwa", "cheap": ["futra", "wosk", "zelazo"], "dear": ["sol", "wino"] },
+    { "ids": ["kaffa", "bakczysaraj", "oczakow"], "cheap": ["jedwab", "korzenie", "sol"], "dear": ["miod", "zboze", "sukno"] },
+    { "ids": ["lwow", "zbaraz", "brody"], "cheap": ["sukno", "wino"], "dear": ["bydlo", "futra"] },
+    { "ids": ["kijow", "sicz", "kudak"], "dear": ["proch", "zelazo"] },
+    { "ids": ["ostrog", "winnica"], "cheap": ["zelazo", "proch"] },
+    { "ids": ["kamieniec", "bar"], "cheap": ["wino"], "dear": ["sol"] }
+  ]
+}

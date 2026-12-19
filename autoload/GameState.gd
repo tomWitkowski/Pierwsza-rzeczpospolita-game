@@ -32,8 +32,22 @@ var next_quest_id: int = 1
 var companion_roles: Dictionary = {}   # id -> "hero" / "inf" / "cav" / "ranged" (kim dowodzi w bitwie)
 var detachments: Array = []            # Detachments.make: oddziały wysłane na mapę
 var next_det_id: int = 1
+var event_hours: float = 0.0           # godziny podróży od ostatniego losowania zdarzenia
+var event_seen: Dictionary = {}        # id zdarzenia -> godzina gry ostatniego wystąpienia
+var event_last: String = ""            # ostatnie zdarzenie (nie powtarza się z rzędu)
+var cargo: Dictionary = {}             # towar -> sztuki w taborze (kupiectwo)
+var market_pressure: Dictionary = {}   # location_id -> { towar: presja } (kupno podnosi, sprzedaż obniża)
+var price_memory: Dictionary = {}      # towar -> { location_id: { "sell": zł, "day": n } } ostatnio widziane ceny
 var rng := RandomNumberGenerator.new()
 var in_game: bool = false
+
+# --- kronika i wojna (logic/Chronicle.gd, logic/WarSim.gd) ---
+var location_owner: Dictionary = {}    # location_id -> frakcja, która zdobyła miejsce
+var chronicle_fired: Array = []        # id wydarzeń, które już się odbyły
+var chronicle_log: Array = []          # wpisy kroniki: { day, id, title, text, kind }
+var chronicle_flags: Dictionary = {}   # flaga -> do którego dnia trwa (np. panika)
+var sieges: Dictionary = {}            # location_id -> { army, day }
+var parties_dirty: bool = false        # mapa ma dosynchronizować żetony oddziałów
 
 ## Bitwa w toku (nie trafia do zapisu): { source, enemy_id, enemy_name, enemy_faction, enemy_units, terrain }
 var pending_battle: Dictionary = {}
@@ -73,9 +87,20 @@ func new_game() -> void:
 	companion_roles = {}
 	detachments = []
 	next_det_id = 1
+	event_hours = 0.0
+	event_seen = {}
+	event_last = ""
+	cargo = {}
+	market_pressure = {}
+	price_memory = {}
 	quests = []
 	offers = {}
 	next_quest_id = 1
+	location_owner = {}
+	chronicle_fired = []
+	chronicle_log = []
+	chronicle_flags = {}
+	sieges = {}
 	rng.seed = int(Time.get_unix_time_from_system())
 	in_game = true
 	EventBus.new_game_started.emit()
@@ -88,11 +113,11 @@ func party_size() -> int:
 
 
 func party_limit() -> int:
-	return Economy.party_limit(fame, DataDB.economy()) + Hero.party_limit_bonus(hero, DataDB.hero)
+	return Economy.party_limit(fame, DataDB.economy()) + Hero.party_limit_bonus(hero, DataDB.hero) + int(Perks.sum(hero, "party", DataDB.perks))
 
 
 func food_need() -> int:
-	return Economy.food_need(party, DataDB.economy())
+	return maxi(1, int(round(Economy.food_need(party, DataDB.economy()) * (1.0 - minf(0.5, perk("food"))))))
 
 
 func days_of_food() -> int:
@@ -141,6 +166,7 @@ func advance_time(dh: float) -> void:
 	for i in r.days_passed:
 		day += 1
 		_new_day()
+		_chronicle_day()
 		EventBus.day_passed.emit(day)
 	EventBus.time_advanced.emit(dh)
 
@@ -150,10 +176,35 @@ func now_hours() -> float:
 	return (day - 1) * 24.0 + hours
 
 
+## Kronika na nowy dzień: wydarzenia z kalendarza i wyprawy armii (okno pokazuje WorldMap).
+func _chronicle_day() -> void:
+	for entry in Chronicle.on_new_day(self):
+		EventBus.chronicle_event.emit(entry)
+
+
+## Krok wojny armii o dh godzin (woła mapa po przesunięciu oddziałów).
+func war_step(dh: float) -> void:
+	for entry in Chronicle.war_step(self, dh):
+		EventBus.chronicle_event.emit(entry)
+
+
+func notify_war(text: String, kind: String) -> void:
+	EventBus.notify.emit(text, kind)
+
+
+## Aktualny właściciel miejsca: zdobycz wojenna albo frakcja z danych.
+func location_faction(location_id: String) -> String:
+	return String(location_owner.get(location_id, DataDB.get_location(location_id).get("faction", "")))
+
+
 func _new_day() -> void:
 	var state := { "day": day, "gold": gold, "food": food, "morale": morale, "party": party }
+	var full_need := Economy.food_need(party, DataDB.economy())
+	var saved_food := (full_need - food_need()) if food >= full_need else 0
 	var msgs := Economy.apply_day(state, DataDB.units, DataDB.economy(), rng)
+	state.food += saved_food
 	var old_size := party_size()
+	Trade.recover(market_pressure, DataDB.goods_cfg)
 	var healed := BattleOutcome.heal_wounded(party, wounded, float(DataDB.battle.get("result", {}).get("wounded_heal_chance_per_day", 0.25)) + perk("heal"), rng)
 	_pay_companions(msgs)
 	_expire_quests(msgs)
@@ -200,7 +251,7 @@ func guard_duty(location_id: String) -> int:
 # --- bohater, ekwipunek, towarzysze ---
 
 func hero_battle_stats() -> Dictionary:
-	return Hero.battle_stats(hero, DataDB.battle.hero, DataDB.hero, DataDB.items)
+	return Hero.battle_stats(hero, DataDB.battle.hero, DataDB.hero, DataDB.items, DataDB.perks)
 
 
 func battle_companions() -> Array:
@@ -358,11 +409,86 @@ func perk(kind: String) -> float:
 		var cd: Dictionary = DataDB.companions.get(id, {})
 		if cd.get("perk", "") == kind:
 			v += float(cd.get("perk_value", 0.0))
-	return v
+	return v + Perks.sum(hero, kind, DataDB.perks)
 
 
 func trade_discount() -> float:
 	return Hero.trade_discount(hero, DataDB.hero, perk("trade"))
+
+
+# --- kupiectwo ---
+
+func trade_pressure(location_id: String, good_id: String) -> int:
+	return int(market_pressure.get(location_id, {}).get(good_id, 0))
+
+
+func trade_buy_total(location_id: String, good_id: String, n: int) -> int:
+	return Trade.buy_total(DataDB.goods_cfg, good_id, DataDB.get_location(location_id), trade_pressure(location_id, good_id),
+			n, day, relation(DataDB.get_location(location_id).get("faction", "")), trade_discount(), is_raided(location_id))
+
+
+func trade_sell_total(location_id: String, good_id: String, n: int) -> int:
+	return Trade.sell_total(DataDB.goods_cfg, good_id, DataDB.get_location(location_id), trade_pressure(location_id, good_id),
+			n, day, relation(DataDB.get_location(location_id).get("faction", "")), trade_discount(), is_raided(location_id))
+
+
+func cargo_free_for(good_id: String) -> int:
+	return Trade.room_for(DataDB.goods_cfg, cargo, party_size() + 1, good_id)
+
+
+## Kupuje n sztuk towaru; zwraca tekst błędu albo "".
+func trade_buy(location_id: String, good_id: String, n: int) -> String:
+	if n <= 0:
+		return ""
+	if cargo_free_for(good_id) < n:
+		return "Brak miejsca na wozach."
+	var cost := trade_buy_total(location_id, good_id, n)
+	if gold < cost:
+		return "Brak złota."
+	gold -= cost
+	cargo[good_id] = int(cargo.get(good_id, 0)) + n
+	var m: Dictionary = market_pressure.get_or_add(location_id, {})
+	m[good_id] = int(m.get(good_id, 0)) + n
+	remember_prices(location_id)
+	EventBus.gold_changed.emit(gold)
+	return ""
+
+
+## Sprzedaje n sztuk towaru z wozów; zwraca tekst błędu albo "".
+func trade_sell(location_id: String, good_id: String, n: int) -> String:
+	if n <= 0:
+		return ""
+	if int(cargo.get(good_id, 0)) < n:
+		return "Nie masz tyle towaru."
+	gold += trade_sell_total(location_id, good_id, n)
+	cargo[good_id] = int(cargo[good_id]) - n
+	if int(cargo[good_id]) <= 0:
+		cargo.erase(good_id)
+	var m: Dictionary = market_pressure.get_or_add(location_id, {})
+	m[good_id] = int(m.get(good_id, 0)) - n
+	remember_prices(location_id)
+	EventBus.gold_changed.emit(gold)
+	return ""
+
+
+## Zapamiętuje ceny skupu wszystkich towarów w mieście (do podpowiedzi "gdzie drożej").
+func remember_prices(location_id: String) -> void:
+	for g in DataDB.goods_cfg.get("goods", []):
+		var by_loc: Dictionary = price_memory.get_or_add(g.id, {})
+		by_loc[location_id] = { "sell": trade_sell_total(location_id, g.id, 1), "day": day }
+
+
+## Najlepsza znana cena skupu towaru poza podanym miastem: { loc, sell, day } albo {}.
+func best_known_sell(good_id: String, except_location: String) -> Dictionary:
+	var best := {}
+	var max_age := int(DataDB.goods_cfg.get("config", {}).get("price_memory_max_age_days", 60))
+	for lid in price_memory.get(good_id, {}):
+		var e: Dictionary = price_memory[good_id][lid]
+		if lid == except_location or day - int(e.day) > max_age:
+			continue
+		if best.is_empty() or int(e.sell) > int(best.sell):
+			best = { "loc": lid, "sell": int(e.sell), "day": int(e.day) }
+	return best
 
 
 func map_speed_mult() -> float:
@@ -391,6 +517,13 @@ func _pay_companions(msgs: Array) -> void:
 		else:
 			companions.erase(id)
 			msgs.append({ "text": "%s odchodzi: nie dostał żołdu." % cd.get("name", "Towarzysz"), "kind": "bad" })
+
+
+func learn_perk(id: String) -> bool:
+	var ok := Perks.learn(hero, id, DataDB.perks)
+	if ok:
+		EventBus.party_changed.emit()
+	return ok
 
 
 func raise_attribute(a: String) -> bool:
@@ -501,6 +634,7 @@ func accept_quest(location_id: String, qid: int) -> String:
 			offers[location_id].list.erase(q)
 			q.state = "active"
 			quests.append(q)
+			EventBus.hint_trigger.emit("quest")
 			EventBus.party_changed.emit()
 			return ""
 	return "Tej propozycji już nie ma."
@@ -574,7 +708,7 @@ func recruit_pool(location_id: String) -> Dictionary:
 	var entry: Dictionary = recruit_pools.get(location_id, {})
 	if entry.is_empty() or int(entry.get("week", -1)) != week:
 		var loc := DataDB.get_location(location_id)
-		var units := DataDB.units_of_faction(loc.get("faction", ""))
+		var units := DataDB.units_of_faction(location_faction(location_id))
 		entry = { "week": week, "units": Economy.generate_pool(loc, units, week, cfg) }
 		recruit_pools[location_id] = entry
 	return entry.units
@@ -582,13 +716,13 @@ func recruit_pool(location_id: String) -> Dictionary:
 
 func recruit_cost(location_id: String, unit_id: String) -> int:
 	var loc := DataDB.get_location(location_id)
-	return int(round(Economy.recruit_cost(DataDB.get_unit(unit_id), relation(loc.get("faction", "")), DataDB.economy()) * (1.0 - trade_discount() * 0.5)))
+	return int(round(Economy.recruit_cost(DataDB.get_unit(unit_id), relation(location_faction(location_id)), DataDB.economy()) * (1.0 - trade_discount() * 0.5) * (1.0 - minf(0.5, perk("recruit"))) * Chronicle.recruit_mult(chronicle_flags, day)))
 
 
 ## Zwraca "" gdy się udało, inaczej powód odmowy.
 func recruit(location_id: String, unit_id: String, n: int = 1) -> String:
 	var loc := DataDB.get_location(location_id)
-	if not Economy.can_recruit_from(relation(loc.get("faction", "")), DataDB.economy()):
+	if not Economy.can_recruit_from(relation(location_faction(location_id)), DataDB.economy()):
 		return "Tutejsi nie chcą służyć pod twoją chorągwią."
 	var pool := recruit_pool(location_id)
 	var available := int(pool.get(unit_id, 0))
@@ -629,7 +763,7 @@ func dismiss(unit_id: String, n: int = 1) -> void:
 
 func food_bundle_price(location_id: String) -> int:
 	var loc := DataDB.get_location(location_id)
-	var rel := relation(loc.get("faction", ""))
+	var rel := relation(location_faction(location_id))
 	# ceny: handel bohatera i stosunki z panami miasta (-100..100 -> +15%..-15%)
 	var mult := (1.0 - trade_discount()) * (1.0 - rel * 0.0015)
 	return maxi(1, int(round(Economy.food_bundle_price(loc.get("type", "town"), DataDB.economy()) * mult)))
@@ -721,6 +855,7 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	var st := { "party": party, "wounded": wounded, "unit_xp": unit_xp, "gold": gold, "morale": morale, "fame": fame }
 	var rcfg: Dictionary = DataDB.battle.result.duplicate()
 	rcfg.xp_per_enemy_tier = float(rcfg.xp_per_enemy_tier) * (1.0 + perk("drill"))
+	rcfg.loot_gold_per_tier = float(rcfg.loot_gold_per_tier) * (1.0 + perk("loot"))
 	var report := BattleOutcome.apply(st, result, participants, DataDB.units, rcfg, rng)
 	_hero_after_battle(result, report)
 	gold = st.gold
@@ -732,6 +867,7 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	var e := find_map_party(eid)
 	if not e.is_empty():
 		if result.won:
+			Chronicle.on_army_beaten(self, e)
 			map_parties.erase(e)
 			_quest_band_beaten(eid)
 		else:
@@ -766,7 +902,9 @@ func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
 	var lv := Hero.add_xp(hero, hxp, DataDB.hero)
 	if lv > 0:
 		report["level_up"] = int(hero.level)
-		EventBus.notify.emit("Awans! Poziom %d. Rozdaj punkty w karcie postaci." % int(hero.level), "good")
+		EventBus.hint_trigger.emit("level_up")
+		Perks.on_level_up(hero, lv, DataDB.perks)
+		EventBus.notify.emit("Awans! Poziom %d. Rozdaj punkty i wybierz nową umiejętność (karta postaci)." % int(hero.level), "good")
 	if result.won:
 		var item := Hero.roll_loot(tiers, mini(3, max_tier), DataDB.hero, DataDB.items, rng)
 		if item != "":
@@ -809,6 +947,17 @@ func to_dict() -> Dictionary:
 		"companion_roles": companion_roles.duplicate(),
 		"detachments": detachments.duplicate(true),
 		"next_det_id": next_det_id,
+		"location_owner": location_owner.duplicate(),
+		"chronicle_fired": chronicle_fired.duplicate(),
+		"chronicle_log": chronicle_log.duplicate(true),
+		"chronicle_flags": chronicle_flags.duplicate(),
+		"sieges": sieges.duplicate(true),
+		"event_hours": event_hours,
+		"event_seen": event_seen.duplicate(),
+		"event_last": event_last,
+		"cargo": cargo.duplicate(),
+		"market_pressure": market_pressure.duplicate(true),
+		"price_memory": price_memory.duplicate(true),
 		"rng_seed": rng.seed,
 		"rng_state": str(rng.state),
 	}
@@ -860,6 +1009,8 @@ func from_dict(d: Dictionary) -> void:
 	hero.points = int(hero.get("points", 0))
 	hero.attributes = _int_dict(hero.get("attributes", {}))
 	hero.inventory = Array(hero.get("inventory", []))
+	hero.perks = Array(hero.get("perks", []))
+	hero.perk_points = int(hero.get("perk_points", 0))
 	companions = Array(d.get("companions", []))
 	quests = []
 	for q in d.get("quests", []):
@@ -878,6 +1029,35 @@ func from_dict(d: Dictionary) -> void:
 		q.units = _int_dict(q.get("units", {}))
 		detachments.append(q)
 	next_det_id = int(d.get("next_det_id", 1))
+	location_owner = d.get("location_owner", {}).duplicate()
+	chronicle_fired = Array(d.get("chronicle_fired", []))
+	chronicle_log = []
+	for e in d.get("chronicle_log", []):
+		var le: Dictionary = e.duplicate()
+		le.day = int(le.get("day", 1))
+		chronicle_log.append(le)
+	chronicle_flags = _int_dict(d.get("chronicle_flags", {}))
+	sieges = {}
+	var sg: Dictionary = d.get("sieges", {})
+	for k in sg:
+		sieges[k] = { "army": int(sg[k].get("army", -1)), "day": int(sg[k].get("day", 0)) }
+	event_hours = float(d.get("event_hours", 0.0))
+	event_seen = {}
+	var es: Dictionary = d.get("event_seen", {})
+	for k in es:
+		event_seen[k] = float(es[k])
+	event_last = String(d.get("event_last", ""))
+	cargo = _int_dict(d.get("cargo", {}))
+	market_pressure = {}
+	var mpr: Dictionary = d.get("market_pressure", {})
+	for lid in mpr:
+		market_pressure[lid] = _int_dict(mpr[lid])
+	price_memory = {}
+	var pm: Dictionary = d.get("price_memory", {})
+	for gid in pm:
+		price_memory[gid] = {}
+		for lid in pm[gid]:
+			price_memory[gid][lid] = { "sell": int(pm[gid][lid].get("sell", 0)), "day": int(pm[gid][lid].get("day", 0)) }
 	rng.seed = int(d.get("rng_seed", 1648))
 	if d.has("rng_state"):
 		rng.state = str(d.rng_state).to_int()

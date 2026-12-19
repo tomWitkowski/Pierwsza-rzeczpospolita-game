@@ -24,6 +24,10 @@ var label: Label3D
 var _style := "rp"
 var _color := Color.RED
 var _light := Color.WHITE
+var _owner := ""
+var _sieged := false
+var _flag: Node3D
+var _flag_at := Vector3.ZERO
 
 
 func setup(loc: Dictionary, field: TerrainField) -> void:
@@ -32,9 +36,10 @@ func setup(loc: Dictionary, field: TerrainField) -> void:
 	location_type = loc.type
 	name = "Loc_" + loc.id
 	position = Vector3(loc.x, field.height_at(loc.x, loc.z), loc.z)
+	_owner = GameState.location_faction(loc.id)
 	_style = loc.faction
-	_color = DataDB.faction_color(loc.faction)
-	var f := DataDB.get_faction(loc.faction)
+	_color = DataDB.faction_color(_owner)
+	var f := DataDB.get_faction(_owner)
 	_light = Color.from_string(f.get("secondary_color", "#ffffff"), Color.WHITE)
 
 	var b := MeshBuilder.new()
@@ -56,6 +61,8 @@ func setup(loc: Dictionary, field: TerrainField) -> void:
 		var flag := Decor.banner(0.9, 0.5, _light, _color)
 		flag.position = flag_at + Vector3(0.45, -0.25, 0)
 		add_child(flag)
+		_flag = flag
+		_flag_at = flag_at
 
 	label = Label3D.new()
 	label.text = loc.name.to_upper() if loc.type == "city" else loc.name
@@ -72,6 +79,28 @@ func setup(loc: Dictionary, field: TerrainField) -> void:
 	label.outline_render_priority = 9
 	label.position = Vector3(0, 3.4 if loc.type == "city" else 2.4, 0)
 	add_child(label)
+
+
+## Zmiana właściciela (zdobycie miasta) albo oblężenia: barwa flagi i podpis.
+func refresh_war() -> void:
+	var own := GameState.location_faction(location_id)
+	var sieged := GameState.sieges.has(location_id)
+	if own != _owner:
+		_owner = own
+		_color = DataDB.faction_color(own)
+		_light = Color.from_string(DataDB.get_faction(own).get("secondary_color", "#ffffff"), Color.WHITE)
+		if _flag != null:
+			_flag.queue_free()
+			_flag = Decor.banner(0.9, 0.5, _light, _color)
+			_flag.position = _flag_at + Vector3(0.45, -0.25, 0)
+			add_child(_flag)
+		_sieged = not sieged
+	if sieged != _sieged:
+		_sieged = sieged
+		var base := location_name.to_upper() if location_type == "city" else location_name
+		label.text = base + ("\nOblężenie!" if sieged else "")
+		var normal := Color("f6dc9a") if location_type == "city" else Color("f3e9d2")
+		label.modulate = Color("f08a7a") if sieged else (normal if _owner == DataDB.get_location(location_id).get("faction", "") else normal.lerp(_color.lightened(0.4), 0.45))
 
 
 func update_label(camera_distance: float) -> void:

@@ -9,7 +9,8 @@ extends RefCounted
 static func new_hero(hcfg: Dictionary) -> Dictionary:
 	var s: Dictionary = hcfg.start
 	return { "level": 1, "xp": 0, "points": 0, "attributes": s.attributes.duplicate(),
-		"equipment": s.equipment.duplicate(), "inventory": s.get("inventory", []).duplicate() }
+		"equipment": s.equipment.duplicate(), "inventory": s.get("inventory", []).duplicate(),
+		"perks": [], "perk_points": 0 }
 
 
 static func attr(hero: Dictionary, a: String) -> int:
@@ -26,7 +27,7 @@ static func equipped(hero: Dictionary, slot: String, items: Dictionary) -> Dicti
 
 
 ## Statystyki do BattleSim (nadpisują battle.json hero).
-static func battle_stats(hero: Dictionary, base: Dictionary, hcfg: Dictionary, items: Dictionary) -> Dictionary:
+static func battle_stats(hero: Dictionary, base: Dictionary, hcfg: Dictionary, items: Dictionary, pcfg := {}) -> Dictionary:
 	var at: Dictionary = hcfg.attributes
 	var w := equipped(hero, "weapon", items)
 	var p := equipped(hero, "pistol", items)
@@ -44,7 +45,22 @@ static func battle_stats(hero: Dictionary, base: Dictionary, hcfg: Dictionary, i
 	s["pistol_range"] = float(p.get("pistol_range", base.pistol_range))
 	s["trample_damage"] = float(base.trample_damage) + float(w.get("trample", 0)) + float(h.get("trample", 0))
 	s["weapon_kind"] = w.get("kind", "sabre")
+	if not hero.get("perks", []).is_empty():
+		_apply_perks(s, hero, base, pcfg)
 	return s
+
+
+## Umiejętności: premie do statystyk bitewnych i klucze perk_* dla morale (Perks.apply_battle).
+static func _apply_perks(s: Dictionary, hero: Dictionary, base: Dictionary, pcfg: Dictionary) -> void:
+	for k in ["hp", "attack", "defense", "speed", "pistol_range", "pistol_attack", "pistol_reload"]:
+		s[k] = float(s[k]) + Perks.sum(hero, k, pcfg)
+	s["pistol_reload"] = maxf(1.5, float(s.pistol_reload))
+	s["trample_damage"] = float(s.trample_damage) + Perks.sum(hero, "trample", pcfg)
+	s["charge_duration"] = float(base.get("charge_duration", 2.2)) + Perks.sum(hero, "charge_duration", pcfg)
+	s["charge_cooldown"] = maxf(2.0, float(base.get("charge_cooldown", 8.0)) + Perks.sum(hero, "charge_cooldown", pcfg))
+	s["perk_squad_morale"] = Perks.sum(hero, "squad_morale", pcfg)
+	s["perk_commander_morale"] = Perks.sum(hero, "commander_morale", pcfg)
+	s["perk_enemy_morale"] = Perks.sum(hero, "enemy_morale", pcfg)
 
 
 static func party_limit_bonus(hero: Dictionary, hcfg: Dictionary) -> int:

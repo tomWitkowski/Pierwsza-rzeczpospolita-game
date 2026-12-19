@@ -13,10 +13,16 @@ var map: Dictionary = {}
 var tavern: Dictionary = {}
 var battle: Dictionary = {}
 var hero: Dictionary = {}
+var perks: Dictionary = {}
 var items: Dictionary = {}       # id -> Dictionary
 var items_cfg: Dictionary = {}
 var companions: Dictionary = {}  # id -> Dictionary
 var companions_cfg: Dictionary = {}
+var map_events: Dictionary = {}  # data/map_events.json: { config, events }
+
+var goods_cfg: Dictionary = {}   # kupiectwo: config, goods, rules
+
+var chronicle: Dictionary = {}   # kronika 1648-49 i wojna armii
 
 var errors: PackedStringArray = []
 
@@ -37,12 +43,17 @@ func load_all() -> bool:
 	tavern = _read_json("tavern.json")
 	battle = _read_json("battle.json")
 	hero = _read_json("hero.json")
+	perks = _read_json("perks.json")
 	items_cfg = _read_json("items.json")
 	items = _index(items_cfg.get("items", []))
 	companions_cfg = _read_json("companions.json")
+	chronicle = _read_json("chronicle.json")
 	companions = _index(companions_cfg.get("companions", []))
+	map_events = _read_json("map_events.json")
+	goods_cfg = _read_json("goods.json")
 	errors.append_array(DataValidator.validate_hero(hero, items, companions, locations))
 	errors.append_array(DataValidator.validate_battle(battle, units, factions))
+	errors.append_array(MapEvents.validate(map_events, units, factions, items))
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
 	for e in errors:
 		push_error("DataDB: " + e)

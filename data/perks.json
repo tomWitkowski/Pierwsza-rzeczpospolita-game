@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "_comment": "Umiejętności bohatera. effects: klucze bitewne (attack, defense, hp, speed, trample, pistol_range, pistol_attack, pistol_reload, charge_duration, charge_cooldown, squad_morale, enemy_morale, commander_morale) i mapowe (party, recruit, food, scout, trade, heal, loot).",
+  "points_per_level": 1,
+  "branches": {
+    "knight": { "name": "Rycerz", "desc": "Walka wręcz, jazda i pistolet" },
+    "leader": { "name": "Wódz", "desc": "Dowodzenie ludźmi i towarzyszami" },
+    "steward": { "name": "Gospodarz", "desc": "Prowiant, handel i podróż" }
+  },
+  "perks": [
+    { "id": "ciezka_reka", "branch": "knight", "name": "Ciężka ręka", "desc": "Cięcia i potężne uderzenie: +5 do ataku.", "req": { "attr": { "sila": 4 } }, "effects": { "attack": 5 } },
+    { "id": "zelazna_skora", "branch": "knight", "name": "Żelazna skóra", "desc": "+4 do obrony i +25 zdrowia w bitwie.", "req": { "attr": { "sila": 4 } }, "effects": { "defense": 4, "hp": 25 } },
+    { "id": "jezdziec", "branch": "knight", "name": "Jeździec", "desc": "Szybszy koń (+0,8), dłuższa szarża (+0,5 s) i krótszy odpoczynek szarży (−1,5 s).", "req": { "attr": { "zrecznosc": 4 } }, "effects": { "speed": 0.8, "charge_duration": 0.5, "charge_cooldown": -1.5 } },
+    { "id": "tratowanie", "branch": "knight", "name": "Tratowanie", "desc": "Rozpędzony koń zadaje o 12 obrażeń więcej przy stratowaniu.", "req": { "perk": "jezdziec", "attr": { "sila": 5 } }, "effects": { "trample": 12 } },
+    { "id": "strzelec", "branch": "knight", "name": "Strzelec wyborowy", "desc": "Pistolet: +4 zasięgu, +6 do obrażeń, przeładowanie o 1,5 s krótsze.", "req": { "attr": { "zrecznosc": 5 } }, "effects": { "pistol_range": 4, "pistol_attack": 6, "pistol_reload": -1.5 } },
+
+    { "id": "dyscyplina", "branch": "leader", "name": "Dyscyplina", "desc": "Twoi ludzie zaczynają bitwę z morale wyższym o 10.", "req": { "attr": { "dowodzenie": 4 } }, "effects": { "squad_morale": 10 } },
+    { "id": "slawa_wojenna", "branch": "leader", "name": "Sława wojenna", "desc": "Do twojej chorągwi chętniej się garną: +10 do limitu ludzi.", "req": { "attr": { "dowodzenie": 4 } }, "effects": { "party": 10 } },
+    { "id": "werbownik", "branch": "leader", "name": "Werbownik", "desc": "Zaciąg tańszy o 15%.", "req": { "perk": "slawa_wojenna" }, "effects": { "recruit": 0.15 } },
+    { "id": "przywodca", "branch": "leader", "name": "Przywódca", "desc": "Oddziały pod komendą towarzyszy mają morale wyższe o dodatkowe 8.", "req": { "perk": "dyscyplina", "attr": { "dowodzenie": 5 } }, "effects": { "commander_morale": 8 } },
+    { "id": "postrach", "branch": "leader", "name": "Postrach", "desc": "Wróg zaczyna bitwę z morale niższym o 12.", "req": { "perk": "dyscyplina", "attr": { "dowodzenie": 6 }, "level": 4 }, "effects": { "enemy_morale": -12 } },
+
+    { "id": "kwatermistrz", "branch": "steward", "name": "Kwatermistrz", "desc": "Chorągiew zjada o 15% mniej racji dziennie.", "req": { "attr": { "handel": 3 } }, "effects": { "food": 0.15 } },
+    { "id": "zwiadowca", "branch": "steward", "name": "Zwiadowca", "desc": "Szybsza jazda po mapie: +12% tempa.", "req": { "attr": { "handel": 3 }, "level": 2 }, "effects": { "scout": 0.12 } },
+    { "id": "kupiec", "branch": "steward", "name": "Kupiec", "desc": "Lepsze ceny: dodatkowy upust 5% w handlu.", "req": { "attr": { "handel": 4 } }, "effects": { "trade": 0.05 } },
+    { "id": "cyrulik", "branch": "steward", "name": "Cyrulik", "desc": "Ranni wracają do szeregu szybciej (+15% szansy dziennie).", "req": { "perk": "kwatermistrz" }, "effects": { "heal": 0.15 } },
+    { "id": "lupiezca", "branch": "steward", "name": "Łupieżca", "desc": "Po wygranej bitwie zbierasz o 25% więcej złota.", "req": { "perk": "kupiec", "attr": { "sila": 4 } }, "effects": { "loot": 0.25 } }
+  ]
+}

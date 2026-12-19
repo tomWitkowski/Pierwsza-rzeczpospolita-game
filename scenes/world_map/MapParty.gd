@@ -17,6 +17,7 @@ var _figure: Node3D
 var _moved_t := 0.0
 var _bob := 0.0
 var _hostile := true
+var _label_state := ""
 
 
 func setup(d: Dictionary, p_field: TerrainField, p_nav: RID) -> void:
@@ -62,14 +63,63 @@ func setup(d: Dictionary, p_field: TerrainField, p_nav: RID) -> void:
 	label.position = Vector3(0, 1.7, 0)
 	add_child(label)
 	_hostile = GameState.is_hostile(d.get("faction", "bandy"))
+	if WarSim.is_army(d):
+		_figure.scale = Vector3.ONE * 1.45
+		label.position.y = 2.9
 	refresh_label()
 	_place()
 
 
 func refresh_label() -> void:
 	label.text = "%s · %d" % [data.get("name", "Banda"), MapAI.size_of(data)]
+	if WarSim.is_army(data):
+		label.text += _army_line()
+		_label_state = String(data.get("state", ""))
+		# pod oblężonym miastem podpis armii idzie wyżej, nad nazwę miasta
+		label.position.y = 5.2 if _label_state == "siege" else 2.9
 	# wrodzy na czerwono, neutralni na żółto
 	label.modulate = Color("f08a7a") if _hostile else Color("f2d27a")
+
+
+## Druga linia podpisu armii: dokąd idzie albo co oblega.
+func _army_line() -> String:
+	var goal: String = DataDB.get_location(String(data.get("goal", ""))).get("name", "")
+	match String(data.get("state", "")):
+		"march":
+			return "\n→ " + goal
+		"siege":
+			return "\nOblężenie: " + goal
+		"relief":
+			return "\nOdsiecz"
+	return ""
+
+
+## Armia: marsz do celu, bezruch podczas oblężenia, pościg za oblegającymi (odsiecz).
+## Zwraca true, gdy ruch został obsłużony (inaczej oddział zachowuje się jak zwykły).
+func _advance_army(hours: float, others: Array, cfg: Dictionary) -> bool:
+	var state := String(data.get("state", "hold"))
+	if state != _label_state:
+		refresh_label()
+	var speed := float(cfg.get("speed_units_per_hour", 4.6)) * float(WarSim.cfg().get("speed_mult", 0.5))
+	match state:
+		"march":
+			var g := DataDB.get_location(String(data.get("goal", "")))
+			if g.is_empty():
+				return false
+			data.mode = "march"
+			move_towards(Vector2(float(g.x), float(g.z)), speed, hours)
+			return true
+		"siege":
+			data.mode = "siege"
+			return true
+		"relief":
+			var t := WarSim.find_by_id(others, int(data.get("target_army", -1)))
+			if t.is_empty():
+				return false
+			data.mode = "march"
+			move_towards(Vector2(float(t.x), float(t.z)), speed * 1.15, hours)
+			return true
+	return false
 
 
 func update_label(camera_distance: float) -> void:
@@ -93,6 +143,8 @@ func advance(hours: float, player_pos: Vector2, player_strength: float, player_s
 	if hostile != _hostile:
 		_hostile = hostile
 		refresh_label()
+	if WarSim.is_army(data) and _advance_army(hours, others, cfg):
+		return
 	var goal := Vector2.INF
 	if mode == "roam" and not others.is_empty():
 		var facs: Dictionary = DataDB.factions

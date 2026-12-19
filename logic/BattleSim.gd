@@ -146,6 +146,12 @@ var hero_weapon := "sabre"
 var participants := [{}, {}]
 var _next_id := 0
 var _reform_t := 0.0
+var enemy_faction := ""              # frakcja wroga (taktyka z faction_tactics; "" = domyślna)
+var _feign_until := -1.0             # pozorowana ucieczka tatarów trwa do tego czasu
+var _feign_turn_until := -1.0        # po niej jazda zawraca i uderza do tego czasu
+var _next_feign := -1.0
+var _counter := false                # kozacy: kontruderzenie rozpoczęte
+var _ambush := {}                    # bandy: id oddziału w zasadzce -> true (dopóki nie wyskoczy)
 
 
 func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionary, battle_cfg: Dictionary,
@@ -745,7 +751,7 @@ func _squad_think(sq: Squad, dt: float) -> void:
 			sq.pos = hero.pos
 			sq.facing = hero.facing
 		return
-	if sq.morale() * 100.0 < float(cfg.squad.rout_morale):
+	if sq.morale() * 100.0 < float(cfg.squad.rout_morale) + _rout_bonus(sq):
 		sq.routed = true
 		for u in sq.units:
 			if u.alive():
@@ -840,6 +846,8 @@ func _enemy_ai(sq: Squad, dt: float) -> void:
 		if d < nd:
 			nd = d
 			nearest = t
+	if sq.side == ENEMY and enemy_faction != "" and _faction_ai(sq, targets, nearest, nd):
+		return
 	match sq.kind:
 		"inf":
 			if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
@@ -870,6 +878,214 @@ func _enemy_ai(sq: Squad, dt: float) -> void:
 				prey = nearest
 			if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
 				order_attack(sq, prey)
+
+
+## Ustawia frakcję wroga: wybiera taktykę, a dla band rozstawia zasadzki w lesie.
+func apply_faction(faction: String) -> void:
+	enemy_faction = faction
+	_ambush.clear()
+	var t := _tac()
+	if faction == "bandy" and not t.is_empty():
+		for sq in enemy_squads():
+			if sq.kind != "cav":
+				sq.formation = "loose"
+				if phase == "deploy":
+					_place_squad(sq, sq.pos, sq.facing)
+		var forests := obstacles.filter(func(o): return o.kind == "forest" and o.pos.y < 0.0)
+		if forests.is_empty():
+			return
+		var foot := enemy_squads().filter(func(s): return s.kind == "inf")
+		var n := int(floor(foot.size() * float(t.get("ambush_share", 0.5)) + 0.5))
+		for i in mini(n, foot.size()):
+			var sq: Squad = foot[i]
+			var best: Dictionary = forests[0]
+			for o in forests:
+				if o.pos.distance_to(sq.pos) < best.pos.distance_to(sq.pos):
+					best = o
+			var off := Vector2(rng.randf_range(-0.4, 0.4), rng.randf_range(-0.4, 0.4)) * float(best.r)
+			_place_squad(sq, best.pos + off, 0.0)
+			_ambush[sq.id] = true
+
+
+func _tac() -> Dictionary:
+	var ft: Dictionary = cfg.get("faction_tactics", {})
+	return ft.get(enemy_faction, ft.get("default", {}))
+
+
+func _rout_bonus(sq: Squad) -> float:
+	if sq.side == ENEMY and enemy_faction == "bandy":
+		return float(_tac().get("rout_bonus", 0.0))
+	return 0.0
+
+
+static func _is_horse_archer(sq: Squad) -> bool:
+	if sq.kind != "ranged":
+		return false
+	for u in sq.units:
+		if u.alive():
+			return u.mounted
+	return false
+
+
+static func _max_reach(sq: Squad) -> float:
+	var r := 0.0
+	for u in sq.units:
+		r = maxf(r, u.reach)
+	return r
+
+
+func _clamp_field(p: Vector2) -> Vector2:
+	return Vector2(clampf(p.x, -half_w + 3.0, half_w - 3.0), clampf(p.y, -half_d + 3.0, half_d - 3.0))
+
+
+## Taktyka frakcji dla oddziału wroga. Zwraca true, gdy oddział dostał rozkaz
+## (wtedy zwykła taktyka się pomija); false → zachowanie domyślne.
+func _faction_ai(sq: Squad, targets: Array, nearest: Squad, nd: float) -> bool:
+	var t := _tac()
+	if t.is_empty():
+		return false
+	sq.ai_t = float(t.get("ai_interval", 1.0))
+	match enemy_faction:
+		"tatarzy": return _ai_tatarzy(sq, targets, nearest, nd, t)
+		"kozacy": return _ai_kozacy(sq, nearest, nd, t)
+		"moskwa": return _ai_moskwa(sq, nearest, nd, t)
+		"bandy": return _ai_bandy(sq, targets, nearest, nd, t)
+	return false
+
+
+func _weakest(targets: Array) -> Squad:
+	var best: Squad = null
+	var bv := INF
+	for s in targets:
+		var v: float = s.morale() * 100.0 + s.count_alive() * 2.0 - (30.0 if s.kind == "ranged" else 0.0)
+		if v < bv:
+			bv = v
+			best = s
+	return best
+
+
+func _ai_tatarzy(sq: Squad, targets: Array, nearest: Squad, nd: float, t: Dictionary) -> bool:
+	var ctr := sq.center()
+	var tc := nearest.center()
+	var away := (ctr - tc).normalized() if ctr.distance_to(tc) > 0.1 else Vector2(0, -1)
+	var side := Vector2(-away.y, away.x) * (1.0 if sq.id % 2 == 0 else -1.0)
+	# pozorowana ucieczka: cała jazda cofa się, potem zawraca
+	if _next_feign < 0.0:
+		_next_feign = float(t.feign_first)
+	if time >= _next_feign and time >= _feign_until and nd < float(t.feign_trigger_dist):
+		_feign_until = time + float(t.feign_duration)
+		_feign_turn_until = _feign_until + float(t.feign_turn)
+		_next_feign = _feign_turn_until + float(t.feign_interval) * rng.randf_range(0.8, 1.3)
+	var feigning := time < _feign_until
+	if _is_horse_archer(sq) and time >= float(t.commit_time):
+		return false
+	if _is_horse_archer(sq):
+		var rmax := _max_reach(sq)
+		var lo := rmax * float(t.kite_min)
+		var hi := rmax * float(t.kite_max)
+		var cornered := ctr.y <= -half_d + float(t.cornered_margin) or absf(ctr.x) >= half_w - float(t.cornered_margin)
+		if nd < lo:
+			if cornered and nd < 7.0:
+				order_attack(sq, nearest)
+				return true
+			order_move(sq, _clamp_field(ctr + away * float(t.kite_step) + side * float(t.circle_step) * 0.5))
+		elif nd > hi:
+			order_move(sq, _clamp_field(tc + away * (lo + hi) * 0.5 + side * float(t.circle_offset)))
+		else:
+			order_move(sq, _clamp_field(ctr + side * float(t.circle_step)))
+		return true
+	if sq.kind == "cav":
+		if feigning:
+			order_move(sq, _clamp_field(Vector2(ctr.x, -half_d + float(t.feign_back_margin))))
+			return true
+		var prey := _weakest(targets)
+		var turning := time < _feign_turn_until
+		if turning or time >= float(t.cav_wait) or (prey != null and prey.morale() < float(t.flank_morale)):
+			if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
+				order_attack(sq, prey if prey != null else nearest)
+			return true
+		order_move(sq, _clamp_field(tc + side * float(t.flank_dist) + away * 6.0))
+		return true
+	return false
+
+
+func _ai_kozacy(sq: Squad, nearest: Squad, nd: float, t: Dictionary) -> bool:
+	if not _counter and (nd <= float(t.counter_dist) or time >= float(t.counter_timeout)):
+		_counter = true
+	if _counter:
+		return false
+	if sq.kind == "ranged":
+		if sq.fire_mode != "volley":
+			set_fire(sq, "volley")
+		if nd > 6.0:
+			if sq.order != "hold":
+				order_hold(sq)
+			sq.target_facing = _yaw(nearest.center() - sq.center())
+			return true
+		return false
+	if sq.order != "hold":
+		order_hold(sq)
+	sq.target_facing = _yaw(nearest.center() - sq.center())
+	return true
+
+
+func _ai_moskwa(sq: Squad, nearest: Squad, nd: float, t: Dictionary) -> bool:
+	var ctr := sq.center()
+	var tc := nearest.center()
+	var dir := (tc - ctr).normalized()
+	if sq.kind == "cav":
+		var engaged := time >= float(t.cav_timeout)
+		for s in squads:
+			if s.side == ENEMY and s.kind == "inf" and s.is_active():
+				for p in squads:
+					if p.side == PLAYER and p.is_active() and p.kind != "hero" and s.center().distance_to(p.center()) <= float(t.cav_engaged_dist):
+						engaged = true
+		if engaged:
+			return false
+		if sq.order != "hold":
+			order_hold(sq)
+		return true
+	if sq.kind == "ranged":
+		if sq.fire_mode != "volley":
+			set_fire(sq, "volley")
+		if nd < 6.0:
+			return false
+		if nd > _max_reach(sq) * float(cfg.enemy_ai.ranged_stop_share):
+			order_move(sq, _clamp_field(ctr + dir * float(t.advance_step)))
+		elif sq.order != "hold":
+			order_hold(sq)
+			sq.target_facing = _yaw(dir)
+		return true
+	# piechota: równy, powolny marsz w linii; przy zwarciu zwykły atak
+	if nd <= float(t.engage_dist):
+		return false
+	var min_y := INF
+	for s in squads:
+		if s.side == ENEMY and s.kind != "cav" and s.is_active():
+			min_y = minf(min_y, s.center().y)
+	if ctr.y - min_y > float(t.line_gap):
+		if sq.order != "hold":
+			order_hold(sq)
+		return true
+	order_move(sq, _clamp_field(ctr + dir * float(t.advance_step)))
+	return true
+
+
+func _ai_bandy(sq: Squad, targets: Array, nearest: Squad, nd: float, t: Dictionary) -> bool:
+	if _ambush.has(sq.id):
+		if nd > float(t.ambush_trigger) and time < float(t.ambush_max_time) and sq.morale() > 0.5:
+			if sq.order != "hold":
+				order_hold(sq)
+			return true
+		_ambush.erase(sq.id)
+	if sq.kind == "ranged":
+		return false
+	var prey := _weakest(targets)
+	if prey == null:
+		prey = nearest
+	if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
+		order_attack(sq, prey)
+	return true
 
 
 func _volley(sq: Squad, dt: float) -> void:

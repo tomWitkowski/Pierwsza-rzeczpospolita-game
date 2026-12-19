@@ -19,6 +19,7 @@ var party_screen: PartyScreen
 var character: CharacterScreen
 var game_menu: GameMenu
 var encounter: ModalLayer
+var event_dialog: EventDialog
 var battle_summary: BattleSummary
 var bandits: Array = []          # MapParty
 var allies: Array = []           # MapParty z danymi oddziału podkomendnego
@@ -28,6 +29,7 @@ var _chase_id := -1               # id oddziału, który gracz świadomie ściga
 var nav_map: RID
 var roads: Roads
 var follow_party := true
+var chronicle_screen: ChronicleScreen
 var locations: Array[Node3D] = []
 
 var _touches := {}
@@ -110,9 +112,15 @@ func _ready() -> void:
 	game_menu = GameMenu.new()
 	add_child(game_menu)
 	add_child(Toasts.new())
+	add_child(HintBanner.new())
+	EventBus.hint_trigger.emit.call_deferred("map")
 	encounter = ModalLayer.new()
 	encounter.layer = 8
 	add_child(encounter)
+	event_dialog = EventDialog.new()
+	event_dialog.layer = 8
+	add_child(event_dialog)
+	event_dialog.finished.connect(_on_event_finished)
 	battle_summary = BattleSummary.new()
 	add_child(battle_summary)
 	battle_summary.done.connect(func():
@@ -126,6 +134,7 @@ func _ready() -> void:
 		for i in int(_mp_cfg().get("initial_parties", 0)):
 			_spawn_bandits(false)
 	_sync_ally_nodes()
+	_init_chronicle()
 	EventBus.time_advanced.connect(_on_time_advanced)
 
 	EventBus.day_passed.connect(func(_d): hud.refresh())
@@ -292,6 +301,7 @@ func _on_time_advanced(dh: float) -> void:
 	for n in bandits:
 		n.advance(dh, player, strength, safe, cfg, GameState.rng, GameState.is_hostile(n.data.get("faction", "bandy")), all_data)
 	_resolve_clashes(cfg, player)
+	_war_tick(dh)
 	_raid_villages(cfg, player)
 	_update_chase.call_deferred(dh)
 	_spawn_quest_bands()
@@ -304,6 +314,89 @@ func _on_time_advanced(dh: float) -> void:
 			_spawn_bandits(true)
 	if not safe and GameState.now_hours() >= GameState.immune_until:
 		_check_encounters.call_deferred()
+	_event_tick(dh)
+
+
+# --- zdarzenia losowe (data/map_events.json) ---
+
+## Co `check_hours` godzin podróży losuje zdarzenie fabularne (nie w mieście, nie przy innym oknie).
+func _event_tick(dh: float) -> void:
+	if GameState.current_location != "" or _modal_open():
+		return
+	var cfg: Dictionary = DataDB.map_events.get("config", {})
+	GameState.event_hours += dh
+	if GameState.event_hours < float(cfg.get("check_hours", 5.0)):
+		return
+	GameState.event_hours = 0.0
+	var now := GameState.now_hours()
+	if now < float(cfg.get("first_event_after_hours", 10.0)):
+		return
+	if now - float(GameState.event_seen.get("_any", -1.0e9)) < float(cfg.get("global_cooldown_hours", 8.0)):
+		return
+	if GameState.rng.randf() >= float(cfg.get("chance", 0.4)):
+		return
+	var ev := _pick_event(cfg, now)
+	if not ev.is_empty():
+		_open_event(ev, now)
+
+
+func _pick_event(cfg: Dictionary, now: float) -> Dictionary:
+	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
+	if party != null:
+		player = Vector2(party.position.x, party.position.z)
+	for n in bandits:
+		if is_instance_valid(n) and GameState.is_hostile(n.data.get("faction", "bandy")) and n.flat_pos().distance_to(player) < 5.0:
+			return {}
+	var st := {
+		"x": player.x, "z": player.y, "hours": GameState.hours, "day": GameState.day, "now_hours": now,
+		"gold": GameState.gold, "food": GameState.food, "fame": GameState.fame,
+		"party_size": GameState.party_size(), "wounded": GameState.wounded_count(),
+	}
+	var ctx := MapEvents.build_context(st, DataDB.locations.values(), geo.rivers, cfg)
+	return MapEvents.pick(DataDB.map_events.get("events", []), ctx, GameState.rng, GameState.event_seen, GameState.event_last, cfg)
+
+
+func _open_event(ev: Dictionary, now: float) -> void:
+	GameState.event_seen[String(ev.id)] = now
+	GameState.event_seen["_any"] = now
+	GameState.event_last = String(ev.id)
+	_chase = null
+	_chase_id = -1
+	party.stop()
+	_ring.visible = false
+	_route.multimesh.visible_instance_count = 0
+	event_dialog.open_event(ev)
+
+
+func _on_event_finished(report: Dictionary) -> void:
+	hud.refresh()
+	var b: Dictionary = report.get("battle", {})
+	if not b.is_empty():
+		_spawn_event_battle(b)
+	_update_status()
+	SaveSystem.autosave()
+
+
+## Wrogi oddział ze zdarzenia pojawia się tuż obok gracza i od razu zagaduje.
+func _spawn_event_battle(tpl: Dictionary) -> void:
+	var cfg: Dictionary = DataDB.map_events.get("config", {})
+	var c := Vector2(party.position.x, party.position.z)
+	var dist := float(cfg.get("spawn_distance", 1.3))
+	var pos := c + Vector2(dist, 0.0)
+	var a0 := GameState.rng.randf() * TAU
+	for i in 16:
+		var a := a0 + TAU * float(i) / 16.0
+		var q := c + Vector2(cos(a), sin(a)) * dist
+		if geo.is_land(q.x, q.y) and field.is_dry(q.x, q.y):
+			pos = q
+			break
+	var d := MapAI.make_party(tpl, GameState.next_party_id, pos, GameState.rng)
+	GameState.next_party_id += 1
+	GameState.map_parties.append(d)
+	var n := _add_bandit_node(d)
+	GameState.immune_until = 0.0
+	if GameState.is_hostile(String(d.faction)):
+		_open_encounter.call_deferred(n)
 
 
 ## Wrogie oddziały na mapie, które się zetknęły, walczą ze sobą.
@@ -716,3 +809,32 @@ func _update_status() -> void:
 func _on_menu() -> void:
 	SaveSystem.autosave()
 	game_menu.open("main", true)
+
+
+# --- kronika i wojna armii (logic/Chronicle.gd, logic/WarSim.gd) ---
+
+func _init_chronicle() -> void:
+	chronicle_screen = ChronicleScreen.new()
+	add_child(chronicle_screen)
+	EventBus.chronicle_event.connect(chronicle_screen.enqueue)
+	_refresh_war_labels()
+
+
+## Krok wojny armii; dodaje żetony nowych armii i odświeża flagi/podpisy miejsc.
+func _war_tick(dh: float) -> void:
+	GameState.war_step(dh)
+	if GameState.parties_dirty:
+		GameState.parties_dirty = false
+		_sync_bandit_nodes()
+		var known := {}
+		for n in bandits:
+			known[int(n.data.id)] = true
+		for d in GameState.map_parties:
+			if not known.has(int(d.id)):
+				_add_bandit_node(d)
+	_refresh_war_labels()
+
+
+func _refresh_war_labels() -> void:
+	for l in locations:
+		l.refresh_war()

@@ -9,6 +9,7 @@ signal loaded
 
 var page := "main"
 var in_game := true
+var _codex: CodexScreen
 
 
 func _init() -> void:
@@ -28,6 +29,14 @@ func close() -> void:
 	closed.emit()
 
 
+func _open_chronicle() -> void:
+	close()
+	var scr := ChronicleScreen.new()
+	get_parent().add_child(scr)
+	scr.closed.connect(func(): scr.queue_free.call_deferred())
+	scr.open_log()
+
+
 func _go(p: String) -> void:
 	page = p
 	call_deferred("_build")
@@ -43,7 +52,7 @@ func _build() -> void:
 
 
 func _main() -> void:
-	header("Dzień %d" % GameState.day, "Menu", 48)
+	header("Dzień %d · %s" % [GameState.day, Chronicle.date_text(GameState.day)], "Menu", 48)
 	var resume := UiTheme.make_button("Wróć do gry", 0, true)
 	resume.pressed.connect(close)
 	var save := UiTheme.make_button("Zapisz grę")
@@ -58,7 +67,16 @@ func _main() -> void:
 		SaveSystem.autosave()
 		close()
 		Router.go(Router.MAIN_MENU))
-	button_row([settings, quit])
+	var codex := UiTheme.make_button("Księga")
+	codex.pressed.connect(func():
+		if _codex == null:
+			_codex = CodexScreen.new()
+			add_child(_codex)
+		_codex.open())
+	button_row([settings, codex, quit])
+	var chron := UiTheme.make_button("Kronika wojny")
+	chron.pressed.connect(_open_chronicle)
+	button_row([chron])
 
 
 func _slot_label(slot: String) -> String:
@@ -138,6 +156,16 @@ func _settings() -> void:
 		Settings.set_value("quality", "low" if q == "high" else "high")
 		_go("settings"))
 	button_row([qb])
+	var hints_on := Hints.enabled()
+	var hb := UiTheme.make_button("Podpowiedzi: " + ("wł." if hints_on else "wył."))
+	hb.pressed.connect(func():
+		Hints.set_enabled(not hints_on)
+		_go("settings"))
+	var hr := UiTheme.make_button("Pokaż podpowiedzi od nowa")
+	hr.pressed.connect(func():
+		Hints.reset()
+		EventBus.notify.emit("Podpowiedzi pojawią się ponownie.", "info"))
+	button_row([hb, hr])
 	var back := UiTheme.make_button("Wróć", 0, true)
 	back.pressed.connect(func():
 		if in_game:

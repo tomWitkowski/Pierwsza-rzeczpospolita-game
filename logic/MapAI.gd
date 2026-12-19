@@ -75,7 +75,7 @@ static func are_enemies(fa: String, fb: String, factions: Dictionary, cfg := {})
 	if fa == "bandy" or fb == "bandy":
 		return true
 	var rel := int(factions.get(fa, {}).get("relations", {}).get(fb, 0))
-	return rel <= int(cfg.get("rival_relation", DataDB.battle.map_parties.get("rival_relation", -40)))
+	return rel <= int(cfg.get("rival_relation", -40))
 
 
 ## Najbliższy wrogi oddział w promieniu rival_aggro_radius, który nie jest dużo silniejszy.
@@ -91,7 +91,7 @@ static func pick_threat(p: Dictionary, others: Array, cfg: Dictionary, factions:
 static func _nearest_enemy(p: Dictionary, others: Array, cfg: Dictionary, factions: Dictionary, stronger: bool) -> Dictionary:
 	var here := Vector2(p.x, p.z)
 	var radius := float(cfg.get("rival_aggro_radius", 7.0))
-	var own := BattleRules.party_strength(p.get("units", {}), DataDB.units)
+	var own := BattleRules.party_strength(p.get("units", {}), _units())
 	var best := {}
 	var bd := radius
 	for o in others:
@@ -102,7 +102,7 @@ static func _nearest_enemy(p: Dictionary, others: Array, cfg: Dictionary, factio
 		var d := here.distance_to(Vector2(o.x, o.z))
 		if d >= bd:
 			continue
-		var ratio := own / maxf(BattleRules.party_strength(o.get("units", {}), DataDB.units), 0.01)
+		var ratio := own / maxf(BattleRules.party_strength(o.get("units", {}), _units()), 0.01)
 		var much_stronger := ratio < float(cfg.get("flee_strength_ratio", 0.4))
 		if much_stronger != stronger:
 			continue
@@ -164,3 +164,9 @@ static func pick_template(templates: Array, rng: RandomNumberGenerator) -> Dicti
 		if r <= 0.0:
 			return t
 	return templates.back()
+
+
+## Baza jednostek z autoloadu DataDB (bez odwołania po nazwie, żeby klasa kompilowała się także w narzędziach -s).
+static func _units() -> Dictionary:
+	var db = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("DataDB")
+	return db.units if db else {}

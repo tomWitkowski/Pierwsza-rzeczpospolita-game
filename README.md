@@ -144,3 +144,15 @@ Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektor
 - Na mapie poza bandami chodzą czambuły tatarskie, zagony kozackie i podjazdy moskiewskie (`battle.json` → `map_parties.templates`, pole `weight` i `spawn_faction`).
 - Wrogość zależy od stosunków: bandy zawsze atakują; strona o stosunkach ≤ `hostile_relation` też. Neutralni nie zaczepiają; spotkanie z nimi następuje, gdy sam za nimi pojedziesz (Uderz / Rozstrzygnij / Rozjedźcie się).
 - Walka ze stroną obniża z nią stosunki (`attack_relation_penalty`), a jej zaciekli wrogowie zyskują do ciebie sympatię (`enemy_of_enemy_bonus`).
+
+## 0.6: żywy świat
+
+- **Pole bitwy:** rzeka z brodami między wojskami (`terrain_mods.river_*`, `ford_*`), większe wzgórza, wsie z kościółkiem (osłona przed kulami), niższa kamera.
+- **Taktyka frakcji** (`battle.json` → `faction_tactics`): Tatarzy nękają z łuku i pozorują odwrót, Kozacy bronią się i kontrują, Moskwa idzie salwami, bandy robią zasadzki z lasu.
+- **Pogoda i pora dnia** (`battle.json` → `weather`): deszcz, mgła, wiatr, świt, zmierzch, noc wpływają na celność, szarżę i morale.
+- **Umiejętności bohatera** (`data/perks.json`): 15 umiejętności w trzech gałęziach, punkt za każdy awans.
+- **Handel** (`data/goods.json`): 12 towarów, ceny zależne od regionu i podaży.
+- **Wydarzenia na szlaku** (`data/map_events.json`): 22 scenki z wyborami.
+- **Kronika 1648** (`data/chronicle.json`): datowane wieści, wielkie armie oblegające i zdobywające miasta, odsiecz.
+- **Żywa mapa:** oddziały polują na siebie, bandy łupią wsie (`map_parties.rival_*`, `raid_*`).
+- **Księga i podpowiedzi** (`data/codex.json`).

@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "_comment": "Kronika lat 1648-49: kalendarz, wydarzenia fabularne (każde raz, w swoim dniu) i wojna wielkich armii. Dzień 1 = start_date.",
+  "start_date": { "year": 1648, "month": 4, "day": 1 },
+  "month_names": ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"],
+  "stale_days": 30,
+  "log_max": 120,
+  "flags": {
+    "panika": { "name": "Panika w kraju", "recruit_mult": 1.3 },
+    "ruszenie": { "name": "Pospolite ruszenie", "recruit_mult": 0.85 },
+    "zaciag": { "name": "Zaciąg wojskowy", "recruit_mult": 0.9 }
+  },
+  "events": [
+    {
+      "id": "wiosna_na_siczy",
+      "day": 14,
+      "kicker": "Wieści z kraju",
+      "title": "Zaporoże się burzy",
+      "text": "Z Siczy przychodzą niespokojne wieści. Kozacy obwołali Chmielnickiego hetmanem i zbroją się, a po wsiach mówią o buncie. Starosta kudacki prosi Warszawę o posiłki.",
+      "effects": { "relations": { "kozacy": -10 }, "morale": -2 }
+    },
+    {
+      "id": "kozacy_ruszaja",
+      "day": 27,
+      "kicker": "Wieści z kraju",
+      "title": "Kozacy ruszają z Siczy",
+      "text": "Wojsko zaporoskie wyszło z Siczy i ciągnie na północ. Pod Kudakiem widziano tysiące koni i chorągwie z krzyżem. Jarmarki pustoszeją, a szlachta pakuje wozy.",
+      "effects": {
+        "relations": { "kozacy": -10 },
+        "armies": [ { "template": "kozacy_wojsko", "from": "sicz", "goal": "" } ]
+      }
+    },
+    {
+      "id": "zolte_wody",
+      "day": 36,
+      "kicker": "Wieści z kraju",
+      "title": "Bitwa nad Żółtymi Wodami",
+      "text": "Pod Żółtymi Wodami Kozacy z Tatarami rozbili awangardę koronną. Syn hetmana polnego, Stefan Potocki, dostał ciężkie rany w obozie. Cała Ukraina wrze.",
+      "effects": {
+        "relations": { "kozacy": -12, "tatarzy": -8 },
+        "flags": { "panika": { "days": 45 } },
+        "armies": [ { "template": "kozacy_wojsko", "from": "zolte_wody", "goal": "bialocerkiew" } ]
+      }
+    },
+    {
+      "id": "tatarzy_lacza_sie",
+      "day": 42,
+      "kicker": "Wieści z kraju",
+      "title": "Tatarzy łączą się z Kozakami",
+      "text": "Tuhaj-bej ze swoim czambułem stanął u boku Chmielnickiego. Kozacy i Tatarzy ciągną teraz razem, a po traktach hula ordyński podjazd.",
+      "effects": {
+        "relations": { "tatarzy": -8 },
+        "armies": [ { "template": "tatarzy_czambul", "from": "perekop", "goal": "" } ]
+      }
+    },
+    {
+      "id": "korsun",
+      "day": 57,
+      "kicker": "Wieści z kraju",
+      "title": "Klęska pod Korsuniem",
+      "text": "Hetmani koronni Potocki i Kalinowski dostali się do niewoli. Armia koronna przestała istnieć. W miastach dzwonią na trwogę, a ceny najemników szybują.",
+      "effects": {
+        "relations": { "kozacy": -6 },
+        "flags": { "panika": { "days": 60 } },
+        "morale": -4
+      }
+    },
+    {
+      "id": "pospolite_ruszenie",
+      "day": 95,
+      "kicker": "Wieści z kraju",
+      "title": "Pospolite ruszenie",
+      "text": "Po śmierci króla Władysława IV sejmiki ogłosiły pospolite ruszenie. Szlachta zjeżdża pod Lwów i Zbaraż, a książę Jeremi Wiśniowiecki zbiera chorągwie.",
+      "effects": {
+        "flags": { "ruszenie": { "days": 60 } },
+        "armies": [ { "template": "rp_choragwie", "from": "lwow", "goal": "" } ]
+      }
+    },
+    {
+      "id": "pilawce",
+      "day": 177,
+      "kicker": "Wieści z kraju",
+      "title": "Panika pod Piławcami",
+      "text": "Wojsko koronne uciekło w nocy spod Piławiec, porzucając wozy i działa. Mówią o tym \"Piławiecka bitwa\", choć nikt się nie bił. Droga na Lwów stoi otworem.",
+      "effects": {
+        "relations": { "kozacy": -8 },
+        "flags": { "panika": { "days": 50 } },
+        "morale": -5,
+        "armies": [ { "template": "kozacy_wojsko", "from": "korsun", "goal": "lwow" } ]
+      }
+    },
+    {
+      "id": "oblezenie_lwowa",
+      "day": 197,
+      "kicker": "Wieści z kraju",
+      "title": "Kozacy pod Lwowem",
+      "text": "Wojska Chmielnickiego obległy Lwów, a Tatarzy plądrują okolicę. Mieszczanie bronią murów, a w ratuszu już liczą okup, jaki trzeba będzie zapłacić.",
+      "effects": { "relations": { "tatarzy": -5 } }
+    },
+    {
+      "id": "kijow",
+      "day": 268,
+      "kicker": "Wieści z kraju",
+      "title": "Wjazd Chmielnickiego do Kijowa",
+      "text": "W Wigilię Chmielnicki wjechał do Kijowa pod dzwony Świętej Zofii. Miasto otworzyło mu bramy, a Kozacy ogłaszają tam swoją władzę.",
+      "effects": {
+        "relations": { "kozacy": 4 },
+        "owners": { "kijow": "kozacy" },
+        "morale": -3
+      }
+    },
+    {
+      "id": "rozejm",
+      "day": 305,
+      "kicker": "Wieści z kraju",
+      "title": "Rozejm zimowy",
+      "text": "Po wyborze Jana Kazimierza na tron zawieszono broń. Poselstwa jeżdżą między obozami, a w karczmach mówią, że wiosną i tak przyjdzie nowa wojna.",
+      "effects": { "relations": { "kozacy": 8, "tatarzy": 4 }, "flags": { "zaciag": { "days": 40 } } }
+    },
+    {
+      "id": "zbaraz",
+      "day": 466,
+      "kicker": "Wieści z kraju",
+      "title": "Oblężenie Zbaraża",
+      "text": "Kozacy i Tatarzy zamknęli księcia Jeremiego w Zbarażu. Obóz za wałami głodzi się, a konie jedzą ścierń. Po okolicy chodzą ordyńskie podjazdy.",
+      "effects": {
+        "relations": { "kozacy": -10, "tatarzy": -6 },
+        "armies": [ { "template": "kozacy_wojsko", "from": "korsun", "goal": "zbaraz" }, { "template": "tatarzy_czambul", "from": "perekop", "goal": "zbaraz" } ]
+      }
+    },
+    {
+      "id": "zborow",
+      "day": 504,
+      "kicker": "Wieści z kraju",
+      "title": "Ugoda zborowska",
+      "text": "Król Jan Kazimierz stanął pod Zborowem, a chan zawarł układ i odciągnął Tatarów. Spisanie rejestru zwiększono, ale wojna się nie skończyła.",
+      "effects": { "relations": { "kozacy": 12, "tatarzy": 10 }, "fame": 5 }
+    }
+  ],
+  "war": {
+    "auto_start_day": 40,
+    "launch_chance_per_day": 0.07,
+    "max_armies": 4,
+    "speed_mult": 0.55,
+    "siege_radius": 2.2,
+    "siege_days": { "village": 2, "town": 4, "fort": 6, "city": 8 },
+    "siege_size_ref": 70,
+    "siege_size_clamp": [0.6, 1.5],
+    "target_types": ["town", "city", "fort"],
+    "enemy_relation": -40,
+    "hold_days": 14,
+    "relief_chance": 0.6,
+    "relief_max_distance": 70,
+    "relief_hold_days": 8,
+    "relief_fame": 25,
+    "relief_relation": 8,
+    "capture_relation_penalty": -4,
+    "aggressors": {
+      "kozacy": { "template": "kozacy_wojsko", "weight": 3 },
+      "tatarzy": { "template": "tatarzy_czambul", "weight": 2 },
+      "rp": { "template": "rp_choragwie", "weight": 2, "retake_only": true }
+    },
+    "relief_templates": {
+      "rp": "rp_odsiecz",
+      "kozacy": "kozacy_odsiecz"
+    },
+    "templates": {
+      "kozacy_wojsko": {
+        "name": "Wojsko kozackie",
+        "faction": "kozacy",
+        "units": { "czern": [18, 40], "molojec": [10, 24], "kozak_rejestrowy": [4, 10], "jezdziec_kozacki": [8, 20] }
+      },
+      "tatarzy_czambul": {
+        "name": "Czambuł ordy",
+        "faction": "tatarzy",
+        "units": { "ordyniec": [24, 48], "lucznik_konny": [14, 32], "mirza": [2, 6] }
+      },
+      "rp_choragwie": {
+        "name": "Chorągwie koronne",
+        "faction": "rp",
+        "units": { "czeladz": [8, 18], "piechota_lanowa": [8, 20], "muszkieter": [6, 14], "pancerny": [8, 18], "husarz": [2, 8] }
+      },
+      "rp_odsiecz": {
+        "name": "Odsiecz koronna",
+        "faction": "rp",
+        "units": { "piechota_lanowa": [8, 16], "muszkieter": [6, 12], "pancerny": [10, 20], "husarz": [3, 8] }
+      },
+      "kozacy_odsiecz": {
+        "name": "Kozacka odsiecz",
+        "faction": "kozacy",
+        "units": { "czern": [14, 28], "molojec": [8, 18], "jezdziec_kozacki": [8, 16] }
+      }
+    }
+  }
+}

@@ -1,0 +1,738 @@
+{
+  "version": 1,
+  "_comment": "Zdarzenia losowe na mapie. Wyniki: gold, food, morale, fame, relation{frakcja:n}, join{jednostka:n}, wound:n, heal:n, lose:n, hero_xp, item, battle{name,faction,units{id:[min,max]}}. Wybór ma 'outcome' albo 'roll' {chance, bonus_attr{attr,per}, win, lose}. Warunki: min_day,max_day,min_party,max_party,min_gold,min_food,min_fame,min_wounded,terrain[],near_faction[],near_type[],near_dist,night,near_river,min_x,max_x,min_z,max_z.",
+  "config": {
+    "check_hours": 5.0,
+    "chance": 0.4,
+    "first_event_after_hours": 10.0,
+    "global_cooldown_hours": 8.0,
+    "default_cooldown_hours": 96.0,
+    "near_dist": 14.0,
+    "river_dist": 3.0,
+    "night_from": 21.0,
+    "night_to": 5.0,
+    "spawn_distance": 1.3
+  },
+  "events": [
+    {
+      "id": "ranny_jezdziec",
+      "kicker": "Na gościńcu",
+      "title": "Ranny jeździec",
+      "text": "Przy drodze leży koń z podciętymi żyłami, a obok młody jeździec w podartym kontuszu. Ściska w garści zapieczętowany list. — Do pana wojewody… — szepcze — nim noc zapadnie… Krew przesiąka mu przez opaskę.",
+      "weight": 10,
+      "cooldown_hours": 120,
+      "conditions": { "min_day": 2 },
+      "choices": [
+        {
+          "text": "Opatrzyć go i wziąć list",
+          "hint": "−3 racje",
+          "requires": { "food": 3 },
+          "roll": {
+            "chance": 0.7,
+            "win": { "text": "Jeździec odzyskuje przytomność i dziękuje ze łzami. List zawieziecie do najbliższego dworu, a tamtejszy pan sypie dukatami i dobrym słowem.", "food": -3, "gold": 45, "fame": 2, "relation": { "rp": 3 }, "hero_xp": 12 },
+            "lose": { "text": "Rana była za głęboka. Chłopak kona wam na rękach, a list rozmywa się w jego krwi. Ludzie milczą, zdjęli czapki.", "food": -3, "morale": -4 }
+          }
+        },
+        {
+          "text": "Dać mu wody i jechać dalej",
+          "hint": "bez kosztów",
+          "outcome": { "text": "Zostawiacie rannemu bukłak i kawał chleba. Może ktoś go jeszcze znajdzie. Ludzie jadą w milczeniu.", "morale": -1 }
+        },
+        {
+          "text": "Zabrać list i nie tracić czasu",
+          "hint": "szybko, ale…",
+          "outcome": { "text": "Wsuwasz list za pas. Jeździec patrzy na was z wyrzutem, póki nie zniknie za wzgórzem. Chłopi we wsi będą długo pamiętać, że ktoś taki tędy przejechał.", "morale": -3, "fame": -1, "hero_xp": 5 }
+        }
+      ]
+    },
+    {
+      "id": "pogorzelcy",
+      "kicker": "Przy wsi",
+      "title": "Pogorzelcy proszą o chleb",
+      "text": "Z zgliszcz wsi wychodzą ludzie w sadzy po łokcie: baby z dziećmi na rękach, starzec o kiju, kilku chłopów z pustymi rękami. — Panie rotmistrzu, ogień zabrał wszystko, nawet ziarno na wiosnę… Choć kromkę, na miłość Boską.",
+      "weight": 10,
+      "cooldown_hours": 96,
+      "conditions": { "near_type": ["village"], "near_dist": 10 },
+      "choices": [
+        {
+          "text": "Rozdać część zapasów",
+          "hint": "−8 racji",
+          "requires": { "food": 8 },
+          "outcome": { "text": "Rozdajecie chleb i kaszę. Starzec błogosławi wasz oddział, a kilku młodszych chłopów patrzy na was z nadzieją i prosi o wzięcie do służby.", "food": -8, "morale": 5, "fame": 3, "join": { "czeladz": 2 } }
+        },
+        {
+          "text": "Zaproponować służbę w oddziale",
+          "hint": "dostaniecie ludzi",
+          "outcome": { "text": "Chłopi nie mają co tracić. Trzech silniejszych od razu wyciąga z gruzów stare kosy i staje w szeregu. Reszta zostaje i patrzy za wami.", "join": { "czeladz": 3 }, "morale": -1 }
+        },
+        {
+          "text": "Przejechać obok",
+          "hint": "ludzie mruczą",
+          "outcome": { "text": "Wasi ludzie spuszczają oczy. Za plecami słychać płacz dziecka. Do wieczora nikt nie ma ochoty na śpiew.", "morale": -4 }
+        }
+      ]
+    },
+    {
+      "id": "bandurzysta",
+      "kicker": "Przy ognisku",
+      "title": "Wędrowny bandurzysta",
+      "text": "Ślepy kozak o siwych wąsach siedzi na pniu i szarpie struny bandury. Śpiewa dumę o hetmanie Żółkiewskim i o niewoli w Stambule. Żołnierze przystają, jeden otarł oko rękawem. — Posłuchacie, panowie?",
+      "weight": 9,
+      "cooldown_hours": 100,
+      "conditions": { "near_faction": ["kozacy", "rp"], "near_dist": 20 },
+      "choices": [
+        {
+          "text": "Posłuchać do końca",
+          "hint": "ludzie odpoczną",
+          "outcome": { "text": "Pieśń trwa, aż ogień przygasa. Ludzie wstają odmienieni, jakby ktoś dolał im ognia do żył. Stary dostaje kubek miodu i znika w ciemności.", "morale": 8 }
+        },
+        {
+          "text": "Zapłacić 25 zł za dumę o waszych czynach",
+          "hint": "−25 zł, sława",
+          "requires": { "gold": 25 },
+          "outcome": { "text": "Bandurzysta dopytuje o imiona, o wsie, o potyczki. Za tydzień cała okolica będzie nucić o was, i to z przesadą, jak to w pieśniach bywa.", "gold": -25, "fame": 4, "morale": 4 }
+        },
+        {
+          "text": "Poprosić o naukę starych sztuczek bojowych",
+          "hint": "doświadczenie",
+          "outcome": { "text": "Okazuje się, że stary pamięta Korsuń i Piławce. Opowiada, jak wziąć tatarską konnicę na zagonie. Notujesz w głowie każde słowo.", "hero_xp": 20, "morale": 2 }
+        }
+      ]
+    },
+    {
+      "id": "mnich",
+      "kicker": "Na rozstajach",
+      "title": "Mnich z klasztoru",
+      "text": "Na rozstajach stoi mnich w czarnym habicie z kosturem i brzęczącą puszką. — Bracia z klasztoru pod lasem żywią pogorzelców i opatrują rannych. Nie każę, panie, proszę tylko: co łaska, na chleb i na świece.",
+      "weight": 9,
+      "cooldown_hours": 110,
+      "conditions": { "min_day": 3 },
+      "choices": [
+        {
+          "text": "Ofiarować 30 zł",
+          "hint": "−30 zł",
+          "requires": { "gold": 30 },
+          "outcome": { "text": "Mnich błogosławi was i oddział, a potem prowadzi najciężej rannych do klasztornej infirmerii. Wieczorem wracają o własnych siłach.", "gold": -30, "fame": 2, "morale": 5, "heal": 3 }
+        },
+        {
+          "text": "Poprosić o nocleg i jadło",
+          "hint": "dostaniecie racje",
+          "outcome": { "text": "Bracia otwierają refektarz i dają ciepłą kaszę z jęczmienia, a na drogę ser i suchary. Pachnie tu wosk i stare kamienie.", "food": 8, "morale": 3 }
+        },
+        {
+          "text": "Rzucić miedziaka i jechać",
+          "hint": "−2 zł",
+          "requires": { "gold": 2 },
+          "outcome": { "text": "Mnich kiwa głową bez słowa. Ludzie odprowadzają go wzrokiem. Nic się nie dzieje, droga biegnie dalej.", "gold": -2 }
+        }
+      ]
+    },
+    {
+      "id": "kupiec_armenski",
+      "kicker": "Na gościńcu",
+      "title": "Kupiec ormiański",
+      "text": "Wóz kupiecki zapadł się w rozmokłej koleinie, jedno koło leży w rowie. Wąsaty Ormianin w futrzanej czapie wymachuje rękami i przeklina w trzech językach naraz. — Panowie, pomóżcie! Ja płacę, ja dobrze płacę!",
+      "weight": 10,
+      "cooldown_hours": 100,
+      "conditions": { "min_day": 2, "near_dist": 20 },
+      "choices": [
+        {
+          "text": "Pomóc wyciągnąć wóz",
+          "hint": "praca, ale się opłaci",
+          "roll": {
+            "chance": 0.75,
+            "win": { "text": "Ludzie zapierają się ramionami, wóz wychodzi z rowu z trzaskiem. Kupiec płaci srebrem i dorzuca worek suszonych moreli.", "gold": 55, "food": 4, "fame": 1, "hero_xp": 8 },
+            "lose": { "text": "Wóz przechyla się i przygniata jednemu z waszych nogę. Kupiec, nieszczęśnik, płaci niewiele, bo szkoda większa niż zysk.", "gold": 10, "wound": 1, "morale": -2 }
+          }
+        },
+        {
+          "text": "Kupić towar za pół ceny",
+          "hint": "−40 zł, +14 racji",
+          "requires": { "gold": 40 },
+          "outcome": { "text": "Ormianin wzdycha, targuje się dla honoru i w końcu oddaje beczkę suszonych ryb, worek orientalnej kaszy i garść rodzynek. Zarobi na tym mniej, niż liczył, ale i tak się uśmiecha.", "gold": -40, "food": 14 }
+        },
+        {
+          "text": "Splądrować wóz",
+          "hint": "ryzyko starcia",
+          "roll": {
+            "chance": 0.5,
+            "win": { "text": "Kupiec ucieka w krzaki, wy zgarniacie, co się da. Złoto jest, ale powiedzą w okolicy, że jesteście zbójami.", "gold": 90, "fame": -3, "morale": -2 },
+            "lose": { "text": "Z ukrycia wypada straż kupiecka z rusznicami. Kupiec kiwa głową z satysfakcją.", "fame": -2, "battle": { "name": "Straż kupiecka", "faction": "bandy", "units": { "rozbojnik": [3, 5] } } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "zbiegli_chlopi",
+      "kicker": "W krzakach",
+      "title": "Zbiegli chłopi",
+      "text": "Zza krzaków wychodzi garstka chłopów z kosami i cepami. Wyglądają na zmęczonych i głodnych. — Uciekliśmy od pana, bo bił i kazał robić pańszczyznę siedem dni w tygodniu. Przyjmijcie nas, panie, będziemy walczyć za was i za wolność.",
+      "weight": 9,
+      "cooldown_hours": 120,
+      "conditions": { "near_faction": ["rp"], "near_dist": 25, "max_party": 60 },
+      "choices": [
+        {
+          "text": "Przyjąć ich do oddziału",
+          "hint": "+4 czeladzi",
+          "outcome": { "text": "Wręczasz im chleb i wyznaczasz miejsca w szyku. Okoliczny dziedzic jeszcze usłyszy, że ktoś skusił mu poddanych.", "join": { "czeladz": 4 }, "relation": { "rp": -2 }, "morale": 1 }
+        },
+        {
+          "text": "Dać im chleb i odesłać do puszczy",
+          "hint": "−5 racji",
+          "requires": { "food": 5 },
+          "outcome": { "text": "Chłopi dziękują i znikają między drzewami. Może nie zginą z głodu, a może i wola pana ich dopadnie.", "food": -5, "fame": 2, "morale": 2 }
+        },
+        {
+          "text": "Przepędzić ich",
+          "hint": "pan będzie rad",
+          "outcome": { "text": "Ludzie cofają się z żalem i pretensją w oczach. Wasi żołnierze patrzą przed siebie, bo wielu z nich sami pochodzi z poddańczych chat.", "relation": { "rp": 2 }, "morale": -3 }
+        }
+      ]
+    },
+    {
+      "id": "poselstwo_tatarskie",
+      "kicker": "Na stepie",
+      "title": "Poselstwo tatarskie",
+      "text": "Z kurzawy wyłania się kilkunastu konnych w futrzanych czapach, z białą chustą na włóczni: znak pokojowy. Prowadzi ich mirza o czarnych, uważnych oczach. — Selam. Ja jadę z listem chana do waszego króla. Chcę tylko przejazdu i słowa, że nie wbijecie noża w plecy.",
+      "weight": 7,
+      "cooldown_hours": 160,
+      "conditions": { "min_day": 5, "min_z": 18, "near_dist": 40 },
+      "choices": [
+        {
+          "text": "Dać słowo i dar (50 zł)",
+          "hint": "−50 zł, lepsze stosunki",
+          "requires": { "gold": 50 },
+          "outcome": { "text": "Mirza kłania się, składając dłoń na sercu. — Pamiętamy hojnych. Czambuły o tobie nie zapomną.", "gold": -50, "relation": { "tatarzy": 10 }, "fame": 2 }
+        },
+        {
+          "text": "Rozmawiać, wypytać o wieści",
+          "hint": "dowiecie się czegoś",
+          "roll": {
+            "chance": 0.6,
+            "win": { "text": "Mirza, zadowolony z okazanego szacunku, zdradza, gdzie ruszyły tatarskie zagony i kto płaci chanowi haracz. Warto to wiedzieć.", "hero_xp": 22, "relation": { "tatarzy": 3 } },
+            "lose": { "text": "Mirza dostrzega w waszych pytaniach szpiegostwo. Odjeżdża obrażony, a jego ludzie patrzą wrogo.", "relation": { "tatarzy": -6 }, "morale": -2 }
+          }
+        },
+        {
+          "text": "Uderzyć na posłów",
+          "hint": "niehonorowo",
+          "outcome": { "text": "Ktoś w szeregu krzyczy, że to podstęp. Szable wyskakują z pochew, a posłowie sięgają po łuki.", "fame": -3, "relation": { "tatarzy": -20 }, "battle": { "name": "Poselstwo tatarskie", "faction": "tatarzy", "units": { "ordyniec": [3, 5], "lucznik_konny": [2, 3] } } }
+        }
+      ]
+    },
+    {
+      "id": "zaraza_we_wsi",
+      "kicker": "Przy wsi",
+      "title": "Zaraza we wsi",
+      "text": "Przy drodze stoi drewniany krzyż obwiązany szmatą, a za nim wieś jakby wymarła. Z chaty wychodzi stara znachorka z ziołami zawiązanymi w chustkę. — Dżuma, panie… Połowa wsi leży. Jeśli chcecie, dam wam ziół, ale nie przychodźcie bliżej.",
+      "weight": 8,
+      "cooldown_hours": 140,
+      "conditions": { "min_day": 5, "near_type": ["village"], "near_dist": 8 },
+      "choices": [
+        {
+          "text": "Objechać wieś szerokim łukiem",
+          "hint": "bezpiecznie",
+          "outcome": { "text": "Zawracacie i wieś znika za wzgórzem. Ludzie dopiero po godzinie przestają ściskać amulety.", "morale": -2 }
+        },
+        {
+          "text": "Kupić zioła od znachorki",
+          "hint": "−30 zł",
+          "requires": { "gold": 30 },
+          "outcome": { "text": "Stara pakuje pęk suszonych liści, kory i mchu. — Parzyć i pić. Żeby nie umarli, to nie obiecuję, ale rany goją się lepiej.", "gold": -30, "heal": 2, "morale": 2 }
+        },
+        {
+          "text": "Wejść do wsi i pomóc chorym",
+          "hint": "ryzykowne",
+          "roll": {
+            "chance": 0.5,
+            "win": { "text": "Pomagacie grzebać zmarłych i nosić wodę. Wasi ludzie wracają z wsi zmęczeni, ale zdrowi, a ocaleni opowiadają o was długo.", "fame": 5, "morale": 3, "hero_xp": 18, "relation": { "rp": 2 } },
+            "lose": { "text": "Wracacie, ale zaraza idzie z wami. Kilku ludzi leży z gorączką w wozach.", "fame": 2, "wound": 3, "morale": -5 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "kurhan",
+      "kicker": "Step",
+      "title": "Skarb w kurhanie",
+      "text": "Samotny kurhan wznosi się nad stepem jak garb. Z jednej strony ktoś już kopał: widać łopaty i rozrzuconą ziemię. Stary pasterz przy stadzie opowiada: — Tu pono leży skyta, ze złotem po pas. Ale kto kopie, tego ciągnie w ciemność.",
+      "weight": 7,
+      "cooldown_hours": 150,
+      "conditions": { "terrain": ["steppe"], "min_day": 3 },
+      "choices": [
+        {
+          "text": "Kopać w kurhanie",
+          "hint": "55% że coś znajdziecie",
+          "roll": {
+            "chance": 0.55,
+            "win": { "text": "Po godzinie łopaty uderzają w coś twardego. Pod darnią leży próchniejące drewno, a w nim złote zausznice, grot i pozłacany pas.", "gold": 130, "item": "zupan_1", "fame": 1, "hero_xp": 14 },
+            "lose": { "text": "Ziemia się obsuwa i przywala kopiącego. Ludzie wyciągają go po chwili, ale dalsze kopanie to zły pomysł.", "wound": 1, "morale": -4 }
+          }
+        },
+        {
+          "text": "Zostawić grób w spokoju",
+          "hint": "szacunek",
+          "outcome": { "text": "Ludzie żegnają się i zdejmują czapki. Pasterz kiwa głową z aprobatą.", "morale": 2, "fame": 1 }
+        },
+        {
+          "text": "Dać pasterzowi 5 zł za mapę kurhanów",
+          "hint": "−5 zł, wiedza",
+          "requires": { "gold": 5 },
+          "outcome": { "text": "Pasterz rysuje patykiem w kurzu, gdzie leżą inne kopce i które z nich szabrowano. Zapamiętujesz.", "gold": -5, "hero_xp": 10 }
+        }
+      ]
+    },
+    {
+      "id": "pojedynek_zawadiaka",
+      "kicker": "Na rozstajach",
+      "title": "Pojedynek z zawadiaką",
+      "text": "Przy rozstajach wyrasta jeździec w kontuszu z pawim piórem u kołpaka. Bez ostrzeżenia zastępuje drogę. — Słyszałem, żeście waleczni! Chodź no, panie, sprawdzimy na szable, pierwsza krew przesądzi. Stawka: moja czapka z piórem przeciw waszej.",
+      "weight": 8,
+      "cooldown_hours": 100,
+      "conditions": { "min_day": 2 },
+      "choices": [
+        {
+          "text": "Przyjąć wyzwanie",
+          "hint": "zależy od zręczności",
+          "roll": {
+            "chance": 0.45,
+            "bonus_attr": { "attr": "zrecznosc", "per": 0.05 },
+            "win": { "text": "Szable dzwonią, podkowy ryją ziemię. Po trzecim zwarciu zawadiaka trzyma się za ramię i śmieje się przez zęby. — Dobry z was szabelnik, panie. Mój kołpak jest wasz.", "fame": 3, "gold": 35, "hero_xp": 18, "morale": 3 },
+            "lose": { "text": "Przeciwnik okazuje się szybszy. Szabla przejeżdża ci po żebrach, a zawadiaka salutuje i odjeżdża z waszą czapką.", "fame": -1, "morale": -3, "hero_xp": 6, "gold": -10 }
+          }
+        },
+        {
+          "text": "Odmówić grzecznie",
+          "hint": "bez ryzyka",
+          "outcome": { "text": "Zawadiaka krzywi się, ale po chwili wzrusza ramionami i odjeżdża szukać innej ofiary. W szeregu ktoś zachichotał.", "morale": -1 }
+        },
+        {
+          "text": "Wystawić najlepszego żołnierza",
+          "hint": "ryzykuje jeden z ludzi",
+          "roll": {
+            "chance": 0.6,
+            "win": { "text": "Wasz najlepszy pachołek wychodzi przed szereg i po krótkiej wymianie ciosów kładzie pychę rywala w piasku. Żołnierze krzyczą z zachwytu.", "morale": 6, "fame": 1 },
+            "lose": { "text": "Pachołek leży z rozciętym czołem. Zawadiaka odjeżdża, krzycząc coś o wiejskich pachołkach.", "wound": 1, "morale": -3 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wilki_w_nocy",
+      "kicker": "Noc w lesie",
+      "title": "Wilki w nocy",
+      "text": "Ognisko dogasa, a z zarośli dobiega wycie, coraz bliższe. Konie rzucają łbami i szarpią uwiązy. Między drzewami błyskają zielone ślepia, a na brzegu światła stoi basior z obnażonymi kłami.",
+      "weight": 10,
+      "cooldown_hours": 90,
+      "conditions": { "night": true, "terrain": ["forest"] },
+      "choices": [
+        {
+          "text": "Dorzucić do ognia i trzymać straż",
+          "hint": "−2 racje, bezpiecznie",
+          "outcome": { "text": "Płomienie strzelają w górę, a watahę odstrasza dym i huk rusznic w powietrze. Rano zostały tylko tropy na mokrej ziemi.", "food": -2, "morale": -1 }
+        },
+        {
+          "text": "Natrzeć na wilki z szablami",
+          "hint": "ryzyko ran",
+          "roll": {
+            "chance": 0.65,
+            "win": { "text": "Kilka głośnych krzyków, błysk stali i wataha rozpływa się w mroku. Zostają dwa upolowane zwierzęta: mięso i skóry.", "food": 5, "gold": 12, "morale": 4, "hero_xp": 10 },
+            "lose": { "text": "Wilki są szybsze i bardziej zdeterminowane niż myśleliście. Trzech ludzi wraca poszarpanych, a konie nie chcą uspokoić się do świtu.", "wound": 3, "morale": -4 }
+          }
+        },
+        {
+          "text": "Uciec w pole",
+          "hint": "tracicie zapasy",
+          "outcome": { "text": "Ludzie pakują się w pośpiechu. Część zapasów zostaje w lesie, a wy jedziecie przez resztę nocy bez snu.", "food": -4, "morale": -3 }
+        }
+      ]
+    },
+    {
+      "id": "dezerterzy",
+      "kicker": "Na bezdrożu",
+      "title": "Dezerterzy oferują broń",
+      "text": "Z lasu wychodzi pięciu mężczyzn w poszarpanych kaftanach żołnierskich, bez chorągwi i bez dowódcy. Ich przywódca, brodaty, kulawy, rozkłada ręce. — Nie pytajcie skąd uciekliśmy. Mamy dobrą broń i nikt nam za nią nie zapłacił od roku. Tanio oddamy.",
+      "weight": 8,
+      "cooldown_hours": 120,
+      "conditions": { "min_day": 4 },
+      "choices": [
+        {
+          "text": "Kupić ich uzbrojenie",
+          "hint": "−60 zł, dobra szabla",
+          "requires": { "gold": 60 },
+          "outcome": { "text": "Dezerterzy liczą monety, rozkładają przed wami cały zapas: szable, rusznice, pas. Wybierasz najlepszą szablę i płacisz. Odchodzą w stronę granicy.", "gold": -60, "item": "szabla_2" }
+        },
+        {
+          "text": "Zaciągnąć ich do oddziału",
+          "hint": "+3 pachołków, −1 morale",
+          "outcome": { "text": "Przystają po krótkich targach: żołd i chleb są im ważniejsze niż honor. Wasi starzy żołnierze patrzą na nowych nieufnie.", "join": { "pacholek": 3 }, "morale": -1 }
+        },
+        {
+          "text": "Rozbroić ich siłą",
+          "hint": "walka",
+          "outcome": { "text": "Wasi ludzie biorą ich w półkole. Dezerterzy sięgają po broń, bo nie mają już nic do stracenia.", "battle": { "name": "Dezerterzy", "faction": "bandy", "units": { "rozbojnik": [3, 5] } }, "fame": 1 }
+        }
+      ]
+    },
+    {
+      "id": "tabor_romski",
+      "kicker": "Na łące",
+      "title": "Tabor wędrownych Romów",
+      "text": "Przy strumieniu rozłożył się barwny tabor: wozy z płóciennymi budami, kowal przy przenośnym piecyku, starzec na koniu oglądający zęby kobyle i kobieta z ręką wyciągniętą po dłoń. — Zajrzyj, panie, powiem ci, co cię czeka.",
+      "weight": 8,
+      "cooldown_hours": 110,
+      "conditions": { "min_day": 3, "terrain": ["steppe"] },
+      "choices": [
+        {
+          "text": "Kupić konia od handlarza",
+          "hint": "−90 zł, dobry koń",
+          "requires": { "gold": 90 },
+          "outcome": { "text": "Starzec targuje się z dumą i długo. W końcu wybierasz kasztanka o mocnych pęcinach. Ruch w taborze nie ustaje, a z wozów patrzą dzieci.", "gold": -90, "item": "kon_1", "hero_xp": 6 }
+        },
+        {
+          "text": "Dać do naprawy sprzęt kowalowi",
+          "hint": "−10 zł",
+          "requires": { "gold": 10 },
+          "outcome": { "text": "Kowal wyklepuje pogięte hełmy, wyostrza groty i zakłada nowe podkowy. Robota wzorowa i szybka.", "gold": -10, "morale": 4 }
+        },
+        {
+          "text": "Dać się wróżyć za 5 zł",
+          "hint": "−5 zł, kto wie…",
+          "requires": { "gold": 5 },
+          "roll": {
+            "chance": 0.5,
+            "win": { "text": "Kobieta przygląda się dłoni i mówi, że widzi wielką bitwę, zwycięstwo i dom z czerwonym dachem. Brzmi to mocno i radośnie, ludzie przysłuchują się z uśmiechem.", "gold": -5, "morale": 6, "fame": 1 },
+            "lose": { "text": "Wróżba brzmi ponuro: krew, kruki, nagła śmierć. Ludzie bledną, a ty udajesz, że nie wierzysz.", "gold": -5, "morale": -4 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "burza_na_przeprawie",
+      "kicker": "Nad rzeką",
+      "title": "Burza na przeprawie",
+      "text": "Niebo zgęstniało w sekundę. Wiatr gnie wierzby do ziemi, nad rzeką słychać grzmot, a woda w brodzie rośnie z minuty na minutę. Ludzie patrzą na ciebie: przeprawiać się czy czekać?",
+      "weight": 10,
+      "cooldown_hours": 90,
+      "conditions": { "near_river": true },
+      "choices": [
+        {
+          "text": "Przeprawić się natychmiast",
+          "hint": "50% że bez strat",
+          "roll": {
+            "chance": 0.5,
+            "bonus_attr": { "attr": "dowodzenie", "per": 0.04 },
+            "win": { "text": "Przechodzicie bród w szeregu, ludzie trzymają się za pasy. Woda sięga do pasa, ale nikt nie traci kroku. Po drugiej stronie rozlega się radosny krzyk.", "morale": 4, "fame": 1, "hero_xp": 12 },
+            "lose": { "text": "Nurt zrywa ławę wozów i niesie część zapasów w dół rzeki. Jeden z ludzi tonie, wyłowiony ledwo żywy.", "food": -5, "gold": -15, "wound": 1, "morale": -3 }
+          }
+        },
+        {
+          "text": "Przeczekać burzę na brzegu",
+          "hint": "−3 racje",
+          "requires": { "food": 3 },
+          "outcome": { "text": "Rozbijacie obóz pod wierzbami, wozy w jedną gromadę. Wiatr szarpie płótnem, ale po godzinie ustaje. Rzeka opada i droga wolna.", "food": -3 }
+        },
+        {
+          "text": "Poszukać innego brodu",
+          "hint": "ryzyko mniejsze, zysk w doświadczeniu",
+          "roll": {
+            "chance": 0.7,
+            "win": { "text": "Wyprawiony naprzód zwiadowca znajduje płytszy bród z kamiennym dnem. Przechodzicie bez kłopotu i prawie suchą nogą.", "hero_xp": 14, "morale": 2 },
+            "lose": { "text": "Bród okazuje się pułapką z błotnistym dnem. Konie grzęzną, tracicie kilka godzin i część zapasów.", "food": -2, "morale": -2 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pijany_szlachcic",
+      "kicker": "Przy zajeździe",
+      "title": "Pijany szlachcic",
+      "text": "Z zajazdu wytacza się szlachcic w kontuszu rozpiętym do pasa, z kuflem w jednej ręce i szablą w drugiej. — A ty co, tuły! Mój przodek miał trzy herby, a ty cały ród w kieszeni nosisz! Wyzywam cię! Na szable, pod samą wierzbą!",
+      "weight": 9,
+      "cooldown_hours": 100,
+      "conditions": { "near_faction": ["rp"], "near_dist": 15 },
+      "choices": [
+        {
+          "text": "Przyjąć pojedynek",
+          "hint": "bez cięcia na śmierć",
+          "roll": {
+            "chance": 0.6,
+            "bonus_attr": { "attr": "sila", "per": 0.04 },
+            "win": { "text": "Szlachcic jest zręczny nawet na rauszu, ale ty trzeźwiejszy. Po paru zwarciach jego szabla ląduje w trawie. — Honor, panie! — beknie i pada ci w ramiona.", "fame": 3, "gold": 25, "hero_xp": 15, "morale": 3 },
+            "lose": { "text": "Przeciwnik bije pewniej, niżby wskazywał jego stan. Ostrze rysuje ci policzek, a szlachcic, zataczając się, wraca do kufla.", "fame": -1, "morale": -2, "hero_xp": 6 }
+          }
+        },
+        {
+          "text": "Przeprosić i postawić kolejkę",
+          "hint": "−15 zł",
+          "requires": { "gold": 15 },
+          "outcome": { "text": "— Za zdrowie Rzeczypospolitej! — krzyczy szlachcic i zapomina o pojedynku. Zarzuca wam ramię na kark i opowiada o swoich herbach do północy.", "gold": -15, "morale": 4, "fame": 1, "relation": { "rp": 2 } }
+        },
+        {
+          "text": "Wyśmiać i jechać dalej",
+          "hint": "pan zapamięta",
+          "outcome": { "text": "Szlachcic dostaje czkawki i rumieńców, a żołnierze rechoczą. Za plecami słychać jeszcze groźby, które nie przetrwają do rana.", "morale": 3, "relation": { "rp": -2 } }
+        }
+      ]
+    },
+    {
+      "id": "poborca",
+      "kicker": "Na moście",
+      "title": "Poborca podatkowy",
+      "text": "Przed mostem stoi rogatka. Za stołem siedzi gruby pisarz z kałamarzem i księgą, a za nim czterech drabów z halabardami. — Opłata mostowa, panowie. Dwadzieścia złotych za oddział. Na rzecz miejscowego starosty, jak zawsze.",
+      "weight": 8,
+      "cooldown_hours": 120,
+      "conditions": { "near_faction": ["rp"], "near_dist": 18, "min_gold": 20 },
+      "choices": [
+        {
+          "text": "Zapłacić 20 zł",
+          "hint": "−20 zł",
+          "requires": { "gold": 20 },
+          "outcome": { "text": "Pisarz kwituje wpłatę z miną człowieka, który robi coś bardzo ważnego. Most jest wasz.", "gold": -20, "relation": { "rp": 1 } }
+        },
+        {
+          "text": "Pokazać list żelazny i przejść",
+          "hint": "zależy od sławy",
+          "roll": {
+            "chance": 0.4,
+            "bonus_attr": { "attr": "dowodzenie", "per": 0.06 },
+            "win": { "text": "Pisarz marszczy brwi, ale dowódca straży rozpoznaje wasze znaki. — Przepuścić — mówi. — To ludzie rotmistrza.", "fame": 1, "hero_xp": 8 },
+            "lose": { "text": "— Co to za papier? — pyta pisarz i pstryka palcem. — Opłata podwójna za próbę oszustwa.", "gold": -40, "fame": -1 }
+          }
+        },
+        {
+          "text": "Przegonić strażników",
+          "hint": "ryzykowne wobec Rzeczypospolitej",
+          "outcome": { "text": "Draby cofają się pod naporem waszych szabel, pisarz chowa się za księgą. Przechodzicie przez most, ale starosta będzie wściekły.", "relation": { "rp": -6 }, "morale": 2, "fame": -1 }
+        }
+      ]
+    },
+    {
+      "id": "czumak",
+      "kicker": "Na szlaku",
+      "title": "Czumacy z solą",
+      "text": "Skrzypią woły i drewniane osie. Karawana czumaków z Krymu ciągnie na północ z solą i suszonymi rybami. Najstarszy, o twarzy jak spalona skóra, unosi rękę na powitanie. — Dobrze was tu widzieć, panowie. Szlak nie jest bezpieczny, ale i tak lepiej w gromadzie.",
+      "weight": 9,
+      "cooldown_hours": 100,
+      "conditions": { "near_dist": 25, "min_day": 2 },
+      "choices": [
+        {
+          "text": "Kupić solone ryby i sól",
+          "hint": "−25 zł, +12 racji",
+          "requires": { "gold": 25 },
+          "outcome": { "text": "Czumacy wyciągają beczki z solonych ryb i woreczki soli. Targują się z zapałem, ale cena jest uczciwa.", "gold": -25, "food": 12 }
+        },
+        {
+          "text": "Wypytać o drogi i wieści",
+          "hint": "za darmo",
+          "outcome": { "text": "Starszy czumak dwie godziny opowiada o brodach, bandach i zajazdach między Perekopem a Kijowem. Ludzie podsłuchują i kiwają głowami.", "hero_xp": 16, "morale": 1 }
+        },
+        {
+          "text": "Zaproponować ochronę za opłatą",
+          "hint": "może zarobicie",
+          "roll": {
+            "chance": 0.6,
+            "win": { "text": "Czumak kiwa głową. — Płacimy. Za bezpieczny przejazd do najbliższego miasteczka. — Odprowadzacie karawanę kilka godzin i dostajecie sakiewkę.", "gold": 50, "fame": 1 },
+            "lose": { "text": "Czumacy wzruszają ramionami i jadą dalej. Tracicie czas i nic z tego.", "morale": -1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "zagon_kozacki",
+      "kicker": "Przy ognisku",
+      "title": "Kozacki zagon wraca z łupem",
+      "text": "Z kierunku stepu zbliża się grupa konnych z zawiniętymi w kilimy tobołami. Śpiewają, mimo że ciała ich pokrywa kurz. Ataman o spalonej twarzy zatrzymuje konia. — Dobry połów, bracia! Siądźcie z nami, napijcie się.",
+      "weight": 8,
+      "cooldown_hours": 120,
+      "conditions": { "near_faction": ["kozacy"], "near_dist": 20 },
+      "choices": [
+        {
+          "text": "Zasiąść do wspólnej uczty",
+          "hint": "−3 racje, −10 zł",
+          "requires": { "gold": 10, "food": 3 },
+          "outcome": { "text": "Gorzałka leje się strumieniem, ktoś gra na kobzie. Ludzie zaczynają tańczyć, a ataman klepie cię po ramieniu. Rano głowy bolą, ale morale rośnie.", "food": -3, "gold": -10, "morale": 8, "relation": { "kozacy": 3 } }
+        },
+        {
+          "text": "Zaproponować ochotnikom służbę",
+          "hint": "−30 zł, +3 czerni",
+          "requires": { "gold": 30 },
+          "outcome": { "text": "Ataman patrzy na ciebie długo, po czym wzrusza ramionami. — Trzech chłopaków ma ochotę na nową przygodę. Płać i będą twoi.", "gold": -30, "join": { "czern": 3 }, "relation": { "kozacy": 2 } }
+        },
+        {
+          "text": "Podziękować i jechać dalej",
+          "hint": "bez zmian",
+          "outcome": { "text": "Ataman zdejmuje czapkę i życzy wam szczęścia. Wasi ludzie patrzą za nimi z odrobiną żalu.", "morale": -1 }
+        }
+      ]
+    },
+    {
+      "id": "ruiny_dworu",
+      "kicker": "Przy drodze",
+      "title": "Spalony dwór",
+      "text": "Wśród dziczejącego sadu stoją osmalone ściany dworu. Zawalony dach, okopcone mury, w oknach wrony. W piwnicy mogło coś ocaleć, ale nie wiadomo, kto tam teraz mieszka.",
+      "weight": 9,
+      "cooldown_hours": 110,
+      "conditions": { "min_day": 3, "near_dist": 20 },
+      "choices": [
+        {
+          "text": "Przeszukać piwnice",
+          "hint": "ryzyko zasadzki",
+          "roll": {
+            "chance": 0.55,
+            "win": { "text": "Pod stertą zwęglonych belek znajdujecie schowek: skrzynię srebrnych łyżek, szablę w skórzanej pochwie i kilka worków mąki.", "gold": 75, "food": 6, "item": "szabla_1", "hero_xp": 8 },
+            "lose": { "text": "W ciemności ktoś się porusza. Z piwnicy wyskakują włóczędzy, którzy zrobili sobie z ruin kryjówkę.", "morale": -1, "battle": { "name": "Włóczędzy z ruin", "faction": "bandy", "units": { "rozbojnik": [2, 4] } } }
+          }
+        },
+        {
+          "text": "Obozować w sadzie",
+          "hint": "ludzie odpoczną",
+          "outcome": { "text": "Jabłonie zdziczały, ale owoce są słodkie. Ludzie zbierają do woreczków, dzielą się i opowiadają dawne dzieje. Noc mija spokojnie.", "morale": 4, "food": 3 }
+        },
+        {
+          "text": "Pojechać dalej, to złe miejsce",
+          "hint": "bez ryzyka",
+          "outcome": { "text": "Przechodzi was dreszcz, jakby coś spoglądało z okien. Odjeżdżacie bez słowa.", "morale": 0 }
+        }
+      ]
+    },
+    {
+      "id": "zgubiony_pastuszek",
+      "kicker": "Na łące",
+      "title": "Zabłąkany pastuszek",
+      "text": "Przy kępie wierzb siedzi chłopiec boso, z batogiem w ręku. Płacze cicho, bo krowy mu się rozeszły po rżyskach, a wieczór idzie. — Bo ojciec zbije… — szlocha — a wilki…",
+      "weight": 9,
+      "cooldown_hours": 100,
+      "conditions": { "near_type": ["village"], "near_dist": 9 },
+      "choices": [
+        {
+          "text": "Pomóc zagonić stado",
+          "hint": "chwila pracy",
+          "outcome": { "text": "Kilku jeźdźców zawraca krowy i prowadzi je do zagrody. Ojciec, krzepki gospodarz, wynosi dzban mleka i kromkę chleba. Chłopiec macha wam do końca drogi.", "morale": 3, "fame": 2, "food": 3 }
+        },
+        {
+          "text": "Dać mu miedziaka i jechać",
+          "hint": "−2 zł",
+          "requires": { "gold": 2 },
+          "outcome": { "text": "Chłopiec chwyta monetę i znika w trawie. Jedzie się dalej, choć sumienie trochę uwiera.", "gold": -2 }
+        },
+        {
+          "text": "Zabrać go ze sobą jako chłopca na posyłki",
+          "hint": "dziecko nie powinno…",
+          "outcome": { "text": "Chłopiec przerażony, ale po chwili wspina się na wóz. Po godzinie znajdujecie jego wieś, a ludzie patrzą na was wilkiem.", "morale": -3, "fame": -2 }
+        }
+      ]
+    },
+    {
+      "id": "uczta_starosty",
+      "kicker": "Zaproszenie",
+      "title": "Zaproszenie na ucztę",
+      "text": "Rumiany sługa w liberii zatrzymuje wasz oddział. — Pan starosta wita rycerstwo i prosi pod swój dach. Mamy pieczonego wołu, miód i muzykantów. Pan lubi słuchać opowieści z pola.",
+      "weight": 8,
+      "cooldown_hours": 140,
+      "conditions": { "near_faction": ["rp"], "near_dist": 14, "min_fame": 5 },
+      "choices": [
+        {
+          "text": "Przyjąć zaproszenie",
+          "hint": "ludzie się najedzą",
+          "outcome": { "text": "Stoły uginają się od potraw. Starosta słucha waszych opowieści i wznosi toasty. Rano dostajecie na drogę worek mąki i kilka dukatów od gospodarza.", "food": 10, "morale": 8, "fame": 2, "gold": 20, "relation": { "rp": 4 } }
+        },
+        {
+          "text": "Prosić o przyjęcie tylko dowódców",
+          "hint": "mniej, ale spokojniej",
+          "outcome": { "text": "Starosta wita ciebie i oficerów. Ludzie dostają kaszę i pieczoną gęś w stajni, a ty rozmawiasz o polityce i o wojnie.", "food": 4, "morale": 2, "fame": 1, "hero_xp": 14, "relation": { "rp": 2 } }
+        },
+        {
+          "text": "Grzecznie odmówić",
+          "hint": "pan się obrazi",
+          "outcome": { "text": "Sługa kiwa głową z lekko zawiedzioną miną. Starosta nie lubi, gdy ktoś odrzuca jego gościnę.", "relation": { "rp": -2 }, "morale": -1 }
+        }
+      ]
+    },
+    {
+      "id": "znak_na_niebie",
+      "kicker": "Noc",
+      "title": "Znak na niebie",
+      "text": "Nad horyzontem rozbłyskuje długi ognisty warkocz. Kometa zawisła nad stepem jak miecz. Żołnierze klękają, ktoś zaczyna odmawiać pacierz. Stary pacholek szepcze: — To znak na wielkie nieszczęście, panie rotmistrzu.",
+      "weight": 6,
+      "cooldown_hours": 220,
+      "conditions": { "night": true, "min_day": 5 },
+      "choices": [
+        {
+          "text": "Powiedzieć, że to dobry omen",
+          "hint": "rzecz w wiarygodności",
+          "roll": {
+            "chance": 0.6,
+            "bonus_attr": { "attr": "dowodzenie", "per": 0.05 },
+            "win": { "text": "— To miecz Archanioła nad naszymi wrogami! — wołasz. Ludzie powoli wstają i patrzą na ciebie z nadzieją. Do świtu wzmacniacie czujność.", "morale": 10, "fame": 1, "hero_xp": 10 },
+            "lose": { "text": "Kilku żołnierzy kręci głowami. Cisza po twoich słowach jest cięższa niż przedtem. Do rana nikt nie zmruży oka.", "morale": -6 }
+          }
+        },
+        {
+          "text": "Kazać odmówić litanię",
+          "hint": "pewny sposób",
+          "outcome": { "text": "Cały obóz modli się półgłosem. Strach powoli ustępuje miejsca spokojowi, który daje wspólna modlitwa.", "morale": 4 }
+        },
+        {
+          "text": "Kazać iść spać i nie gadać głupstw",
+          "hint": "twardo",
+          "outcome": { "text": "Kilku żołnierzy mruczy pod nosem, ale rozkaz to rozkaz. Rano nikt już nie wspomina o niebie, choć wszyscy pamiętają.", "morale": -2, "hero_xp": 5 }
+        }
+      ]
+    },
+    {
+      "id": "jency_tatarscy",
+      "kicker": "Na szlaku",
+      "title": "Odbity jasyr",
+      "text": "Między wzgórzami widać sznur ludzi powiązanych jednym postronkiem: chłopi z okolicznych wsi, kobiety, dzieci. Pilnuje ich tylko dwóch tatarskich jeźdźców, bo reszta czambułu pojechała na zwiady. Jeden z jeńców podnosi głowę i patrzy prosto na was.",
+      "weight": 6,
+      "cooldown_hours": 180,
+      "conditions": { "min_day": 6, "min_party": 8, "min_z": 12 },
+      "choices": [
+        {
+          "text": "Uderzyć i odbić jeńców",
+          "hint": "walka, wdzięczność",
+          "outcome": { "text": "Zjeżdżacie na pilnujących z krzykiem. Tatarzy chwytają za łuki, a jeńcy patrzą, czy zdołacie ich uwolnić.", "fame": 3, "relation": { "tatarzy": -6 }, "battle": { "name": "Straż jasyru", "faction": "tatarzy", "units": { "ordyniec": [3, 5], "lucznik_konny": [1, 2] } } }
+        },
+        {
+          "text": "Wykupić kilku jeńców",
+          "hint": "−70 zł",
+          "requires": { "gold": 70 },
+          "outcome": { "text": "Tatarzy żądają okupu, ale nie widzą w tobie zagrożenia. Wykupujesz kilku mężczyzn. Dziękują ze łzami i proszą o służbę.", "gold": -70, "join": { "czeladz": 3 }, "fame": 2, "morale": 3 }
+        },
+        {
+          "text": "Przepuścić",
+          "hint": "ciężko na sumieniu",
+          "outcome": { "text": "Oddział odwraca wzrok. Ktoś w szeregu mruczy modlitwę i przeklina w jednym oddechu. Niesmak zostaje na długo.", "morale": -5 }
+        }
+      ]
+    },
+    {
+      "id": "stary_weteran",
+      "kicker": "Przy karczmie",
+      "title": "Stary weteran spod Chocimia",
+      "text": "Na ławce pod karczmą siedzi siwy żołnierz z drewnianą nogą i blizną przez pół twarzy. Zagaduje was, gdy przejeżdżacie. — Walczyłem pod Chodkiewiczem, panowie. Mało kto pamięta tamte czasy. Jeśli chcecie, opowiem wam kilka rzeczy o wojnie.",
+      "weight": 8,
+      "cooldown_hours": 120,
+      "conditions": { "near_dist": 12, "near_type": ["village", "town"] },
+      "choices": [
+        {
+          "text": "Posłuchać opowieści",
+          "hint": "wiedza za darmo",
+          "outcome": { "text": "Weteran opowiada o obozach pod Chocimiem, o głodzie, bitwach nocnych i o tym, jak wygrywa się wojnę cierpliwością. Notujesz w pamięci kilka cennych rad.", "hero_xp": 25, "morale": 2 }
+        },
+        {
+          "text": "Postawić mu kufel i zaprosić do oddziału",
+          "hint": "−8 zł",
+          "requires": { "gold": 8 },
+          "outcome": { "text": "Weteran chichocze. — Nogi nie mam, ale oczy jeszcze dobre. Dołączy do nas, jeśli ktoś będzie mu niósł worek. Wśród ludzi zapada cisza pełna szacunku.", "gold": -8, "morale": 5, "fame": 1, "join": { "muszkieter": 1 } }
+        },
+        {
+          "text": "Ukłonić się i jechać",
+          "hint": "szacunek bez kosztów",
+          "outcome": { "text": "Starzec kiwa głową z uśmiechem. — Zawsze to samo. Młodzi nie mają czasu. A potem się dziwią, że wojna wraca.", "morale": 0 }
+        }
+      ]
+    }
+  ]
+}

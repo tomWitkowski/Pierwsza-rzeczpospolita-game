@@ -38,9 +38,9 @@ func _tabs() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	body.add_child(row)
-	for t in [["hero", "Bohater", "star"], ["gear", "Ekwipunek", "sword"], ["companions", "Poczet i oddziały", "men"], ["quests", "Zlecenia", "flag"]]:
+	for t in [["hero", "Bohater", "star"], ["gear", "Ekwipunek", "sword"], ["perks", "Umiejętności", "star"], ["companions", "Poczet", "men"], ["quests", "Zlecenia", "flag"]]:
 		var b := UiTheme.make_button(t[1], 0, page == t[0] or (t[0] == "companions" and page in ["detach", "target"]))
-		b.icon_name = t[2]
+		# pięć zakładek bez ikon mieści się na szerokość ekranu telefonu
 		var p: String = t[0]
 		b.pressed.connect(func(): _go(p))
 		row.add_child(b)
@@ -53,6 +53,7 @@ func _build() -> void:
 	_tabs()
 	match page:
 		"gear": _gear()
+		"perks": _perks()
 		"companions": _companions()
 		"quests": _quests()
 		"detach": _detach()
@@ -93,6 +94,50 @@ func _hero() -> void:
 	text("W bitwie: zdrowie %d · atak %d · obrona %d · szybkość %.1f · strzał %d (zasięg %d)\nPoczet: limit ludzi %d · upust w handlu %d%%" % [
 		int(s.hp), int(s.attack), int(s.defense), float(s.speed), int(s.pistol_attack), int(s.pistol_range),
 		GameState.party_limit(), int(round(GameState.trade_discount() * 100))], 20, UiTheme.PARCHMENT)
+
+
+## Umiejętności bohatera: karty pogrupowane w gałęzie, nauka za punkt umiejętności.
+func _perks() -> void:
+	var h: Dictionary = GameState.hero
+	var pc: Dictionary = DataDB.perks
+	text("Wolne punkty umiejętności: %d   ·   jeden punkt za każdy awans" % Perks.points(h), 22, UiTheme.GOLD)
+	var attr_names := {}
+	for a in DataDB.hero.attributes:
+		attr_names[a] = DataDB.hero.attributes[a].name
+	var list := scroll_list(300)
+	for br in pc.branches:
+		var bt := UiTheme.label("%s — %s" % [pc.branches[br].name, pc.branches[br].desc], 24, UiTheme.GOLD)
+		bt.add_theme_font_override("font", UiTheme.bold_font())
+		list.add_child(bt)
+		for p in Perks.all(pc):
+			if p.branch != br:
+				continue
+			var known := Perks.has(h, p.id)
+			var why := Perks.can_learn(h, p.id, pc)
+			var pr := ModalLayer.list_row()
+			list.add_child(pr[0])
+			var row: HBoxContainer = pr[1]
+			var col := VBoxContainer.new()
+			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			col.add_theme_constant_override("separation", -2)
+			var nm := UiTheme.label(("✔ " if known else "") + String(p.name), 25, UiTheme.GOLD if known else UiTheme.PARCHMENT)
+			nm.add_theme_font_override("font", UiTheme.bold_font())
+			col.add_child(nm)
+			var dl := UiTheme.label(p.desc, 19, UiTheme.PARCHMENT_DIM)
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			col.add_child(dl)
+			var locked := not known and why != "" and why != "Brak wolnych punktów umiejętności."
+			var rl := UiTheme.label(("Wymaga: " if not known else "Wymagania spełnione: ") + Perks.req_text(p, pc, attr_names), 18, UiTheme.PARCHMENT_DIM if not locked else Color(0.85, 0.45, 0.4))
+			rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			col.add_child(rl)
+			row.add_child(col)
+			var b := UiTheme.make_button("Umiesz" if known else ("Zablokowane" if locked else "Naucz się"), 0, not known and why == "")
+			b.disabled = known or why != ""
+			var pid: String = p.id
+			b.pressed.connect(func():
+				GameState.learn_perk(pid)
+				_go("perks"))
+			row.add_child(b)
 
 
 func _gear() -> void:

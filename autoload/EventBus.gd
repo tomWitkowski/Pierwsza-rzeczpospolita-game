@@ -17,6 +17,12 @@ signal morale_changed(morale: int)
 ## Komunikat dla gracza (toast na mapie). kind: info, good, warn, bad
 signal notify(text: String, kind: String)
 
+## Kontekstowa podpowiedź (id z logic/Hints.gd), pokazywana jednorazowo przez HintBanner.
+signal hint_trigger(id: String)
+
+## Wieść z kroniki (wydarzenie albo upadek miasta): { day, title, text, kicker, kind }.
+signal chronicle_event(entry: Dictionary)
+
 signal location_entered(location_id: String)
 signal location_left(location_id: String)
 

@@ -48,7 +48,7 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 		if u.is_hero:
 			continue
 		var lk := UnitModels.look(u.uid)
-		var variant: int = u.id % 5 if u.mounted else 0
+		var variant: int = u.id % UnitModels.variant_count(u.uid)
 		var col: Array = colors[u.side]
 		var bkey := "%s|%d|%d" % [u.uid, u.side, variant]
 		if not _groups.has(bkey):
@@ -311,7 +311,8 @@ func _custom(u: BattleSim.Unit) -> Color:
 	if u.alive():
 		amp = clampf(u.vel.length() / maxf(u.speed, 0.1), 0.0, 1.0) * (0.55 if u.mounted else 0.6)
 	var flash := clampf(1.0 - u.hit_t / 0.15, 0.0, 1.0)
-	return Color(u.walk, amp, flash, 0.0)
+	var coat := float(UnitModels.COAT_WHITE) / 8.0 if u.is_hero else UnitModels.coat_for(u.id)
+	return Color(u.walk, amp, flash, coat)
 
 
 func _body_xform(u: BattleSim.Unit) -> Transform3D:
@@ -320,11 +321,20 @@ func _body_xform(u: BattleSim.Unit) -> Transform3D:
 	var basis := Basis(Vector3.UP, u.facing)
 	var pos := Vector3(u.pos.x, _h(u.pos), u.pos.y)
 	if u.state == "dead":
-		var k := clampf(u.died_t / 0.45, 0.0, 1.0)
-		var fall := Basis(Vector3.RIGHT, -PI * 0.5 * ease(k, 0.5))
+		# ciało leży do końca bitwy; kierunek upadku i obrót zależą od numeru jednostki
+		var k := clampf(u.died_t / 0.55, 0.0, 1.0)
+		var e := ease(k, 0.5)
+		var side := 1.0 if u.id % 2 == 0 else -1.0
+		var fall: Basis
 		if u.mounted:
-			fall = Basis(Vector3.FORWARD, PI * 0.5 * ease(k, 0.5))
-		pos.y -= k * (0.1 if not u.mounted else 0.0)
+			fall = Basis(Vector3.FORWARD, side * PI * 0.5 * e)
+		else:
+			match u.id % 4:
+				0: fall = Basis(Vector3.RIGHT, -PI * 0.5 * e)
+				1: fall = Basis(Vector3.RIGHT, PI * 0.5 * e)
+				_: fall = Basis(Vector3.FORWARD, side * PI * 0.5 * e)
+		basis = Basis(Vector3.UP, u.facing + float((u.id * 37) % 100 - 50) * 0.012 * k)
+		pos.y += k * (0.3 if u.mounted else 0.2)
 		return Transform3D(basis * fall, pos)
 	var spd := u.vel.length()
 	if spd > 0.3:
@@ -425,6 +435,7 @@ func _consume_events() -> void:
 				var muzzle := from + dir * 1.1
 				_tracer_list.append([muzzle, to, 0.0, Color(1.0, 0.9, 0.6) if musket else Color(0.9, 0.85, 0.7)])
 				if musket:
+					puff(muzzle, Color(1.0, 0.78, 0.35, 0.95), 0.5, 0.12)  # błysk wystrzału
 					puff(muzzle, Color(0.92, 0.92, 0.9, 0.85), 0.9, 1.8)
 					puff(muzzle + dir * 0.6 + Vector3(0, 0.2, 0), Color(0.85, 0.85, 0.85, 0.7), 0.7, 2.2)
 			"death":

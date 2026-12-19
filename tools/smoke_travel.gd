@@ -20,6 +20,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# DataDB może przeładować dane w swoim _ready, więc wyłączamy wydarzenia dopiero tutaj
+	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
+	root.get_node("DataDB").map_events.config["chance"] = 0.0
 	# czekamy, aż serwer nawigacji zsynchronizuje mapę
 	var probe: Vector3 = map.party.position
 	for i in 240:

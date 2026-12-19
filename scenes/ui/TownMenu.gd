@@ -23,7 +23,7 @@ var _rumor := ""
 func open(p_location_id: String) -> void:
 	location_id = p_location_id
 	_rumor = ""
-	card.accent = DataDB.faction_color(DataDB.get_location(location_id).get("faction", ""))
+	card.accent = DataDB.faction_color(GameState.location_faction(location_id))
 	card.queue_redraw()
 	_show_page("home")
 	open_anim()
@@ -48,6 +48,7 @@ func _show_page(p: String) -> void:
 		"market": _page_market()
 		"rest": _page_rest()
 		"armory": _page_armory()
+		"trade": _page_trade()
 		_: _page_home()
 
 
@@ -57,7 +58,7 @@ func _loc() -> Dictionary:
 
 func _kicker() -> String:
 	var loc := _loc()
-	return "%s · %s" % [TYPE_NAMES.get(loc.get("type", ""), ""), DataDB.get_faction(loc.get("faction", "")).get("name", "")]
+	return "%s · %s" % [TYPE_NAMES.get(loc.get("type", ""), ""), DataDB.get_faction(GameState.location_faction(location_id)).get("name", "")]
 
 
 func _status_line() -> String:
@@ -98,6 +99,7 @@ func _page_home() -> void:
 		["Targ", "scales", "market", "prowiant %d zł / %d racji" % [GameState.food_bundle_price(location_id), int(DataDB.economy().get("food_bundle", 10))]],
 		["Postój", "tent", "rest", "odpoczynek lub straż"],
 		["Zbrojownia", "sword", "armory", "broń, zbroje, konie"],
+		["Kupiec", "coin", "trade", "towary: %d/%d ładunku" % [Trade.cargo_weight(DataDB.goods_cfg, GameState.cargo), Trade.capacity(DataDB.goods_cfg, GameState.party_size() + 1)]],
 	]
 	var ready := GameState.completable_quests(location_id)
 	if not ready.is_empty():
@@ -134,7 +136,7 @@ func _page_recruit() -> void:
 	header(_kicker(), "Werbunek", 44)
 	text(_status_line(), 22, UiTheme.GOLD)
 	var loc := _loc()
-	if not Economy.can_recruit_from(GameState.relation(loc.get("faction", "")), DataDB.economy()):
+	if not Economy.can_recruit_from(GameState.relation(GameState.location_faction(location_id)), DataDB.economy()):
 		text("Tutejsi nie chcą służyć pod twoją chorągwią. Popraw stosunki z tą stroną, a wrócą chętni.", 24)
 	else:
 		var pool := GameState.recruit_pool(location_id)
@@ -378,3 +380,59 @@ func _page_rest() -> void:
 		_go("rest"))
 	button_row([rest, guard])
 	button_row([_back_button()])
+
+
+# --- kupiec ---
+
+func _page_trade() -> void:
+	header(_kicker(), "Kupiec", 44)
+	GameState.remember_prices(location_id)
+	var gcfg := DataDB.goods_cfg
+	var used := Trade.cargo_weight(gcfg, GameState.cargo)
+	var cap := Trade.capacity(gcfg, GameState.party_size() + 1)
+	text("Złoto: %d zł   ·   Wozy: %d / %d   ·   Kupuj tanio tam, gdzie produkują, sprzedawaj tam, gdzie brakuje." % [GameState.gold, used, cap], 21, UiTheme.GOLD)
+	var bar := ProgressBar.new()
+	bar.max_value = maxi(cap, 1)
+	bar.value = used
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14)
+	body.add_child(bar)
+	var list := scroll_list(300)
+	for g in gcfg.get("goods", []):
+		_trade_row(list, g)
+	button_row([_back_button()])
+
+
+func _trade_row(list: VBoxContainer, g: Dictionary) -> void:
+	var gid: String = g.id
+	var owned := int(GameState.cargo.get(gid, 0))
+	var pr := ModalLayer.list_row()
+	list.add_child(pr[0])
+	var row: HBoxContainer = pr[1]
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", -2)
+	var buy1 := GameState.trade_buy_total(location_id, gid, 1)
+	var sell1 := GameState.trade_sell_total(location_id, gid, 1)
+	var name := UiTheme.label("%s  ·  masz: %d" % [g.name, owned], 25, UiTheme.GOLD if owned > 0 else UiTheme.PARCHMENT)
+	name.add_theme_font_override("font", UiTheme.bold_font())
+	col.add_child(name)
+	var hint := ""
+	var best := GameState.best_known_sell(gid, location_id)
+	if not best.is_empty() and int(best.sell) > int(sell1 * 1.1) + 1:
+		hint = "  ·  najlepiej sprzedasz: %s, %d zł (dzień %d)" % [DataDB.get_location(best.loc).get("name", "?"), int(best.sell), int(best.day)]
+	var info := UiTheme.label("kupno %d zł  ·  skup %d zł  ·  waga %d%s" % [buy1, sell1, int(g.weight), hint], 19, UiTheme.PARCHMENT_DIM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size.x = 430
+	col.add_child(info)
+	row.add_child(col)
+	for n in [5, 1]:
+		var s := UiTheme.make_button("−%d" % n)
+		s.disabled = owned < n
+		s.pressed.connect(func(): _act(GameState.trade_sell(location_id, gid, n), ""))
+		row.add_child(s)
+	for n in [1, 5]:
+		var b := UiTheme.make_button("+%d" % n)
+		b.disabled = GameState.gold < GameState.trade_buy_total(location_id, gid, n) or GameState.cargo_free_for(gid) < n
+		b.pressed.connect(func(): _act(GameState.trade_buy(location_id, gid, n), ""))
+		row.add_child(b)
