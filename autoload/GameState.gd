@@ -109,6 +109,27 @@ func relation(faction_id: String) -> int:
 	return int(faction_relations.get(faction_id, 0))
 
 
+## Czy oddziały tej strony napadają na gracza.
+func is_hostile(faction_id: String) -> bool:
+	if faction_id == "bandy":
+		return true
+	if faction_id == player_faction:
+		return false
+	return relation(faction_id) <= int(DataDB.battle.map_parties.get("hostile_relation", -15))
+
+
+## Skutki walki ze stroną (nie z bandą): spadek stosunków, a jej wrogowie są wdzięczni.
+func _battle_politics(faction_id: String) -> void:
+	if faction_id == "" or faction_id == "bandy" or faction_id == player_faction:
+		return
+	var mp: Dictionary = DataDB.battle.map_parties
+	faction_relations[faction_id] = clampi(relation(faction_id) - int(mp.get("attack_relation_penalty", 6)), -100, 100)
+	var rels: Dictionary = DataDB.get_faction(faction_id).get("relations", {})
+	for f in rels:
+		if f != player_faction and f != "bandy" and int(rels[f]) <= -40:
+			faction_relations[f] = clampi(relation(f) + int(mp.get("enemy_of_enemy_bonus", 2)), -100, 100)
+
+
 # --- czas ---
 
 ## Przesuwa zegar gry; za każdy pełny dzień stosuje ekonomię i emituje day_passed.
@@ -637,7 +658,7 @@ func find_map_party(id: int) -> Dictionary:
 
 func start_battle(enemy_id: int, terrain: String) -> void:
 	var e := find_map_party(enemy_id)
-	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg"),
+	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg"), 
 		"enemy_faction": e.get("faction", "bandy"), "enemy_units": e.get("units", {}).duplicate(), "terrain": terrain }
 
 
@@ -648,7 +669,7 @@ func auto_battle(enemy_id: int) -> Dictionary:
 	var fighters := BattleRules.pick_fighters(party, DataDB.units, int(bcfg.max_per_side))
 	var enemy := BattleRules.pick_fighters(e.get("units", {}), DataDB.units, int(bcfg.max_per_side))
 	var r := AutoResolve.resolve(fighters, enemy, DataDB.units, true, bcfg, rng)
-	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg") }
+	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg"), "enemy_faction": e.get("faction", "bandy") }
 	return finish_battle(r, fighters)
 
 
@@ -663,6 +684,7 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	morale = st.morale
 	fame = st.fame
 	report["enemy_name"] = pending_battle.get("enemy_name", "")
+	_battle_politics(pending_battle.get("enemy_faction", "bandy"))
 	var eid := int(pending_battle.get("enemy_id", -1))
 	var e := find_map_party(eid)
 	if not e.is_empty():

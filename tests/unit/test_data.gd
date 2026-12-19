@@ -25,8 +25,8 @@ func test_upgrade_lines_from_design():
 	assert_eq(DataDB.get_unit("ordyniec").upgrades_to, "lucznik_konny")
 
 
-func test_twelve_to_fifteen_locations():
-	assert_between(DataDB.locations.size(), 12, 15)
+func test_map_has_many_locations():
+	assert_between(DataDB.locations.size(), 25, 40)
 
 
 func test_validator_catches_broken_upgrade():

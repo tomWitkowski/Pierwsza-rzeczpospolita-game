@@ -621,6 +621,13 @@ func hero_power_strike() -> bool:
 	hero_power_cd = 3.5
 	hero.swing_t = 0.0
 	hero.cooldown = hero.reload
+	# doskok do celu przed bohaterem, jeśli jest kawałek dalej
+	var lunge_t := _cone_target(hero, 6.0, deg_to_rad(float(hero_cfg.cone_deg)))
+	if lunge_t != null:
+		var gap: Vector2 = lunge_t.pos - hero.pos
+		hero.facing = _yaw(gap)
+		var step := maxf(0.0, gap.length() - (hero.reach + hero.radius))
+		hero.pos += gap.normalized() * minf(step, 3.0)
 	var reach := hero.reach + hero.radius + float(c.radius_foot) + 0.8
 	var cone := deg_to_rad(150.0)
 	var f := Vector2(sin(hero.facing), cos(hero.facing))
@@ -699,7 +706,7 @@ func step(dt: float) -> void:
 	for u in units:
 		if not u.alive():
 			continue
-		var desired: Vector2 = _hero_think(u) if u.is_hero else _think(u, dt)
+		var desired: Vector2 = _hero_think(u, dt) if u.is_hero else _think(u, dt)
 		_move(u, desired, dt)
 	_separate()
 	_check_end()
@@ -878,20 +885,29 @@ func _range_of(u: Unit) -> float:
 	return r
 
 
-func _hero_think(u: Unit) -> Vector2:
+func _hero_think(u: Unit, dt: float) -> Vector2:
 	var h: Dictionary = hero_cfg
 	var spd := u.speed * (float(h.charge_speed_mult) if hero_charge_t > 0.0 else 1.0)
 	if u.zone == "forest":
 		spd *= 0.75
-	var dir := hero_input.limit_length(1.0)
+	# krzywa joysticka: mały wychył = stęp, od ~2/3 promienia pełny galop
+	var raw := hero_input.limit_length(1.0)
+	var mag := clampf((raw.length() - 0.08) / 0.6, 0.0, 1.0)
+	var dir := raw.normalized() * mag if raw.length() > 0.001 else Vector2.ZERO
 	if hero_charge_t > 0.0 and dir.length() < 0.2:
 		dir = Vector2(sin(u.facing), cos(u.facing))
-	if dir.length() > 0.05:
-		u.facing = rotate_toward(u.facing, _yaw(dir), 9.0 * 0.033)
 	var cone := deg_to_rad(float(h.cone_deg))
 	hero_target = _cone_target(u, float(h.auto_target_range), cone)
 	if hero_target == null:
 		hero_target = _nearest_enemy(u, u.reach + u.radius + float(c.radius_mounted))
+	# pomoc w celowaniu: jadąc w stronę wroga, bohater sam lekko na niego skręca
+	var assist := float(h.get("aim_assist", 0.35))
+	if hero_target and dir.length() > 0.1 and hero_charge_t <= 0.0:
+		var to_t: Vector2 = hero_target.pos - u.pos
+		if to_t.length() < float(h.auto_target_range) + 1.0 and dir.normalized().dot(to_t.normalized()) > 0.5:
+			dir = dir.normalized().lerp(to_t.normalized(), assist).normalized() * dir.length()
+	if dir.length() > 0.05:
+		u.facing = rotate_toward(u.facing, _yaw(dir), float(h.get("turn_rate", 10.0)) * dt)
 	var reach := u.reach + u.radius + float(c.radius_foot) + 0.3
 	if hero_target and u.cooldown <= 0.0 and (hero_auto_attack or hero_attack_held):
 		if u.pos.distance_to(hero_target.pos) <= reach + hero_target.radius:
@@ -1065,7 +1081,7 @@ func _seek(u: Unit, p: Vector2, spd: float) -> Vector2:
 func _move(u: Unit, desired: Vector2, dt: float) -> void:
 	var accel := u.speed * (2.5 if u.mounted else 6.0)
 	if u.is_hero:
-		accel = u.speed * 6.0
+		accel = u.speed * 9.0
 	u.vel = u.vel.move_toward(desired, accel * dt)
 	u.pos += u.vel * dt
 	if u.vel.length() > 0.3:

@@ -25,6 +25,7 @@ signal enemy_tapped(squad_id: int)
 
 const JOY_RADIUS := 105.0
 const TAP_MOVE := 22.0
+const JOY_DEAD := 10.0
 const TAP_TIME := 0.35
 const KIND_ICON := { "inf": "shield", "cav": "horse", "ranged": "target", "hero": "star", "all": "men" }
 
@@ -445,7 +446,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		if event.index == _joy_index:
 			var off: Vector2 = event.position - _joy_base
-			if off.length() > TAP_MOVE:
+			if off.length() > JOY_DEAD:
 				_joy_moved = true
 			if off.length() > JOY_RADIUS:
 				_joy_base += off - off.normalized() * JOY_RADIUS
@@ -471,6 +472,11 @@ func _press(index: int, pos: Vector2) -> void:
 			entry[1].call(index)
 			get_viewport().set_input_as_handled()
 			return
+	# lewa połowa w bitwie: joystick ma pierwszeństwo, chyba że wydajesz rozkazy
+	var joy_zone := not deploy and _joy_index < 0 and pos.x < _root.size.x * 0.45
+	if joy_zone and selected.is_empty():
+		_start_joy(index, pos)
+		return
 	# chorągwie nad oddziałami
 	var best = null
 	var bd := 44.0
@@ -489,19 +495,23 @@ func _press(index: int, pos: Vector2) -> void:
 			enemy_tapped.emit(best.id)
 		get_viewport().set_input_as_handled()
 		return
-	if not deploy and _joy_index < 0 and pos.x < _root.size.x * 0.45:
-		_joy_index = index
-		_joy_base = pos
-		_joy_knob = pos
-		_joy_start = _clock
-		_joy_moved = false
-		joystick = Vector2.ZERO
-		get_viewport().set_input_as_handled()
+	if joy_zone:
+		_start_joy(index, pos)
 		return
 	_taps[index] = [pos, _clock, pos]
 	if _taps.size() == 2:
 		var p := _taps.values()
 		_pinch = p[0][2].distance_to(p[1][2])
+
+
+func _start_joy(index: int, pos: Vector2) -> void:
+	_joy_index = index
+	_joy_base = pos
+	_joy_knob = pos
+	_joy_start = _clock
+	_joy_moved = false
+	joystick = Vector2.ZERO
+	get_viewport().set_input_as_handled()
 
 
 func _release(index: int, pos: Vector2) -> void:

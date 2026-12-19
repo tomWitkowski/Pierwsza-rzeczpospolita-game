@@ -24,7 +24,9 @@ var bandits: Array = []          # MapParty
 var allies: Array = []           # MapParty z danymi oddziału podkomendnego
 var _chase: MapParty = null      # banda, za którą jedziemy (tap na bandę)
 var _chase_repath := 0.0
+var _chase_id := -1               # id oddziału, który gracz świadomie ściga (do spotkań z neutralnymi)
 var nav_map: RID
+var roads: Roads
 var follow_party := true
 var locations: Array[Node3D] = []
 
@@ -48,9 +50,17 @@ func _ready() -> void:
 	field = scenery.field
 	locations = scenery.locations
 
+	roads = Roads.new(DataDB.map, DataDB.locations)
+	add_child(_road_mesh())
+	# dwie siatki: gościńce są "tańsze", więc trasy same się do nich kleją
+	var near_road := func(x, z): return roads.is_near(Vector2(x, z), 1.0)
 	var region := NavigationRegion3D.new()
-	region.navigation_mesh = NavMeshBuilder.build(geo)
+	region.navigation_mesh = NavMeshBuilder.build(geo, 2.0, func(x, z): return not near_road.call(x, z))
 	add_child(region)
+	var road_region := NavigationRegion3D.new()
+	road_region.navigation_mesh = NavMeshBuilder.build(geo, 2.0, near_road)
+	road_region.travel_cost = 1.0 / roads.speed_mult
+	add_child(road_region)
 	nav_map = get_world_3d().navigation_map
 	NavigationServer3D.map_set_cell_size(nav_map, region.navigation_mesh.cell_size)
 
@@ -62,6 +72,7 @@ func _ready() -> void:
 
 	party = PartyScene.instantiate()
 	party.field = field
+	party.roads = roads
 	add_child(party)
 	party.arrived.connect(_on_party_arrived)
 	party.started_moving.connect(_on_party_started)
@@ -164,18 +175,24 @@ func _spawn_bandits(announce: bool) -> void:
 	if GameState.map_parties.size() >= int(cfg.get("max_parties", 0)):
 		return
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
+	var t := MapAI.pick_template(cfg.templates, GameState.rng)
+	var spawn_faction: String = t.get("spawn_faction", "")
 	var pos = MapAI.pick_spawn(DataDB.locations.values(), player, cfg, GameState.rng,
-		func(x, z): return geo.is_land(x, z) and field.is_dry(x, z))
+		func(x, z): return geo.is_land(x, z) and field.is_dry(x, z), spawn_faction)
 	if pos == null:
 		return
-	var templates: Array = cfg.templates
-	var t: Dictionary = templates[GameState.rng.randi_range(0, templates.size() - 1)]
 	var d := MapAI.make_party(t, GameState.next_party_id, pos, GameState.rng)
 	GameState.next_party_id += 1
 	GameState.map_parties.append(d)
 	_add_bandit_node(d)
 	if announce:
-		EventBus.notify.emit("Wieść niesie: %s grasują w okolicy, gdzie leży %s." % [d.name, _nearest_location_name(pos)], "warn")
+		var near := _nearest_location_name(pos)
+		if d.faction == "bandy":
+			EventBus.notify.emit("Wieść niesie: %s grasują w okolicy, gdzie leży %s." % [d.name, near], "warn")
+		elif GameState.is_hostile(d.faction):
+			EventBus.notify.emit("Wrogi %s ruszył w pole koło: %s." % [d.name.to_lower(), near], "warn")
+		else:
+			EventBus.notify.emit("%s ciągnie przez okolicę, gdzie leży %s." % [d.name, near], "info")
 
 
 ## Oddziały podkomendne na mapie: żetony w barwach gracza.
@@ -272,7 +289,7 @@ func _on_time_advanced(dh: float) -> void:
 	var safe := GameState.current_location != "" or MapAI.is_safe_spot(player, DataDB.locations.values(), cfg)
 	var strength := _player_strength()
 	for n in bandits:
-		n.advance(dh, player, strength, safe, cfg, GameState.rng)
+		n.advance(dh, player, strength, safe, cfg, GameState.rng, GameState.is_hostile(n.data.get("faction", "bandy")))
 	_update_chase.call_deferred(dh)
 	_spawn_quest_bands()
 	_advance_allies(dh)
@@ -292,9 +309,13 @@ func _check_encounters() -> void:
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
 	var r := float(_mp_cfg().get("encounter_radius", 1.0))
 	for n in bandits:
-		if is_instance_valid(n) and n.flat_pos().distance_to(player) < r:
-			_open_encounter(n)
-			return
+		if not is_instance_valid(n) or n.flat_pos().distance_to(player) >= r:
+			continue
+		# neutralne oddziały zaczepiamy tylko wtedy, gdy gracz sam za nimi jechał
+		if not GameState.is_hostile(n.data.get("faction", "bandy")) and int(n.data.id) != _chase_id:
+			continue
+		_open_encounter(n)
+		return
 
 
 func _battle_terrain(p: Vector2) -> String:
@@ -306,6 +327,7 @@ func _battle_terrain(p: Vector2) -> String:
 
 func _open_encounter(n: MapParty) -> void:
 	_chase = null
+	_chase_id = -1
 	party.stop()
 	_ring.visible = false
 	_route.multimesh.visible_instance_count = 0
@@ -314,11 +336,21 @@ func _open_encounter(n: MapParty) -> void:
 	var d := n.data
 	encounter.clear_body()
 	encounter.card.accent = DataDB.faction_color(d.get("faction", "bandy"))
-	encounter.header("Zasadzka na szlaku!", d.name, 54)
+	var fac: String = d.get("faction", "bandy")
+	var hostile := GameState.is_hostile(fac)
 	var parts := []
 	for uid in d.units:
 		parts.append("%d× %s" % [int(d.units[uid]), DataDB.get_unit(uid).get("name", uid)])
-	encounter.text("Drogę zastępuje wam banda: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
+	if fac == "bandy":
+		encounter.header("Zasadzka na szlaku!", d.name, 54)
+		encounter.text("Drogę zastępuje wam banda: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
+	elif hostile:
+		encounter.header("Wrogi podjazd!", "%s · %s" % [d.name, DataDB.get_faction(fac).get("name", fac)], 54)
+		encounter.text("Ludzie wrogiej strony ruszają na was: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
+	else:
+		encounter.header("Spotkanie na szlaku", "%s · %s" % [d.name, DataDB.get_faction(fac).get("name", fac)], 54)
+		encounter.text("Dogoniliście obcy oddział: " + ", ".join(parts) + ". Stosunki: %+d." % GameState.relation(fac), 25, UiTheme.PARCHMENT)
+		encounter.text("Napaść pogorszy stosunki z tą stroną, ale jej wrogowie przyjmą to życzliwie.", 21, Color("f2c15a"))
 	var ours := _player_strength()
 	var theirs := BattleRules.party_strength(d.units, DataDB.units)
 	var ratio := ours / maxf(theirs, 0.01)
@@ -352,7 +384,16 @@ func _open_encounter(n: MapParty) -> void:
 		hud.refresh()
 		SaveSystem.autosave()
 		battle_summary.show_report(report))
-	encounter.button_row([fight, auto])
+	var buttons: Array = [fight, auto]
+	if fac != "bandy" and not hostile:
+		fight.text = "Uderz!"
+		var leave := UiTheme.make_button("Rozjedźcie się")
+		leave.icon_name = "flag"
+		leave.pressed.connect(func():
+			GameState.immune_until = GameState.now_hours() + 2.0
+			encounter.close())
+		buttons.append(leave)
+	encounter.button_row(buttons)
 	encounter.open_anim()
 
 
@@ -364,6 +405,38 @@ func _sync_bandit_nodes() -> void:
 			n.queue_free()
 		else:
 			n.refresh_label()
+
+
+# --- gościńce ---
+
+func _road_mesh() -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := float(DataDB.map.get("roads", {}).get("width", 0.5)) * 0.5
+	for line in roads.lines:
+		for i in line.size() - 1:
+			var a: Vector2 = line[i]
+			var b: Vector2 = line[i + 1]
+			var n := (b - a).normalized().orthogonal() * w
+			var pts := [a - n, a + n, b - n, b + n]
+			var vs := []
+			for q in pts:
+				var h := maxf(field.height_at(q.x, q.y), TerrainField.WATER_LEVEL)
+				vs.append(Vector3(q.x, h + 0.04, q.y))
+			var col := Color(0.62, 0.5, 0.33)
+			for k in [0, 1, 2, 1, 3, 2]:
+				st.set_color(col)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(vs[k])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 # --- trasa marszu ---
@@ -479,6 +552,7 @@ func _two_finger_distance() -> float:
 func _on_tap(screen_pos: Vector2) -> void:
 	var bnd := _bandit_at(screen_pos)
 	_chase = bnd
+	_chase_id = int(bnd.data.id) if bnd else -1
 	_chase_repath = 0.5
 	var loc: Node3D = null if bnd else _location_at(screen_pos)
 	var target: Vector3

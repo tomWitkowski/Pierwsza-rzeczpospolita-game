@@ -21,7 +21,7 @@ var ctx: Dictionary
 var rng := RandomNumberGenerator.new()
 var title := ""
 var cam_mode := "hero"            # hero / overview
-var cam_dist := 26.0
+var cam_dist := 22.0
 var overview_dist := 44.0
 var _cam_target := Vector3.ZERO
 var _shake := 0.0
@@ -252,7 +252,7 @@ func _follow_camera(delta: float) -> void:
 		want = Vector3(c.x * 0.6, 0, c.y + 4.0)
 	elif sim.hero:
 		var h := sim.hero
-		var ahead: Vector2 = h.pos + h.vel * 0.6 + Vector2(0, -4.0)
+		var ahead: Vector2 = h.pos + h.vel * 0.45 + sim.hero_input.limit_length(1.0) * 3.0 + Vector2(0, -3.5)
 		want = Vector3(ahead.x, field.height_at(h.pos) * 0.5, ahead.y)
 	_cam_target = _cam_target.lerp(want, clampf(delta * 3.0, 0.0, 1.0))
 	_shake = maxf(0.0, _shake - delta * 1.2)
@@ -327,6 +327,8 @@ func _on_ground_tap(screen: Vector2) -> void:
 		sq.auto = false
 		sim.order_move(sq, p + (sq.pos - mid) if sqs.size() > 1 else p)
 	audio.play("shout", p, -10.0)
+	if sim.phase == "battle":
+		hud.select([])     # rozkaz wydany: czas wraca do normy
 
 
 func _on_enemy_tap(squad_id: int) -> void:
@@ -335,6 +337,8 @@ func _on_enemy_tap(squad_id: int) -> void:
 		sq.auto = false
 		sim.order_attack(sq, target)
 	EventBus.notify.emit("Na nich! Cel: " + target.name.to_lower(), "info")
+	if sim.phase == "battle":
+		hud.select([])
 
 
 func _on_command(kind: String, arg: String) -> void:
@@ -360,6 +364,7 @@ func _on_command(kind: String, arg: String) -> void:
 			EventBus.notify.emit({ "hold": "Trzymać pozycję!", "follow": "Za mną!", "charge": "Szarża!" }[arg], "info")
 			if arg == "charge":
 				audio.play("shout", sqs[0].center())
+			if sim.phase == "battle":
 				hud.select([])
 		"fire":
 			var next := ""

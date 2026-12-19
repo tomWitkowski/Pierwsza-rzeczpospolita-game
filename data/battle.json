@@ -26,7 +26,9 @@
     "trample_damage": 22,
     "trample_knockback": 2.2,
     "cone_deg": 110,
-    "auto_target_range": 5.0
+    "auto_target_range": 5.0,
+    "aim_assist": 0.35,
+    "turn_rate": 10.0
   },
   "combat": {
     "damage_mult": 2.0,
@@ -135,9 +137,9 @@
     "enemy_name": "Zagon kozacki"
   },
   "map_parties": {
-    "max_parties": 5,
-    "initial_parties": 3,
-    "spawn_check_hours": 20,
+    "max_parties": 8,
+    "initial_parties": 5,
+    "spawn_check_hours": 10,
     "spawn_chance": 0.55,
     "spawn_min_player_distance": 14.0,
     "spawn_radius": [
@@ -150,7 +152,7 @@
       "fort"
     ],
     "roam_radius": 9.0,
-    "speed_units_per_hour": 2.3,
+    "speed_units_per_hour": 4.6,
     "chase_speed_mult": 1.1,
     "flee_speed_mult": 1.0,
     "aggro_radius": 8.0,
@@ -169,7 +171,8 @@
             4,
             8
           ]
-        }
+        },
+        "weight": 3
       },
       {
         "name": "Banda hajdamaków",
@@ -183,7 +186,8 @@
             2,
             5
           ]
-        }
+        },
+        "weight": 3
       },
       {
         "name": "Dezerterzy",
@@ -201,9 +205,69 @@
             0,
             2
           ]
+        },
+        "weight": 3
+      },
+      {
+        "name": "Czambuł tatarski",
+        "faction": "tatarzy",
+        "weight": 2,
+        "spawn_faction": "tatarzy",
+        "units": {
+          "ordyniec": [
+            4,
+            8
+          ],
+          "lucznik_konny": [
+            3,
+            6
+          ],
+          "mirza": [
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "name": "Zagon kozacki",
+        "faction": "kozacy",
+        "weight": 1,
+        "spawn_faction": "kozacy",
+        "units": {
+          "czern": [
+            3,
+            6
+          ],
+          "molojec": [
+            3,
+            6
+          ],
+          "jezdziec_kozacki": [
+            2,
+            4
+          ]
+        }
+      },
+      {
+        "name": "Podjazd moskiewski",
+        "faction": "moskwa",
+        "weight": 1,
+        "spawn_faction": "moskwa",
+        "units": {
+          "strzelec": [
+            3,
+            6
+          ],
+          "bojar_konny": [
+            2,
+            4
+          ]
         }
       }
-    ]
+    ],
+    "hostile_relation": -15,
+    "attack_relation_penalty": 6,
+    "enemy_of_enemy_bonus": 2
   },
   "formations": {
     "line": {

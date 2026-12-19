@@ -136,3 +136,11 @@ Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektor
 - `data/companions.json`: towarzysze do najęcia w karczmach. W bitwie jadą przy bohaterze albo dowodzą chorągwią. Na mapie można im dać ludzi i wysłać ich do miasta, na polowanie na bandy albo z powrotem do siebie (`logic/Detachments.gd`).
 - `logic/QuestGen.gd`: zlecenia z karczmy (list, eskorta, banda, werbunek) z terminem i nagrodą w złocie, sławie i stosunkach.
 - Menu gry: 3 sloty zapisu plus autozapis i ustawienia (paski HP, głośność, jakość grafiki).
+
+## Mapa 0.5: drogi i strony konfliktu
+
+- 32 miejsca: Ruś Czerwona, Podole, Ukraina, Zaporoże, pogranicze moskiewskie i Krym.
+- Drogi (`data/map.json` → `roads`): marsz po drodze jest szybszy (`speed_mult`), a wyznaczanie trasy chętnie z nich korzysta (osobny region nawigacji o niższym koszcie).
+- Na mapie poza bandami chodzą czambuły tatarskie, zagony kozackie i podjazdy moskiewskie (`battle.json` → `map_parties.templates`, pole `weight` i `spawn_faction`).
+- Wrogość zależy od stosunków: bandy zawsze atakują; strona o stosunkach ≤ `hostile_relation` też. Neutralni nie zaczepiają; spotkanie z nimi następuje, gdy sam za nimi pojedziesz (Uderz / Rozstrzygnij / Rozjedźcie się).
+- Walka ze stroną obniża z nią stosunki (`attack_relation_penalty`), a jej zaciekli wrogowie zyskują do ciebie sympatię (`enemy_of_enemy_bonus`).

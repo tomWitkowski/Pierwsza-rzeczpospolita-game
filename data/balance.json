@@ -14,8 +14,8 @@
     "morale": 70
   },
   "map": {
-    "party_speed_units_per_hour": 3.0,
-    "real_seconds_per_game_hour": 0.875,
+    "party_speed_units_per_hour": 6.0,
+    "real_seconds_per_game_hour": 1.75,
     "arrive_radius": 0.6,
     "location_tap_radius": 3.0
   },

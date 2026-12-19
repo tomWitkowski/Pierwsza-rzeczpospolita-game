@@ -16,6 +16,7 @@ var _repath_h := 0.0
 var _figure: Node3D
 var _moved_t := 0.0
 var _bob := 0.0
+var _hostile := true
 
 
 func setup(d: Dictionary, p_field: TerrainField, p_nav: RID) -> void:
@@ -60,12 +61,15 @@ func setup(d: Dictionary, p_field: TerrainField, p_nav: RID) -> void:
 	label.outline_render_priority = 9
 	label.position = Vector3(0, 1.7, 0)
 	add_child(label)
+	_hostile = GameState.is_hostile(d.get("faction", "bandy"))
 	refresh_label()
 	_place()
 
 
 func refresh_label() -> void:
 	label.text = "%s · %d" % [data.get("name", "Banda"), MapAI.size_of(data)]
+	# wrodzy na czerwono, neutralni na żółto
+	label.modulate = Color("f08a7a") if _hostile else Color("f2d27a")
 
 
 func update_label(camera_distance: float) -> void:
@@ -83,9 +87,12 @@ func _place() -> void:
 
 ## Ruch o `hours` godzin gry według trybu z MapAI.
 func advance(hours: float, player_pos: Vector2, player_strength: float, player_safe: bool,
-		cfg: Dictionary, rng: RandomNumberGenerator) -> void:
+		cfg: Dictionary, rng: RandomNumberGenerator, hostile := true) -> void:
 	var own := BattleRules.party_strength(data.units, DataDB.units)
-	var mode := MapAI.decide(data, player_pos, own, player_strength, player_safe, cfg)
+	var mode := MapAI.decide(data, player_pos, own, player_strength, player_safe, cfg, hostile)
+	if hostile != _hostile:
+		_hostile = hostile
+		refresh_label()
 	data.mode = mode
 	var goal := MapAI.goal(data, mode, player_pos, cfg, rng)
 	if mode == "roam":

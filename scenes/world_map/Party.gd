@@ -8,6 +8,7 @@ signal started_moving
 var path := PackedVector3Array()
 var target_location := ""
 var field: TerrainField
+var roads: Roads = null
 var _bob := 0.0
 var _figure: Node3D
 
@@ -91,6 +92,8 @@ func _process(delta: float) -> void:
 		return
 	var hours := delta / float(DataDB.map_setting("real_seconds_per_game_hour", 0.875))
 	var step := float(DataDB.map_setting("party_speed_units_per_hour", 3.0)) * GameState.map_speed_mult() * hours
+	if roads != null and roads.is_near(Vector2(position.x, position.z)):
+		step *= roads.speed_mult
 	GameState.advance_time(hours)
 	var flat := Vector2(position.x, position.z)
 	while step > 0.0 and not path.is_empty():

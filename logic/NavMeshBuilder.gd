@@ -5,7 +5,8 @@ extends RefCounted
 ## Komórka 2x2 daje ok. 1800 wielokątów: mniej niż domyślny limit wyszukiwania A* (4096).
 
 
-static func build(geo: MapGeo, cell: float = 2.0) -> NavigationMesh:
+## filter: Callable(x, z) -> bool; pusty = wszystkie komórki lądu (np. tylko drogi).
+static func build(geo: MapGeo, cell: float = 2.0, filter := Callable()) -> NavigationMesh:
 	var nm := NavigationMesh.new()
 	nm.cell_size = 0.25
 	nm.agent_radius = 0.0
@@ -19,6 +20,8 @@ static func build(geo: MapGeo, cell: float = 2.0) -> NavigationMesh:
 			var cx := geo.min_x + (ix + 0.5) * cell
 			var cz := geo.min_z + (iz + 0.5) * cell
 			if not geo.is_land(cx, cz):
+				continue
+			if filter.is_valid() and not filter.call(cx, cz):
 				continue
 			# kolejność zgodna z ruchem wskazówek zegara patrząc z góry (oś Y w górę)
 			var corners := [Vector2i(ix, iz), Vector2i(ix + 1, iz), Vector2i(ix + 1, iz + 1), Vector2i(ix, iz + 1)]

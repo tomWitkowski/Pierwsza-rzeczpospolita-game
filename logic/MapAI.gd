@@ -30,8 +30,11 @@ static func size_of(p: Dictionary) -> int:
 
 ## Tryb na teraz: "flee", "chase" albo "roam".
 ## player_safe: gracz w mieście lub tuż przy nim (bandy tam nie zaglądają).
+## hostile: czy ten oddział jest wrogi graczowi (bandy zawsze, frakcje zależnie od stosunków).
 static func decide(p: Dictionary, player_pos: Vector2, own_strength: float, player_strength: float,
-		player_safe: bool, cfg: Dictionary) -> String:
+		player_safe: bool, cfg: Dictionary, hostile := true) -> String:
+	if not hostile:
+		return "roam"
 	var d := Vector2(p.x, p.z).distance_to(player_pos)
 	var ratio := own_strength / maxf(player_strength, 0.01)
 	if d < float(cfg.aggro_radius) and ratio < float(cfg.flee_strength_ratio):
@@ -86,9 +89,10 @@ static func is_safe_spot(pos: Vector2, locations: Array, cfg: Dictionary) -> boo
 ## Miejsce narodzin nowej bandy: w pobliżu losowej wsi/miasteczka, daleko od gracza.
 ## is_land: Callable(x, z) -> bool. Zwraca null, gdy się nie udało.
 static func pick_spawn(locations: Array, player_pos: Vector2, cfg: Dictionary, rng: RandomNumberGenerator,
-		is_land: Callable) -> Variant:
+		is_land: Callable, faction := "") -> Variant:
 	var types: Array = cfg.spawn_near_types
-	var candidates := locations.filter(func(l): return types.has(l.get("type", "")))
+	var candidates := locations.filter(func(l): return l.get("faction", "") == faction) if faction != "" \
+		else locations.filter(func(l): return types.has(l.get("type", "")))
 	if candidates.is_empty():
 		return null
 	var rr: Array = cfg.spawn_radius
@@ -99,8 +103,21 @@ static func pick_spawn(locations: Array, player_pos: Vector2, cfg: Dictionary, r
 		var p := Vector2(loc.x, loc.z) + Vector2(cos(a), sin(a)) * r
 		if p.distance_to(player_pos) < float(cfg.spawn_min_player_distance):
 			continue
-		if is_safe_spot(p, locations, cfg):
+		if faction == "" and is_safe_spot(p, locations, cfg):
 			continue
 		if is_land.call(p.x, p.y):
 			return p
 	return null
+
+
+## Losowy szablon według wag ("weight", domyślnie 1).
+static func pick_template(templates: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var total := 0.0
+	for t in templates:
+		total += float(t.get("weight", 1))
+	var r := rng.randf() * total
+	for t in templates:
+		r -= float(t.get("weight", 1))
+		if r <= 0.0:
+			return t
+	return templates.back()

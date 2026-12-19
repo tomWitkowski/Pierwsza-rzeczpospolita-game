@@ -16,6 +16,23 @@
     { "id": "pilawce", "name": "Piławce", "type": "village", "faction": "rp", "x": 21.6, "z": 9.4 },
     { "id": "kumejki", "name": "Kumejki", "type": "village", "faction": "kozacy", "x": 56.9, "z": 11.4 },
     { "id": "zolte_wody", "name": "Żółte Wody", "type": "village", "faction": "kozacy", "x": 68.4, "z": 23.9 },
-    { "id": "human", "name": "Humań", "type": "village", "faction": "kozacy", "x": 46.4, "z": 19.5 }
+    { "id": "human", "name": "Humań", "type": "village", "faction": "kozacy", "x": 46.4, "z": 19.5 },
+    { "id": "brody", "name": "Brody", "type": "town", "faction": "rp", "x": -3.0, "z": 1.5 },
+    { "id": "tarnopol", "name": "Tarnopol", "type": "town", "faction": "rp", "x": 6.5, "z": 10.0 },
+    { "id": "ostrog", "name": "Ostróg", "type": "fort", "faction": "rp", "x": 7.0, "z": -3.0 },
+    { "id": "konstantynow", "name": "Konstantynów", "type": "village", "faction": "rp", "x": 21.0, "z": 2.5 },
+    { "id": "winnica", "name": "Winnica", "type": "town", "faction": "rp", "x": 32.0, "z": 9.0 },
+    { "id": "machnowka", "name": "Machnówka", "type": "village", "faction": "rp", "x": 38.0, "z": 3.0 },
+    { "id": "szarogrod", "name": "Szarogród", "type": "village", "faction": "rp", "x": 22.5, "z": 14.5 },
+    { "id": "czerkasy", "name": "Czerkasy", "type": "town", "faction": "kozacy", "x": 55.0, "z": 15.0 },
+    { "id": "subotow", "name": "Subotów", "type": "village", "faction": "kozacy", "x": 60.0, "z": 19.5 },
+    { "id": "kudak", "name": "Kudak", "type": "fort", "faction": "rp", "x": 76.5, "z": 27.0 },
+    { "id": "poltawa", "name": "Połtawa", "type": "town", "faction": "kozacy", "x": 74.0, "z": 8.0 },
+    { "id": "putywl", "name": "Putywl", "type": "city", "faction": "moskwa", "x": 66.0, "z": -4.0 },
+    { "id": "siewsk", "name": "Siewsk", "type": "fort", "faction": "moskwa", "x": 84.0, "z": -2.0 },
+    { "id": "oczakow", "name": "Oczaków", "type": "fort", "faction": "tatarzy", "x": 51.0, "z": 42.0 },
+    { "id": "perekop", "name": "Perekop", "type": "fort", "faction": "tatarzy", "x": 71.0, "z": 45.0 },
+    { "id": "kaffa", "name": "Kaffa", "type": "city", "faction": "tatarzy", "x": 83.0, "z": 56.0 },
+    { "id": "ulus", "name": "Ułus nogajski", "type": "village", "faction": "tatarzy", "x": 64.0, "z": 36.0 }
   ]
 }

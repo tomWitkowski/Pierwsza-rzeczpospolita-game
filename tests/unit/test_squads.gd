@@ -283,3 +283,29 @@ func test_auto_squad_attacks_on_its_own():
 		sim.step(1.0 / 30.0)
 	assert_eq(cav.order, "attack")
 	assert_true(cav.target_squad != null and cav.target_squad.side == BattleSim.ENEMY)
+
+
+func test_neutral_parties_do_not_chase():
+	var cfg: Dictionary = b.map_parties
+	var p := { "x": 1.0, "z": 0.0, "home_x": 1.0, "home_z": 0.0, "mode": "roam", "tx": 1.0, "tz": 0.0 }
+	assert_eq(MapAI.decide(p, Vector2.ZERO, 50.0, 10.0, false, cfg, false), "roam")
+	assert_eq(MapAI.decide(p, Vector2.ZERO, 50.0, 10.0, false, cfg, true), "chase")
+
+
+func test_faction_hostility_and_politics():
+	GameState.new_game()
+	assert_true(GameState.is_hostile("bandy"))
+	assert_false(GameState.is_hostile("kozacy"))
+	GameState.faction_relations["kozacy"] = -20
+	assert_true(GameState.is_hostile("kozacy"))
+	GameState.faction_relations["tatarzy"] = 0
+	var tat_before := GameState.relation("tatarzy")
+	var moskwa_before := GameState.relation("moskwa")
+	GameState._battle_politics("tatarzy")
+	assert_lt(GameState.relation("tatarzy"), tat_before)
+	assert_gt(GameState.relation("moskwa"), moskwa_before)   # wróg Tatarów jest wdzięczny
+
+
+func test_weighted_template_pick():
+	var t := MapAI.pick_template(b.map_parties.templates, rng)
+	assert_true(t.has("units"))
