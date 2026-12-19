@@ -69,3 +69,19 @@ func load_game(slot: String) -> bool:
 	GameState.from_dict(state)
 	EventBus.game_loaded.emit(slot)
 	return true
+
+
+## Krótki opis zapisu do listy slotów: { day, gold, men, when } albo {}.
+func slot_info(slot: String) -> Dictionary:
+	if not has_save(slot):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(slot_path(slot)))
+	var state := SaveFormat.unwrap(parsed)
+	if state.is_empty():
+		return {}
+	var men := 0
+	for k in state.get("party", {}):
+		men += int(state.party[k])
+	var t := Time.get_datetime_dict_from_unix_time(int(parsed.get("saved_at", 0)))
+	return { "day": int(state.get("day", 1)), "gold": int(state.get("gold", 0)), "men": men,
+		"when": "%02d.%02d %02d:%02d" % [t.day, t.month, t.hour, t.minute] }

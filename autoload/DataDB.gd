@@ -7,10 +7,16 @@ var factions: Dictionary = {}   # id -> Dictionary
 var units: Dictionary = {}      # id -> Dictionary
 var locations: Dictionary = {}  # id -> Dictionary
 var quest_templates: Dictionary = {}
+var quests_cfg: Dictionary = {}
 var balance: Dictionary = {}
 var map: Dictionary = {}
 var tavern: Dictionary = {}
 var battle: Dictionary = {}
+var hero: Dictionary = {}
+var items: Dictionary = {}       # id -> Dictionary
+var items_cfg: Dictionary = {}
+var companions: Dictionary = {}  # id -> Dictionary
+var companions_cfg: Dictionary = {}
 
 var errors: PackedStringArray = []
 
@@ -24,11 +30,18 @@ func load_all() -> bool:
 	factions = _index(_read_json("factions.json").get("factions", []))
 	units = _index(_read_json("units.json").get("units", []))
 	locations = _index(_read_json("locations.json").get("locations", []))
-	quest_templates = _index(_read_json("quests.json").get("templates", []))
+	quests_cfg = _read_json("quests.json")
+	quest_templates = _index(quests_cfg.get("templates", []))
 	balance = _read_json("balance.json")
 	map = _read_json("map.json")
 	tavern = _read_json("tavern.json")
 	battle = _read_json("battle.json")
+	hero = _read_json("hero.json")
+	items_cfg = _read_json("items.json")
+	items = _index(items_cfg.get("items", []))
+	companions_cfg = _read_json("companions.json")
+	companions = _index(companions_cfg.get("companions", []))
+	errors.append_array(DataValidator.validate_hero(hero, items, companions, locations))
 	errors.append_array(DataValidator.validate_battle(battle, units, factions))
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
 	for e in errors:

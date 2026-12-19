@@ -6,6 +6,7 @@ extends CanvasLayer
 signal menu_pressed
 signal center_pressed
 signal party_pressed
+signal hero_pressed
 
 var _day: Label
 var _time: Label
@@ -72,6 +73,10 @@ func _ready() -> void:
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(fill)
 
+	var hero_btn := IconButton.new()
+	hero_btn.icon_name = "star"
+	hero_btn.pressed.connect(func(): hero_pressed.emit())
+	top.add_child(hero_btn)
 	var party_btn := IconButton.new()
 	party_btn.icon_name = "men"
 	party_btn.pressed.connect(func(): party_pressed.emit())

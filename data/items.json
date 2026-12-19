@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "_comment": "Ekwipunek bohatera: 3 poziomy na rodzaj. Wartości to przyrosty do bazowych statystyk bohatera z battle.json.",
+  "shop_max_tier": { "village": 1, "town": 2, "fort": 2, "city": 3 },
+  "items": [
+    { "id": "szabla_1", "slot": "weapon", "kind": "sabre", "name": "Szabla", "tier": 1, "price": 60, "attack": 0, "reload_mult": 1.0, "range": 2.6 },
+    { "id": "szabla_2", "slot": "weapon", "kind": "sabre", "name": "Karabela", "tier": 2, "price": 260, "attack": 4, "reload_mult": 0.93, "range": 2.6 },
+    { "id": "szabla_3", "slot": "weapon", "kind": "sabre", "name": "Szabla husarska", "tier": 3, "price": 720, "attack": 8, "reload_mult": 0.88, "range": 2.7 },
+    { "id": "koncerz_1", "slot": "weapon", "kind": "lance", "name": "Koncerz", "tier": 1, "price": 110, "attack": 2, "reload_mult": 1.15, "range": 3.1, "trample": 6 },
+    { "id": "koncerz_2", "slot": "weapon", "kind": "lance", "name": "Koncerz kuty", "tier": 2, "price": 340, "attack": 6, "reload_mult": 1.12, "range": 3.2, "trample": 10 },
+    { "id": "koncerz_3", "slot": "weapon", "kind": "lance", "name": "Koncerz damasceński", "tier": 3, "price": 860, "attack": 10, "reload_mult": 1.08, "range": 3.3, "trample": 16 },
+    { "id": "pistolet_1", "slot": "pistol", "name": "Pistolet kołowy", "tier": 1, "price": 80, "pistol_attack": 0, "pistol_reload": 7.0, "pistol_range": 15 },
+    { "id": "pistolet_2", "slot": "pistol", "name": "Para pistoletów", "tier": 2, "price": 300, "pistol_attack": 6, "pistol_reload": 5.5, "pistol_range": 16 },
+    { "id": "pistolet_3", "slot": "pistol", "name": "Bandolet", "tier": 3, "price": 780, "pistol_attack": 14, "pistol_reload": 5.0, "pistol_range": 19 },
+    { "id": "zupan_1", "slot": "armor", "name": "Żupan podbity", "tier": 1, "price": 50, "defense": 0, "hp": 0 },
+    { "id": "kolczuga_2", "slot": "armor", "name": "Kolczuga", "tier": 2, "price": 320, "defense": 4, "hp": 30, "speed": -0.2 },
+    { "id": "karacena_3", "slot": "armor", "name": "Karacena", "tier": 3, "price": 900, "defense": 9, "hp": 60, "speed": -0.5 },
+    { "id": "kon_1", "slot": "horse", "name": "Koń chłopski", "tier": 1, "price": 70, "speed": 0, "hp": 0, "trample": 0 },
+    { "id": "kon_2", "slot": "horse", "name": "Wierzchowiec", "tier": 2, "price": 290, "speed": 1.0, "hp": 15, "trample": 4 },
+    { "id": "kon_3", "slot": "horse", "name": "Turecki rumak", "tier": 3, "price": 820, "speed": 2.0, "hp": 30, "trample": 8 }
+  ]
+}

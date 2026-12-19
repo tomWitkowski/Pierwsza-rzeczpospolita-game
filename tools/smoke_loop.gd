@@ -118,6 +118,7 @@ func _run() -> void:
 				return _fail("nie otworzyła się bitwa")
 			var battle = current_scene
 			var sim = battle.sim
+			battle.begin()
 			sim.set_order("all", "charge")
 			var f := 0
 			while sim.result == "" and f < 60 * 120:

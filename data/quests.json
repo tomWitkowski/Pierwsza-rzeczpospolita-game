@@ -1,6 +1,9 @@
 {
   "version": 1,
-  "_comment": "Szablony zadań; generator powstaje w M5.",
+  "_comment": "Szablony zadań dla logic/QuestGen.gd. offers_per_week: propozycji w karczmie na tydzień; fail_relation: kara za niedotrzymany termin.",
+  "offers_per_week": 2,
+  "max_active": 5,
+  "fail_relation": -3,
   "templates": [
     { "id": "deliver_letter", "name": "Dostarcz list", "reward_gold": [40, 120], "reward_relation": 3, "reward_fame": 2, "days": [5, 12] },
     { "id": "destroy_band", "name": "Rozbij bandę", "reward_gold": [100, 300], "reward_relation": 6, "reward_fame": 6, "days": [8, 20] },

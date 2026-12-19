@@ -57,8 +57,8 @@ func test_sim_deploys_twenty_per_side():
 	var sim := BattleSim.new()
 	var tb: Dictionary = b.test_battle
 	sim.setup(tb.player, tb.enemy, DataDB.units, b, rng, 70)
-	assert_eq(sim.counts(BattleSim.PLAYER), Vector2i(20, 20))
-	assert_eq(sim.counts(BattleSim.ENEMY), Vector2i(20, 20))
+	assert_eq(sim.counts(BattleSim.PLAYER), Vector2i(22, 22))
+	assert_eq(sim.counts(BattleSim.ENEMY), Vector2i(24, 24))
 	assert_true(sim.hero != null)
 
 
@@ -107,7 +107,7 @@ func test_hero_can_win_alone_against_few():
 	assert_eq(sim.result, "win")
 
 
-func test_test_battle_20v20_finishes():
+func test_test_battle_finishes():
 	var sim := BattleSim.new()
 	var tb: Dictionary = b.test_battle
 	sim.setup(tb.player, tb.enemy, DataDB.units, b, rng, 70)

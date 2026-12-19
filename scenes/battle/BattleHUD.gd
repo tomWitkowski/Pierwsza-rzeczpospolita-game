@@ -1,46 +1,108 @@
 class_name BattleHUD
 extends CanvasLayer
-## Sterowanie bitwą: pływający joystick po lewej, przyciski akcji po prawej,
-## pasek rozkazów na dole i licznik sił u góry. Wszystkie dotknięcia obsługujemy
-## tu ręcznie po indeksie palca, żeby joystick i przyciski działały naraz
-## (emulacja myszy obsługuje tylko pierwszy palec).
+## Sterowanie bitwą.
+## - Lewa połowa ekranu: joystick bohatera (pojawia się tam, gdzie dotkniesz).
+## - Prawy dół: cięcie, pistolet, szarża bohatera.
+## - Lewa góra: karty oddziałów. Dotknięcie karty (albo chorągwi nad oddziałem)
+##   zaznacza go i spowalnia czas; wtedy krótkie dotknięcie ziemi to marsz,
+##   a dotknięcie wrogiej chorągwi to atak. U góry pasek szyków i rozkazów.
+## - Przed bitwą (rozstawienie): ustawiasz oddziały w swojej strefie i szyki,
+##   potem "Do boju!".
+## Dotyk obsługujemy ręcznie po indeksie palca, żeby kilka palców działało naraz.
 
 signal attack_changed(held: bool)
+signal power_pressed
 signal shoot_pressed
 signal charge_pressed
-signal order_given(group: String, order: String)
-signal fire_toggled(on: bool)
 signal menu_pressed
+signal view_pressed
+signal begin_pressed
 signal zoom_by(factor: float)
+signal selection_changed
+signal command(name: String, arg: String)          # formation/order/fire
+signal ground_tapped(screen_pos: Vector2)
+signal enemy_tapped(squad_id: int)
 
-const GROUPS := ["all", "inf", "cav", "ranged"]
-const GROUP_NAMES := { "all": "Wszyscy", "inf": "Piechota", "cav": "Jazda", "ranged": "Strzelcy" }
 const JOY_RADIUS := 105.0
+const TAP_MOVE := 22.0
+const TAP_TIME := 0.35
+const KIND_ICON := { "inf": "shield", "cav": "horse", "ranged": "target", "hero": "star", "all": "men" }
 
 var joystick := Vector2.ZERO
-var group := "all"
-var blocked := false            # gdy otwarte okno (pauza, podsumowanie)
+var blocked := false
+var deploy := false
+var selected: Array = []        # id oddziałów gracza
+var side_colors := [Color("b8202e"), Color("2f5fa8")]
+var banners: Array = []         # [{ id, side, pos: Vector2 (ekran), kind, morale, routed, visible }]
 
 var _root: Control
-var _joy_layer: Control
+var _layer: Control             # rysowanie: joystick, chorągwie
 var _joy_index := -1
 var _joy_base := Vector2.ZERO
 var _joy_knob := Vector2.ZERO
-var _attack_index := -1
-var _free := {}
+var _joy_start := 0.0
+var _joy_moved := false
+var _taps := {}                 # index -> [start pos, time]
 var _pinch := 0.0
 var _buttons: Array = []        # [Control, Callable]
-var _attack: ActionButton
+var _power: ActionButton
 var _shoot: ActionButton
 var _charge: ActionButton
-var _group_btn: ActionButton
-var _order_btns := {}
-var _fire_btn: ActionButton
+var _begin: ActionButton
+var _view: ActionButton
+var _cards: VBoxContainer
+var _card_nodes := {}           # id (int, -1 = wszyscy) -> SquadCard
+var _cmd_bar: HBoxContainer
+var _cmd := {}                  # nazwa -> ActionButton
+var _hint: Label
 var _ours: Label
 var _theirs: Label
 var _ours_bar: ColorRect
 var _theirs_bar: ColorRect
 var _title: Label
+var _sim: BattleSim
+var _clock := 0.0
+
+
+class SquadCard extends Control:
+	var title := ""
+	var icon := "men"
+	var count := ""
+	var morale := 1.0
+	var selected := false
+	var routed := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(196, 54)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_data(t: String, i: String, c: String, m: float, sel: bool, r: bool) -> void:
+		if t != title or c != count or absf(m - morale) > 0.01 or sel != selected or r != routed or i != icon:
+			title = t
+			icon = i
+			count = c
+			morale = m
+			selected = sel
+			routed = r
+			queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var bg := UiTheme.CRIMSON.darkened(0.25) if selected else UiTheme.INK
+		draw_rect(r, Color(bg, 0.86))
+		draw_rect(r, Color(UiTheme.GOLD, 1.0 if selected else 0.4), false, 2.0 if selected else 1.0)
+		Icons.draw(self, icon, Vector2(27, size.y * 0.5), 34, UiTheme.GOLD if not routed else UiTheme.PARCHMENT_DIM)
+		var f := UiTheme.bold_font()
+		var col := UiTheme.PARCHMENT if not routed else Color(UiTheme.PARCHMENT_DIM, 0.7)
+		draw_string(f, Vector2(52, 23), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - 100, 18, col)
+		draw_string(f, Vector2(size.x - 46, 23), count, HORIZONTAL_ALIGNMENT_RIGHT, 40, 18, UiTheme.GOLD)
+		# morale
+		var mw := size.x - 62.0
+		draw_rect(Rect2(52, 34, mw, 7), Color(0, 0, 0, 0.5))
+		var mc := Color("6fcf5a").lerp(Color("e0503c"), 1.0 - morale)
+		draw_rect(Rect2(52, 34, mw * clampf(morale, 0.0, 1.0), 7), mc if not routed else Color(0.5, 0.5, 0.5))
+		if routed:
+			draw_string(f, Vector2(52, 50), "w ucieczce", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("e0503c"))
 
 
 func _ready() -> void:
@@ -52,16 +114,15 @@ func _ready() -> void:
 	_root = Control.new()
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	safe.add_child(_root)
-
-	_joy_layer = Control.new()
-	_joy_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_joy_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_joy_layer.draw.connect(_draw_joystick)
-	_root.add_child(_joy_layer)
-
+	_layer = Control.new()
+	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layer.draw.connect(_draw_layer)
+	_root.add_child(_layer)
 	_build_top()
+	_build_cards()
+	_build_commands()
 	_build_actions()
-	_build_orders()
 
 
 func _build_top() -> void:
@@ -72,25 +133,28 @@ func _build_top() -> void:
 	sb.border_color = Color(UiTheme.GOLD, 0.55)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 22
-	sb.content_margin_right = 22
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 8
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 6
 	panel.add_theme_stylebox_override("panel", sb)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.position.y = 6
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.position = Vector2(-(UiTheme.MIN_TOUCH * 2 + 30), 6)
 	_root.add_child(panel)
+	var place := func(): panel.position = Vector2(_root.size.x - panel.size.x - UiTheme.MIN_TOUCH * 2 - 30, 6)
+	panel.resized.connect(place)
+	_root.resized.connect(place)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 1)
 	panel.add_child(col)
-	_title = UiTheme.label("", 19, UiTheme.GOLD)
+	_title = UiTheme.label("", 15, UiTheme.GOLD)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_title)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
-	_ours = UiTheme.label("", 26)
+	_ours = UiTheme.label("", 22)
 	_ours.add_theme_font_override("font", UiTheme.bold_font())
 	row.add_child(_ours)
 	var bars := VBoxContainer.new()
@@ -99,7 +163,7 @@ func _build_top() -> void:
 	row.add_child(bars)
 	_ours_bar = _bar(Color("6fcf5a"), bars)
 	_theirs_bar = _bar(Color("e0503c"), bars)
-	_theirs = UiTheme.label("", 26)
+	_theirs = UiTheme.label("", 22)
 	_theirs.add_theme_font_override("font", UiTheme.bold_font())
 	row.add_child(_theirs)
 
@@ -110,108 +174,215 @@ func _build_top() -> void:
 	menu.position = Vector2(-UiTheme.MIN_TOUCH - 10, 6)
 	_root.add_child(menu)
 	_buttons.append([menu, func(_i): menu_pressed.emit()])
+	_view = ActionButton.new("flag", "", 30)
+	_view.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_root.add_child(_view)
+	var vplace := func(): _view.position = Vector2(_root.size.x - UiTheme.MIN_TOUCH * 2 - 24, 6)
+	_root.resized.connect(vplace)
+	vplace.call_deferred()
+	_buttons.append([_view, func(_i): view_pressed.emit()])
+
+	_hint = UiTheme.label("", 18, UiTheme.PARCHMENT)
+	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_hint.add_theme_constant_override("outline_size", 6)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.position.y = -40
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hint)
 
 
 func _bar(col: Color, parent: Control) -> ColorRect:
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.5)
-	bg.custom_minimum_size = Vector2(220, 9)
+	bg.custom_minimum_size = Vector2(150, 8)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(bg)
 	var fg := ColorRect.new()
 	fg.color = col
-	fg.size = Vector2(220, 9)
+	fg.size = Vector2(150, 8)
+	fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.add_child(fg)
 	return fg
 
 
+func _build_cards() -> void:
+	_cards = VBoxContainer.new()
+	_cards.add_theme_constant_override("separation", 5)
+	_cards.position = Vector2(8, 8)
+	_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_cards)
+
+
+## Karty tworzymy po zbudowaniu symulacji (liczba oddziałów zależy od armii).
+func setup(sim: BattleSim) -> void:
+	_sim = sim
+	var ids := [-1]
+	for sq in sim.player_squads():
+		if sq.kind != "hero":
+			ids.append(sq.id)
+	for id in ids:
+		var card := SquadCard.new()
+		_cards.add_child(card)
+		_card_nodes[id] = card
+		var cid: int = id
+		_buttons.append([card, func(_i): _toggle_card(cid)])
+
+
+func _toggle_card(id: int) -> void:
+	var ids := []
+	if id == -1:
+		for sq in _sim.player_squads():
+			if sq.kind != "hero" and sq.is_active():
+				ids.append(sq.id)
+		selected = [] if selected.size() == ids.size() and selected.size() > 1 else ids
+	else:
+		selected = [] if selected == [id] else [id]
+	selection_changed.emit()
+
+
+func select(ids: Array) -> void:
+	selected = ids
+	selection_changed.emit()
+
+
+func _build_commands() -> void:
+	_cmd_bar = HBoxContainer.new()
+	_cmd_bar.add_theme_constant_override("separation", 6)
+	_cmd_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_cmd_bar)
+	var defs := [["formation", "line", "shield", "Linia"], ["formation", "wedge", "march", "Klin"], ["formation", "loose", "men", "Luźny"],
+		["sep", "", "", ""],
+		["order", "hold", "flag", "Trzymaj"], ["order", "follow", "follow", "Za mną"], ["order", "charge", "sword", "Szarża!"],
+		["fire", "", "target", "Ognia"]]
+	for d in defs:
+		if d[0] == "sep":
+			var s := Control.new()
+			s.custom_minimum_size = Vector2(12, 10)
+			s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_cmd_bar.add_child(s)
+			continue
+		var b := ActionButton.new(d[2], d[3], 37)
+		_cmd_bar.add_child(b)
+		var key: String = d[0] + ":" + d[1]
+		_cmd[key] = b
+		var kind: String = d[0]
+		var arg: String = d[1]
+		_buttons.append([b, func(_i): command.emit(kind, arg)])
+	var place := func():
+		var w := _cmd_bar.get_combined_minimum_size().x
+		var left := 214.0
+		var right := _root.size.x - 470.0
+		_cmd_bar.position = Vector2(clampf((_root.size.x - w) * 0.5, left, maxf(left, right - w)), 6)
+	_root.resized.connect(place)
+	_cmd_bar.resized.connect(place)
+	place.call_deferred()
+	_cmd_bar.visible = false
+
+
 func _build_actions() -> void:
-	_attack = ActionButton.new("sword", "ATAK", 84)
-	_place_br(_attack, Vector2(-118, -118))
-	_buttons.append([_attack, func(i):
-		_attack_index = i
-		attack_changed.emit(true)])
-	_shoot = ActionButton.new("pistol", "STRZAŁ", 60)
-	_place_br(_shoot, Vector2(-268, -84))
+	_power = ActionButton.new("sword", "CIĘCIE", 78)
+	_place_br(_power, Vector2(-112, -112))
+	_buttons.append([_power, func(_i): power_pressed.emit()])
+	_shoot = ActionButton.new("pistol", "STRZAŁ", 56)
+	_place_br(_shoot, Vector2(-262, -80))
 	_buttons.append([_shoot, func(_i): shoot_pressed.emit()])
-	_charge = ActionButton.new("horse", "SZARŻA", 60)
-	_place_br(_charge, Vector2(-112, -270))
+	_charge = ActionButton.new("horse", "SZARŻA", 56)
+	_place_br(_charge, Vector2(-106, -262))
 	_buttons.append([_charge, func(_i): charge_pressed.emit()])
+	_begin = ActionButton.new("march", "DO BOJU!", 66)
+	_root.add_child(_begin)
+	var place := func(): _begin.position = Vector2(_root.size.x - _begin.size.x - 30, _root.size.y - _begin.size.y - 30)
+	_root.resized.connect(place)
+	place.call_deferred()
+	_buttons.append([_begin, func(_i): begin_pressed.emit()])
+	_begin.visible = false
 
 
 func _place_br(b: Control, center_offset: Vector2) -> void:
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	b.position = Vector2.ZERO
 	_root.add_child(b)
-	# pozycję liczymy po zmianie rozmiaru ekranu
-	var place := func():
-		b.position = _root.size + center_offset - b.size * 0.5
+	var place := func(): b.position = _root.size + center_offset - b.size * 0.5
 	_root.resized.connect(place)
 	place.call_deferred()
 
 
-func _build_orders() -> void:
-	# okrągłe przyciski rozkazów na dole, między joystickiem a przyciskami akcji
-	var defs := [["group", "men", "Wszyscy"], ["follow", "follow", "Za mną"], ["hold", "shield", "Trzymaj"],
-		["charge", "march", "Szarża!"], ["fire", "target", "Ognia"]]
-	var btns := []
-	for d in defs:
-		var b := ActionButton.new(d[1], d[2], 50)
-		_root.add_child(b)
-		btns.append(b)
-		match d[0]:
-			"group":
-				_group_btn = b
-				_buttons.append([b, func(_i): _cycle_group()])
-			"fire":
-				_fire_btn = b
-				_buttons.append([b, func(_i): fire_toggled.emit(not _fire_btn.active)])
-			_:
-				_order_btns[d[0]] = b
-				var ord: String = d[0]
-				_buttons.append([b, func(_i): order_given.emit(group, ord)])
-	var place := func():
-		var step := 112.0
-		var width := step * btns.size()
-		var x0 := minf((_root.size.x - width) * 0.5, _root.size.x - 345.0 - width)
-		x0 = maxf(x0, 250.0)
-		for i in btns.size():
-			btns[i].position = Vector2(x0 + i * step + (step - btns[i].size.x) * 0.5, _root.size.y - btns[i].size.y - 10)
-	_root.resized.connect(place)
-	place.call_deferred()
+func set_deploy(on: bool) -> void:
+	deploy = on
+	_begin.visible = on
+	_power.visible = not on
+	_shoot.visible = not on
+	_charge.visible = not on
 
 
-func _cycle_group() -> void:
-	group = GROUPS[(GROUPS.find(group) + 1) % GROUPS.size()]
-	_group_btn.set_caption(GROUP_NAMES[group])
-
-
-## Odświeżenie stanu: siły, odliczania, zaznaczony rozkaz.
-func refresh(sim: BattleSim, title: String) -> void:
+## Odświeżenie co klatkę.
+func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
+	_clock += get_process_delta_time()
+	banners = p_banners
 	_title.text = title
 	var ours := sim.counts(BattleSim.PLAYER)
 	var theirs := sim.counts(BattleSim.ENEMY)
-	_ours.text = "Twoi %d" % ours.x
-	_theirs.text = "%d Wróg" % theirs.x
-	_ours_bar.size.x = 220.0 * ours.x / maxf(ours.y, 1.0)
-	_theirs_bar.size.x = 220.0 * theirs.x / maxf(theirs.y, 1.0)
-	var h: Dictionary = sim.cfg.hero
+	_ours.text = "%d" % ours.x
+	_theirs.text = "%d" % theirs.x
+	_ours_bar.size.x = 150.0 * ours.x / maxf(ours.y, 1.0)
+	_theirs_bar.size.x = 150.0 * theirs.x / maxf(theirs.y, 1.0)
+	var h: Dictionary = sim.hero_cfg
 	var alive := sim.hero != null and sim.hero.alive()
-	_attack.set_state(0.0, _attack_index >= 0, not alive)
-	_shoot.set_state(sim.hero_pistol_cd / float(h.pistol_reload), false, not alive)
+	_power.set_state(sim.hero_power_cd / 3.5, false, not alive)
+	_shoot.set_state(sim.hero_pistol_cd / float(h.pistol_reload), false, not alive or (sim.hero_pistol_cd <= 0.0 and not sim.hero_has_shot_target()))
 	_charge.set_state(sim.hero_charge_cd / float(h.charge_cooldown), sim.hero_charge_t > 0.0, not alive)
-	var current := ""
-	if group == "all":
-		var vals := {}
-		for g in sim.orders:
-			vals[sim.orders[g]] = true
-		if vals.size() == 1:
-			current = vals.keys()[0]
+	# karty
+	var total := 0
+	var alive_all := 0
+	for id in _card_nodes:
+		if id == -1:
+			continue
+		var sq: BattleSim.Squad = sim.squads[id]
+		var n := sq.count_alive()
+		total += sq.units.size()
+		alive_all += n
+		var title_s: String = sq.name
+		if sq.kind == "ranged" and sq.fire_mode != "free":
+			title_s += " · " + ("salwa" if sq.fire_mode == "volley" else "cisza")
+		_card_nodes[id].set_data(title_s, KIND_ICON[sq.kind], str(n), sq.morale(), selected.has(id), sq.routed)
+		_card_nodes[id].visible = n > 0
+	var all_sel := selected.size() > 1
+	_card_nodes[-1].set_data("Wszyscy", "men", str(alive_all), 1.0, all_sel, false)
+	# pasek rozkazów
+	_cmd_bar.visible = not selected.is_empty()
+	if _cmd_bar.visible:
+		var sqs := selected.map(func(i): return sim.squads[i])
+		var form: String = sqs[0].formation
+		var order: String = sqs[0].order
+		var has_ranged := false
+		for sq in sqs:
+			if sq.formation != form:
+				form = ""
+			if sq.order != order:
+				order = ""
+			if sq.kind == "ranged":
+				has_ranged = true
+		for f in ["line", "wedge", "loose"]:
+			_cmd["formation:" + f].set_active(f == form)
+		for o in ["hold", "follow", "charge"]:
+			_cmd["order:" + o].visible = not deploy
+			_cmd["order:" + o].set_active(o == order)
+		var fb: ActionButton = _cmd["fire:"]
+		fb.visible = has_ranged
+		if has_ranged:
+			var mode := "free"
+			for sq in sqs:
+				if sq.kind == "ranged":
+					mode = sq.fire_mode
+			fb.set_caption({ "free": "Ognia", "volley": "Salwa", "hold": "Cisza" }[mode])
+			fb.set_active(mode != "free")
+	if deploy:
+		_hint.text = "Rozstaw wojsko: wybierz oddział i dotknij ziemi w swojej strefie" if selected.is_empty() else "Dotknij ziemi, by przestawić oddział"
+	elif not selected.is_empty():
+		_hint.text = "Dotknij ziemi: marsz · wrogiej chorągwi: atak"
 	else:
-		current = sim.orders.get(group, "")
-	for o in _order_btns:
-		_order_btns[o].set_active(o == current)
-	_fire_btn.set_active(sim.fire_at_will)
-	_fire_btn.set_caption("Ognia" if sim.fire_at_will else "Wstrzymaj")
+		_hint.text = ""
+	_layer.queue_redraw()
 
 
 # --- dotyk ---
@@ -222,64 +393,90 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			for entry in _buttons:
-				var c: Control = entry[0]
-				if _hits(c, event.position):
-					_flash(c)
-					entry[1].call(event.index)
-					get_viewport().set_input_as_handled()
-					return
-			if _joy_index < 0 and event.position.x < _root.size.x * 0.42 and event.position.y > _root.size.y * 0.25:
-				_joy_index = event.index
-				_joy_base = event.position
-				_joy_knob = event.position
-				joystick = Vector2.ZERO
-				_joy_layer.queue_redraw()
-				get_viewport().set_input_as_handled()
-				return
-			_free[event.index] = event.position
-			if _free.size() == 2:
-				var p := _free.values()
-				_pinch = p[0].distance_to(p[1])
+			_press(event.index, event.position)
 		else:
-			if event.index == _joy_index:
-				_joy_index = -1
-				joystick = Vector2.ZERO
-				_joy_layer.queue_redraw()
-			if event.index == _attack_index:
-				_attack_index = -1
-				attack_changed.emit(false)
-			_free.erase(event.index)
+			_release(event.index, event.position)
 	elif event is InputEventScreenDrag:
 		if event.index == _joy_index:
 			var off: Vector2 = event.position - _joy_base
+			if off.length() > TAP_MOVE:
+				_joy_moved = true
 			if off.length() > JOY_RADIUS:
-				# baza podąża za palcem, gdy wyjedzie poza zasięg
 				_joy_base += off - off.normalized() * JOY_RADIUS
 				off = event.position - _joy_base
 			_joy_knob = event.position
-			joystick = off / JOY_RADIUS
-			_joy_layer.queue_redraw()
+			joystick = off / JOY_RADIUS if _joy_moved else Vector2.ZERO
 			get_viewport().set_input_as_handled()
-		elif _free.has(event.index):
-			_free[event.index] = event.position
-			if _free.size() == 2:
-				var p := _free.values()
-				var d: float = p[0].distance_to(p[1])
+		elif _taps.has(event.index):
+			_taps[event.index][2] = event.position
+			if _taps.size() == 2:
+				var p := _taps.values()
+				var d: float = p[0][2].distance_to(p[1][2])
 				if _pinch > 1.0:
 					zoom_by.emit(d / _pinch)
 				_pinch = d
 
 
-func _release_all() -> void:
-	if _joy_index >= 0 or _attack_index >= 0:
+func _press(index: int, pos: Vector2) -> void:
+	for entry in _buttons:
+		var c: Control = entry[0]
+		if _hits(c, pos):
+			_flash(c)
+			entry[1].call(index)
+			get_viewport().set_input_as_handled()
+			return
+	# chorągwie nad oddziałami
+	var best = null
+	var bd := 44.0
+	for b in banners:
+		if not b.visible:
+			continue
+		var d: float = (b.pos as Vector2).distance_to(pos)
+		if d < bd:
+			bd = d
+			best = b
+	if best != null:
+		if best.side == BattleSim.PLAYER:
+			if not best.routed:
+				select([] if selected == [best.id] else [best.id])
+		elif not selected.is_empty():
+			enemy_tapped.emit(best.id)
+		get_viewport().set_input_as_handled()
+		return
+	if not deploy and _joy_index < 0 and pos.x < _root.size.x * 0.45:
+		_joy_index = index
+		_joy_base = pos
+		_joy_knob = pos
+		_joy_start = _clock
+		_joy_moved = false
+		joystick = Vector2.ZERO
+		get_viewport().set_input_as_handled()
+		return
+	_taps[index] = [pos, _clock, pos]
+	if _taps.size() == 2:
+		var p := _taps.values()
+		_pinch = p[0][2].distance_to(p[1][2])
+
+
+func _release(index: int, pos: Vector2) -> void:
+	if index == _joy_index:
 		_joy_index = -1
 		joystick = Vector2.ZERO
-		_joy_layer.queue_redraw()
-		if _attack_index >= 0:
-			_attack_index = -1
-			attack_changed.emit(false)
-	_free.clear()
+		if not _joy_moved and _clock - _joy_start < TAP_TIME and not selected.is_empty():
+			ground_tapped.emit(pos)
+		return
+	if _taps.has(index):
+		var t: Array = _taps[index]
+		var multi := _taps.size() > 1
+		_taps.erase(index)
+		if not multi and pos.distance_to(t[0]) < TAP_MOVE and _clock - float(t[1]) < TAP_TIME and not selected.is_empty():
+			ground_tapped.emit(pos)
+
+
+func _release_all() -> void:
+	_joy_index = -1
+	joystick = Vector2.ZERO
+	_taps.clear()
 
 
 func _hits(c: Control, p: Vector2) -> bool:
@@ -287,8 +484,6 @@ func _hits(c: Control, p: Vector2) -> bool:
 		return false
 	if c is ActionButton:
 		return c.hit(p)
-	if c is BaseButton and c.disabled:
-		return false
 	return c.get_global_rect().grow(4).has_point(p)
 
 
@@ -296,20 +491,45 @@ func _flash(c: Control) -> void:
 	if c is ActionButton:
 		c.set_state(c.cooldown, true, c.disabled)
 		get_tree().create_timer(0.12).timeout.connect(func(): c.set_state(c.cooldown, false, c.disabled))
-	elif c is BaseButton:
-		c.button_down.emit()
-		get_tree().create_timer(0.12).timeout.connect(func(): c.button_up.emit())
 
 
-func _draw_joystick() -> void:
-	if _joy_index < 0:
-		# podpowiedź, gdzie jest joystick
-		var hint := Vector2(150, _root.size.y - 150)
-		_joy_layer.draw_arc(hint, JOY_RADIUS, 0, TAU, 48, Color(UiTheme.PARCHMENT, 0.18), 2.0, true)
-		_joy_layer.draw_circle(hint, 40, Color(UiTheme.PARCHMENT, 0.10))
+func _draw_layer() -> void:
+	# chorągwie oddziałów
+	var f := UiTheme.bold_font()
+	var inv := _layer.get_global_transform().affine_inverse()
+	for b in banners:
+		if not b.visible:
+			continue
+		var p: Vector2 = inv * (b.pos as Vector2)
+		var own: bool = b.side == BattleSim.PLAYER
+		var sel: bool = own and selected.has(b.id)
+		var base: Color = side_colors[0 if own else 1]
+		if base.get_luminance() > 0.6 or base.get_luminance() < 0.08:
+			base = Color("6a5a40")
+		if b.routed:
+			base = Color(0.4, 0.4, 0.4)
+		var r := 22.0 if not sel else 26.0
+		_layer.draw_circle(p + Vector2(0, 3), r, Color(0, 0, 0, 0.35))
+		_layer.draw_circle(p, r, Color(base, 0.88))
+		_layer.draw_arc(p, r, 0, TAU, 32, UiTheme.GOLD if sel else Color(UiTheme.PARCHMENT, 0.7), 3.0 if sel else 1.5, true)
+		# morale jako łuk
+		_layer.draw_arc(p, r + 4, -PI * 0.5, -PI * 0.5 + TAU * clampf(b.morale, 0.0, 1.0), 32, Color("6fcf5a").lerp(Color("e0503c"), 1.0 - b.morale), 3.0, true)
+		Icons.draw(_layer, KIND_ICON.get(b.kind, "men"), p, r * 1.15, UiTheme.PARCHMENT)
+		if b.has("label"):
+			var w := f.get_string_size(b.label, HORIZONTAL_ALIGNMENT_CENTER, -1, 13).x
+			_layer.draw_string(f, p + Vector2(-w * 0.5, r + 18), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiTheme.PARCHMENT)
+	# joystick
+	if deploy:
 		return
-	_joy_layer.draw_circle(_joy_base, JOY_RADIUS, Color(0, 0, 0, 0.25))
-	_joy_layer.draw_arc(_joy_base, JOY_RADIUS, 0, TAU, 48, Color(UiTheme.GOLD, 0.6), 2.5, true)
-	var knob := _joy_base + (_joy_knob - _joy_base).limit_length(JOY_RADIUS)
-	_joy_layer.draw_circle(knob, 46, Color(UiTheme.CRIMSON, 0.75))
-	_joy_layer.draw_arc(knob, 46, 0, TAU, 32, UiTheme.GOLD, 2.5, true)
+	if _joy_index < 0 or not _joy_moved:
+		var hint := Vector2(150, _root.size.y - 150)
+		_layer.draw_arc(hint, JOY_RADIUS, 0, TAU, 48, Color(UiTheme.PARCHMENT, 0.18), 2.0, true)
+		_layer.draw_circle(hint, 40, Color(UiTheme.PARCHMENT, 0.10))
+		if _joy_index < 0:
+			return
+	var jb := inv * _joy_base
+	_layer.draw_circle(jb, JOY_RADIUS, Color(0, 0, 0, 0.25))
+	_layer.draw_arc(jb, JOY_RADIUS, 0, TAU, 48, Color(UiTheme.GOLD, 0.6), 2.5, true)
+	var knob := jb + (_joy_knob - _joy_base).limit_length(JOY_RADIUS)
+	_layer.draw_circle(knob, 46, Color(UiTheme.CRIMSON, 0.75))
+	_layer.draw_arc(knob, 46, 0, TAU, 32, UiTheme.GOLD, 2.5, true)

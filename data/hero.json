@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "_comment": "Bohater: atrybuty, poziomy i premie. Bazowe statystyki bitewne są w battle.json (hero), tu tylko przyrosty.",
+  "start": {
+    "attributes": { "sila": 3, "zrecznosc": 3, "dowodzenie": 3, "handel": 2 },
+    "equipment": { "weapon": "szabla_1", "pistol": "pistolet_1", "armor": "zupan_1", "horse": "kon_1" },
+    "inventory": []
+  },
+  "attribute_base": 3,
+  "attribute_max": 10,
+  "points_per_level": 2,
+  "level_xp": [0, 120, 300, 550, 900, 1350, 1900, 2600, 3400, 4300, 5400, 6700],
+  "xp_per_enemy_tier": 7,
+  "attributes": {
+    "sila": { "name": "Siła", "desc": "Mocniejsze cięcia i więcej zdrowia", "attack": 1.6, "hp": 12 },
+    "zrecznosc": { "name": "Zręczność", "desc": "Obrona, szybsze cięcia i celniejszy pistolet", "defense": 0.9, "reload_mult": -0.035, "pistol_attack": 2.0 },
+    "dowodzenie": { "name": "Dowodzenie", "desc": "Większy poczet i lepsze morale ludzi", "party_limit": 3, "battle_morale": 2.5 },
+    "handel": { "name": "Handel", "desc": "Taniej kupujesz, drożej sprzedajesz łupy", "price": 0.035, "price_max": 0.3 }
+  },
+  "slots": { "weapon": "Broń biała", "pistol": "Pistolet", "armor": "Zbroja", "horse": "Koń" },
+  "loot": { "item_chance_per_enemy_tier": 0.025, "item_chance_max": 0.6, "sell_share": 0.45 }
+}

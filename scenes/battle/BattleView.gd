@@ -2,20 +2,32 @@ class_name BattleView
 extends Node3D
 ## Rysuje stan BattleSim. Żołnierze tego samego wyglądu dzielą jedną MultiMesh
 ## (ciało) i drugą (broń), więc cała bitwa to kilkanaście wywołań rysowania,
-## niezależnie od liczby ludzi. Do tego paski HP, cienie, smugi strzałów i dym.
+## niezależnie od liczby ludzi. Nogi animuje shader (unit.gdshader) z danych
+## instancji. Do tego chorągwie oddziałów, paski HP, cienie, smugi strzałów,
+## dym, kurz spod kopyt i liczby obrażeń zadanych przez bohatera.
 
-const SMOKE_POOL := 48
+const SMOKE_POOL := 120
+const NUM_POOL := 10
 const BAR_W := 0.9
 const BAR_H := 0.11
 
 var sim: BattleSim
 var show_hp_bars := true
 var camera: Camera3D
+var field: BattleField
+var shake := 0.0                  # wstrząs kamery (czyta Battle)
+var frame_events: Array = []      # zdarzenia z ostatniej klatki (dźwięk)
 
 var _groups := {}        # klucz siatki -> { mm: MultiMesh, units: Array }
 var _slots := {}         # unit.id -> [klucz ciała, indeks, klucz broni, indeks]
-var _hero_body: MeshInstance3D
-var _hero_weapon: MeshInstance3D
+var _hero_mm: MultiMesh
+var _hero_wmm: MultiMesh
+var _banners := {}              # squad.id -> Node3D
+var _markers: Array = []        # pierścienie celów marszu
+var _target_ring: MeshInstance3D
+var _nums: Array = []           # [Label3D, age, vel]
+var _num_next := 0
+var _dust_t := 0.0
 var _bars: MultiMesh
 var _shadows: MultiMesh
 var _tracers: ImmediateMesh
@@ -52,34 +64,100 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
+		mm.use_custom_data = true
 		mm.mesh = g.mesh
 		mm.instance_count = g.units.size()
 		g["mm"] = mm
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		_add_mm(mm)
 	if sim.hero:
 		var hc: Array = colors[0]
-		_hero_body = MeshInstance3D.new()
-		_hero_body.mesh = UnitModels.hero_body(hc[0], hc[1])
-		add_child(_hero_body)
-		_hero_weapon = MeshInstance3D.new()
-		_hero_weapon.mesh = UnitModels.weapon("sabre")
-		add_child(_hero_weapon)
+		_hero_mm = _single(UnitModels.hero_body(hc[0], hc[1]))
+		_hero_wmm = _single(UnitModels.weapon(sim.hero_weapon))
 		_hero_ring = Decor.target_ring(1.6)
 		add_child(_hero_ring)
+		_target_ring = Decor.target_ring(1.2)
+		var red := ShaderMaterial.new()
+		red.shader = load("res://shaders/target_ring.gdshader")
+		red.set_shader_parameter("color", Color(1.0, 0.25, 0.15, 1.0))
+		_target_ring.material_override = red
+		add_child(_target_ring)
 	_build_overlays()
-	for u in sim.units:
-		if u.is_leader:
-			_leader_flag = Node3D.new()
-			var pole := MeshBuilder.new()
-			pole.cylinder(0.03, 2.4, UnitModels.WOOD, Vector3(0, 1.2, 0), -1.0, 5)
-			_leader_flag.add_child(pole.instance())
-			var fl := Decor.banner(1.0, 0.55, colors[1][1], colors[1][0], 0.25)
-			fl.position = Vector3(0.5, 2.1, 0)
-			_leader_flag.add_child(fl)
-			add_child(_leader_flag)
+	for sq in sim.squads:
+		if sq.kind == "hero":
+			continue
+		var col: Array = colors[sq.side]
+		var node := Node3D.new()
+		var pole := MeshBuilder.new()
+		pole.cylinder(0.04, 3.4, UnitModels.WOOD, Vector3(0, 1.7, 0), -1.0, 5)
+		pole.cone(0.07, 0.25, UiTheme.GOLD, Vector3(0, 3.5, 0), 5)
+		node.add_child(pole.instance())
+		var fl := Decor.banner(1.3, 0.8, col[1] if sq.side == 0 else col[0], col[0] if sq.side == 0 else col[1], 0.25)
+		fl.position = Vector3(0.66, 3.0, 0)
+		node.add_child(fl)
+		add_child(node)
+		_banners[sq.id] = node
+	for i in 6:
+		var r := Decor.target_ring(1.8)
+		r.visible = false
+		add_child(r)
+		_markers.append(r)
+	for i in NUM_POOL:
+		var l := Label3D.new()
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.font_size = 56
+		l.outline_size = 12
+		l.pixel_size = 0.012
+		l.font = UiTheme.bold_font()
+		l.visible = false
+		add_child(l)
+		_nums.append([l, 9.0, Vector3.ZERO])
+
+
+func _add_mm(mm: MultiMesh) -> void:
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = UnitModels.material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _single(mesh: Mesh) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = 1
+	_add_mm(mm)
+	return mm
+
+
+## Pierścienie celów marszu zaznaczonych oddziałów (pozycje na ziemi).
+func set_markers(points: Array) -> void:
+	for i in _markers.size():
+		var m: MeshInstance3D = _markers[i]
+		m.visible = i < points.size()
+		if m.visible:
+			var p: Vector2 = points[i]
+			m.position = Vector3(p.x, _h(p) + 0.08, p.y)
+
+
+func _h(p: Vector2) -> float:
+	return field.height_at(p) if field else 0.0
+
+
+func float_number(p: Vector3, text: String, col: Color) -> void:
+	var e: Array = _nums[_num_next]
+	_num_next = (_num_next + 1) % NUM_POOL
+	var l: Label3D = e[0]
+	l.text = text
+	l.modulate = col
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.position = p
+	l.visible = true
+	e[1] = 0.0
+	e[2] = Vector3(randf_range(-0.6, 0.6), 2.6, 0)
 
 
 func _build_overlays() -> void:
@@ -171,26 +249,68 @@ func update(delta: float) -> void:
 			else:
 				mm.set_instance_transform(i, body)
 			mm.set_instance_color(i, _tint(u))
+			mm.set_instance_custom_data(i, _custom(u))
 	if sim.hero:
-		var hb := _body_xform(sim.hero)
-		_hero_body.transform = hb
-		_hero_weapon.transform = hb * _weapon_local(sim.hero, "sabre")
-		_hero_ring.visible = sim.hero.alive()
-		_hero_ring.position = Vector3(sim.hero.pos.x, 0.05, sim.hero.pos.y)
-	if _leader_flag:
+		var h := sim.hero
+		var hb := _body_xform(h)
+		_hero_mm.set_instance_transform(0, hb)
+		_hero_mm.set_instance_color(0, _tint(h))
+		_hero_mm.set_instance_custom_data(0, _custom(h))
+		_hero_wmm.set_instance_transform(0, hb * _weapon_local(h, sim.hero_weapon))
+		_hero_wmm.set_instance_color(0, Color.WHITE)
+		_hero_wmm.set_instance_custom_data(0, Color(0, 0, 0, 0))
+		_hero_ring.visible = h.alive()
+		_hero_ring.position = Vector3(h.pos.x, _h(h.pos) + 0.07, h.pos.y)
+		var t := sim.hero_target
+		_target_ring.visible = h.alive() and t != null and t.alive()
+		if _target_ring.visible:
+			_target_ring.position = Vector3(t.pos.x, _h(t.pos) + 0.08, t.pos.y)
+	for sq in sim.squads:
+		if not _banners.has(sq.id):
+			continue
+		var node: Node3D = _banners[sq.id]
+		var bearer = null
+		for u in sq.units:
+			if u.is_bearer and u.alive():
+				bearer = u
+				break
+		node.visible = bearer != null and not sq.routed
+		if node.visible:
+			node.transform = _body_xform(bearer) * Transform3D(Basis(), Vector3(-0.35, 0.8 if bearer.mounted else 0.0, -0.25))
+	_dust_t += delta
+	if _dust_t > 0.12:
+		_dust_t = 0.0
 		for u in sim.units:
-			if u.is_leader:
-				_leader_flag.visible = u.alive()
-				_leader_flag.transform = _body_xform(u) * Transform3D(Basis(), Vector3(-0.35, 1.4 if u.mounted else 0.6, -0.3))
+			if u.mounted and u.alive() and u.vel.length() > u.speed * 0.5 and randf() < 0.35:
+				var back := Vector2(sin(u.facing), cos(u.facing)) * -0.9
+				var q: Vector2 = u.pos + back
+				puff(Vector3(q.x, _h(q) + 0.3, q.y), Color(0.62, 0.54, 0.4, 0.4), 0.8, 1.2)
+	for e in _nums:
+		e[1] += delta
+		var l: Label3D = e[0]
+		if e[1] > 0.9:
+			l.visible = false
+			continue
+		e[2].y -= 4.0 * delta
+		l.position += e[2] * delta
+		l.modulate.a = 1.0 - maxf(0.0, (e[1] - 0.5) / 0.4)
 	_update_bars()
 	_update_effects(delta)
+
+
+func _custom(u: BattleSim.Unit) -> Color:
+	var amp := 0.0
+	if u.alive():
+		amp = clampf(u.vel.length() / maxf(u.speed, 0.1), 0.0, 1.0) * (0.55 if u.mounted else 0.6)
+	var flash := clampf(1.0 - u.hit_t / 0.15, 0.0, 1.0)
+	return Color(u.walk, amp, flash, 0.0)
 
 
 func _body_xform(u: BattleSim.Unit) -> Transform3D:
 	if u.state == "fled":
 		return Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
 	var basis := Basis(Vector3.UP, u.facing)
-	var pos := Vector3(u.pos.x, 0.0, u.pos.y)
+	var pos := Vector3(u.pos.x, _h(u.pos), u.pos.y)
 	if u.state == "dead":
 		var k := clampf(u.died_t / 0.45, 0.0, 1.0)
 		var fall := Basis(Vector3.RIGHT, -PI * 0.5 * ease(k, 0.5))
@@ -200,9 +320,10 @@ func _body_xform(u: BattleSim.Unit) -> Transform3D:
 		return Transform3D(basis * fall, pos)
 	var spd := u.vel.length()
 	if spd > 0.3:
-		var freq := 9.0 if u.mounted else 11.0
-		pos.y += absf(sin(_time * freq + u.id)) * (0.12 if u.mounted else 0.07)
+		pos.y += absf(sin(u.walk)) * clampf(spd / u.speed, 0.0, 1.0) * (0.12 if u.mounted else 0.06)
 		basis = basis * Basis(Vector3.RIGHT, clampf(spd / u.speed, 0.0, 1.0) * 0.08)
+	if u.stagger > 0.0:
+		basis = basis * Basis(Vector3.RIGHT, -0.25)
 	if u.hit_t < 0.18:
 		basis = basis * Basis(Vector3.RIGHT, -0.18 * (1.0 - u.hit_t / 0.18))
 	return Transform3D(basis, pos)
@@ -239,8 +360,6 @@ func _weapon_local(u: BattleSim.Unit, kind: String) -> Transform3D:
 func _tint(u: BattleSim.Unit) -> Color:
 	if u.state == "dead":
 		return Color(0.55, 0.5, 0.48)
-	if u.hit_t < 0.12:
-		return Color(1.9, 1.3, 1.25)
 	if u.state == "flee":
 		return Color(0.85, 0.85, 0.9)
 	return Color.WHITE
@@ -256,7 +375,7 @@ func _update_bars() -> void:
 			_bars.set_instance_transform(i * 2 + 1, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 			_shadows.set_instance_transform(i, _shadow_xform(u))
 			continue
-		var top := Vector3(u.pos.x, (2.75 if u.mounted else 2.15) + (0.2 if u.is_hero else 0.0), u.pos.y)
+		var top := Vector3(u.pos.x, _h(u.pos) + (2.75 if u.mounted else 2.15) + (0.2 if u.is_hero else 0.0), u.pos.y)
 		var ratio := clampf(u.hp / u.max_hp, 0.0, 1.0)
 		var w := BAR_W * (1.4 if u.is_hero else 1.0)
 		var bg := Transform3D(cam_basis * Basis.from_scale(Vector3(w + 0.08, BAR_H + 0.06, 1.0)), top)
@@ -281,17 +400,18 @@ func _shadow_xform(u: BattleSim.Unit) -> Transform3D:
 		return Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
 	var s := 2.2 if u.mounted else 1.1
 	var b := Basis(Vector3.UP, u.facing).scaled(Vector3(s * (0.7 if u.mounted else 1.0), 1, s * (1.2 if u.mounted else 1.0)))
-	return Transform3D(b, Vector3(u.pos.x, 0.04, u.pos.y))
+	return Transform3D(b, Vector3(u.pos.x, _h(u.pos) + 0.05, u.pos.y))
 
 
 func _consume_events() -> void:
+	frame_events = sim.events.duplicate()
 	for e in sim.events:
 		match e.type:
 			"shot":
 				var u: BattleSim.Unit = e.unit
 				var h := (2.0 if u.mounted else 1.4)
-				var from := Vector3(e.from.x, h, e.from.y)
-				var to := Vector3(e.to.x, 1.2, e.to.y)
+				var from := Vector3(e.from.x, _h(e.from) + h, e.from.y)
+				var to := Vector3(e.to.x, _h(e.to) + 1.2, e.to.y)
 				var musket := not (u.uid == "lucznik_konny")
 				var dir := (to - from).normalized()
 				var muzzle := from + dir * 1.1
@@ -301,11 +421,28 @@ func _consume_events() -> void:
 					puff(muzzle + dir * 0.6 + Vector3(0, 0.2, 0), Color(0.85, 0.85, 0.85, 0.7), 0.7, 2.2)
 			"death":
 				var u: BattleSim.Unit = e.unit
-				puff(Vector3(u.pos.x, 0.4, u.pos.y), Color(0.55, 0.45, 0.32, 0.6), 1.1 if u.mounted else 0.7, 1.0)
+				puff(Vector3(u.pos.x, _h(u.pos) + 0.4, u.pos.y), Color(0.55, 0.45, 0.32, 0.6), 1.1 if u.mounted else 0.7, 1.0)
+				if u.is_hero or (e.by != null and e.by.is_hero):
+					shake = maxf(shake, 0.35)
 			"hit":
+				var u: BattleSim.Unit = e.unit
 				if e.get("charge", false):
-					var u: BattleSim.Unit = e.unit
-					puff(Vector3(u.pos.x, 0.3, u.pos.y), Color(0.6, 0.5, 0.36, 0.55), 1.4, 0.9)
+					puff(Vector3(u.pos.x, _h(u.pos) + 0.3, u.pos.y), Color(0.6, 0.5, 0.36, 0.55), 1.4, 0.9)
+				var by = e.get("by")
+				if by != null and by.is_hero:
+					var flank: bool = e.get("flank", false)
+					float_number(Vector3(u.pos.x, _h(u.pos) + 2.6, u.pos.y), str(int(round(e.damage))) + ("!" if flank or e.charge else ""), UiTheme.GOLD if not flank else Color("ff9a3c"))
+					if e.charge:
+						shake = maxf(shake, 0.25)
+				elif u.is_hero:
+					float_number(Vector3(u.pos.x, _h(u.pos) + 3.0, u.pos.y), "-" + str(int(round(e.damage))), Color("ff5040"))
+					shake = maxf(shake, 0.15)
+			"impact", "trample":
+				var u: BattleSim.Unit = e.unit
+				puff(Vector3(u.pos.x, _h(u.pos) + 0.3, u.pos.y), Color(0.6, 0.5, 0.36, 0.55), 1.2, 0.8)
+				shake = maxf(shake, 0.12)
+			"volley":
+				shake = maxf(shake, 0.1)
 	sim.events.clear()
 
 

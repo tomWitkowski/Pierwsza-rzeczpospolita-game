@@ -27,7 +27,22 @@ const LOOKS := {
 const SHOULDER_FOOT := Vector3(0.24, 1.38, 0.02)
 const SHOULDER_RIDER := Vector3(0.24, 2.18, 0.02)
 
+## Znaczniki części w alfie koloru wierzchołka (patrz shaders/unit.gdshader).
+const LEG_A := 0.8
+const LEG_B := 0.6
+const HORSE_A := 0.4
+const HORSE_B := 0.2
+
 static var _cache := {}
+static var _material: ShaderMaterial
+
+
+## Materiał postaci: kolory wierzchołków, animacja nóg i błysk trafienia w shaderze.
+static func material() -> ShaderMaterial:
+	if _material == null:
+		_material = ShaderMaterial.new()
+		_material.shader = load("res://shaders/unit.gdshader")
+	return _material
 
 
 static func look(uid: String) -> Array:
@@ -48,9 +63,11 @@ static func body(uid: String, mounted: bool, main: Color, second: Color, variant
 		for sx in [-0.27, 0.27]:
 			b.box(Vector3(0.13, 0.5, 0.16), DARK, Vector3(sx, y0 + 0.45, 0.05))
 	else:
-		for sx in [-0.1, 0.1]:
-			b.box(Vector3(0.15, 0.8, 0.17), DARK.lerp(second, 0.25), Vector3(sx, 0.4, 0.0))
-			b.box(Vector3(0.16, 0.12, 0.24), Color("1c1410"), Vector3(sx, 0.06, 0.04))
+		for k in 2:
+			var sx := -0.1 if k == 0 else 0.1
+			var tag := LEG_A if k == 0 else LEG_B
+			b.box(Vector3(0.15, 0.8, 0.17), Color(DARK.lerp(second, 0.25), tag), Vector3(sx, 0.4, 0.0))
+			b.box(Vector3(0.16, 0.12, 0.24), Color(Color("1c1410"), tag), Vector3(sx, 0.06, 0.04))
 	var torso := STEEL.lerp(main, 0.15) if lk[2] else main
 	# żupan / kontusz: tułów rozszerzony u dołu
 	b.cylinder(0.25, 0.75, torso, Vector3(0, y0 + 1.15, 0), 0.21, 8)
@@ -78,7 +95,9 @@ static func _horse(b: MeshBuilder, col: Color, barded: bool, main: Color) -> voi
 	b.box(Vector3(0.08, 0.5, 0.1), Color("1c1410"), Vector3(0, 1.55, 0.5))  # grzywa
 	for lx in [-0.16, 0.16]:
 		for lz in [-0.52, 0.52]:
-			b.box(Vector3(0.12, 0.82, 0.13), col.darkened(0.2), Vector3(lx, 0.41, lz))
+			var tag := HORSE_A if (lx < 0.0) == (lz > 0.0) else HORSE_B
+			b.box(Vector3(0.12, 0.82, 0.13), Color(col.darkened(0.2), tag), Vector3(lx, 0.41, lz))
+			b.box(Vector3(0.13, 0.1, 0.15), Color(Color("1c1410"), tag), Vector3(lx, 0.05, lz))
 	b.box(Vector3(0.09, 0.5, 0.09), Color("1c1410"), Vector3(0, 0.95, -0.78))
 	# czaprak w barwie frakcji
 	b.box(Vector3(0.56, 0.3, 0.62), main.darkened(0.2) if not barded else STEEL.darkened(0.2), Vector3(0, 1.28, -0.05))

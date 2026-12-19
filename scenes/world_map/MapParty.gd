@@ -91,6 +91,11 @@ func advance(hours: float, player_pos: Vector2, player_strength: float, player_s
 	if mode == "roam":
 		data.tx = goal.x
 		data.tz = goal.y
+	move_towards(goal, MapAI.speed(mode, cfg), hours, mode == "roam")
+
+
+## Marsz po siatce nawigacji w stronę celu (tempo w jednostkach na godzinę gry).
+func move_towards(goal: Vector2, speed: float, hours: float, roaming := false) -> void:
 	_repath_h -= hours
 	if path.is_empty() or goal.distance_to(_goal) > 1.0 or _repath_h <= 0.0:
 		_goal = goal
@@ -98,11 +103,11 @@ func advance(hours: float, player_pos: Vector2, player_strength: float, player_s
 		var here := flat_pos()
 		var to := NavigationServer3D.map_get_closest_point(nav_map, Vector3(goal.x, 0, goal.y))
 		path = NavigationServer3D.map_get_path(nav_map, Vector3(here.x, 0, here.y), to, true)
-		if path.is_empty() and mode == "roam":
+		if path.is_empty() and roaming:
 			# cel poza lądem: wybierz nowy przy następnej okazji
 			data.tx = data.x
 			data.tz = data.z
-	var step := MapAI.speed(mode, cfg) * hours
+	var step := speed * hours
 	var flat := flat_pos()
 	var start := flat
 	while step > 0.0 and not path.is_empty():

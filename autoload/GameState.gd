@@ -23,6 +23,14 @@ var next_party_id: int = 1
 var parties_seeded: bool = false
 var spawn_hours: float = 0.0           # licznik do kolejnej próby pojawienia się bandy
 var immune_until: float = 0.0          # do tej godziny gry nikt nas nie zaczepi
+var hero: Dictionary = {}              # Hero.new_hero: atrybuty, poziom, ekwipunek, sakwa
+var companions: Array = []             # id najętych towarzyszy
+var quests: Array = []                 # przyjęte zadania (QuestGen)
+var offers: Dictionary = {}            # location_id -> { day, list } propozycje zadań w karczmie
+var next_quest_id: int = 1
+var companion_roles: Dictionary = {}   # id -> "hero" / "inf" / "cav" / "ranged" (kim dowodzi w bitwie)
+var detachments: Array = []            # Detachments.make: oddziały wysłane na mapę
+var next_det_id: int = 1
 var rng := RandomNumberGenerator.new()
 var in_game: bool = false
 
@@ -58,6 +66,14 @@ func new_game() -> void:
 	spawn_hours = 0.0
 	immune_until = 0.0
 	pending_battle = {}
+	hero = Hero.new_hero(DataDB.hero)
+	companions = []
+	companion_roles = {}
+	detachments = []
+	next_det_id = 1
+	quests = []
+	offers = {}
+	next_quest_id = 1
 	rng.seed = int(Time.get_unix_time_from_system())
 	in_game = true
 	EventBus.new_game_started.emit()
@@ -70,7 +86,7 @@ func party_size() -> int:
 
 
 func party_limit() -> int:
-	return Economy.party_limit(fame, DataDB.economy())
+	return Economy.party_limit(fame, DataDB.economy()) + Hero.party_limit_bonus(hero, DataDB.hero)
 
 
 func food_need() -> int:
@@ -82,7 +98,7 @@ func days_of_food() -> int:
 
 
 func weekly_wage() -> int:
-	return Economy.weekly_wage(party, DataDB.units)
+	return Economy.weekly_wage(party, DataDB.units) + companion_wages()
 
 
 func days_to_payday() -> int:
@@ -115,7 +131,9 @@ func _new_day() -> void:
 	var state := { "day": day, "gold": gold, "food": food, "morale": morale, "party": party }
 	var msgs := Economy.apply_day(state, DataDB.units, DataDB.economy(), rng)
 	var old_size := party_size()
-	var healed := BattleOutcome.heal_wounded(party, wounded, float(DataDB.battle.get("result", {}).get("wounded_heal_chance_per_day", 0.25)), rng)
+	var healed := BattleOutcome.heal_wounded(party, wounded, float(DataDB.battle.get("result", {}).get("wounded_heal_chance_per_day", 0.25)) + perk("heal"), rng)
+	_pay_companions(msgs)
+	_expire_quests(msgs)
 	if healed > 0:
 		msgs.append({ "text": "Ranni wracają do szeregu: %d." % healed, "kind": "good" })
 	gold = state.gold
@@ -156,6 +174,334 @@ func guard_duty(location_id: String) -> int:
 	return pay
 
 
+# --- bohater, ekwipunek, towarzysze ---
+
+func hero_battle_stats() -> Dictionary:
+	return Hero.battle_stats(hero, DataDB.battle.hero, DataDB.hero, DataDB.items)
+
+
+func battle_companions() -> Array:
+	var out := []
+	for id in companions:
+		if DataDB.companions.has(id) and not is_detached(id):
+			var cd: Dictionary = DataDB.companions[id].duplicate()
+			cd["role"] = companion_roles.get(id, "hero")
+			out.append(cd)
+	return out
+
+
+func is_detached(companion_id: String) -> bool:
+	for d in detachments:
+		if d.companion == companion_id:
+			return true
+	return false
+
+
+func cycle_companion_role(id: String) -> String:
+	var roles := ["hero", "inf", "cav", "ranged"]
+	var r: String = roles[(roles.find(companion_roles.get(id, "hero")) + 1) % roles.size()]
+	companion_roles[id] = r
+	return r
+
+
+## Odłącza ludzi pod komendę towarzysza i stawia oddział obok bohatera.
+func create_detachment(companion_id: String, units: Dictionary) -> String:
+	if not companions.has(companion_id) or is_detached(companion_id):
+		return "Ten towarzysz już dowodzi innym oddziałem."
+	var taken := Detachments.split(party, units)
+	if taken.is_empty():
+		return "Wybierz ludzi do oddziału."
+	var pos := Vector2(party_position.x + 0.8, party_position.z + 0.8)
+	var d := Detachments.make(next_det_id, DataDB.companions[companion_id], taken, pos, player_faction)
+	next_det_id += 1
+	detachments.append(d)
+	EventBus.party_changed.emit()
+	return ""
+
+
+func find_detachment(id: int) -> Dictionary:
+	for d in detachments:
+		if int(d.id) == id:
+			return d
+	return {}
+
+
+func order_detachment(id: int, order: String, target := "") -> void:
+	var d := find_detachment(id)
+	if d.is_empty():
+		return
+	d.order = order
+	d.target = target
+
+
+## Oddział dołącza z powrotem do drużyny.
+func rejoin_detachment(id: int) -> void:
+	var d := find_detachment(id)
+	if d.is_empty():
+		return
+	Detachments.merge(party, d.units)
+	detachments.erase(d)
+	EventBus.notify.emit("%s wraca pod twoją chorągiew (%d ludzi)." % [d.name, Detachments.size_of(d)], "good")
+	EventBus.party_changed.emit()
+
+
+## Starcie oddziału z bandą (rozstrzygane bez bohatera). Zwraca opis.
+func detachment_fight(det_id: int, band_id: int) -> String:
+	var d := find_detachment(det_id)
+	var e := find_map_party(band_id)
+	if d.is_empty() or e.is_empty():
+		return ""
+	var bcfg := DataDB.battle
+	var r := AutoResolve.resolve(d.units, e.units, DataDB.units, false, bcfg, rng)
+	for uid in r.player_fallen:
+		d.units[uid] = int(d.units.get(uid, 0)) - int(r.player_fallen[uid])
+		if int(d.units[uid]) <= 0:
+			d.units.erase(uid)
+	var cname: String = DataDB.companions.get(d.companion, {}).get("name", "Towarzysz")
+	if r.won:
+		var tiers := 0
+		for uid in e.units:
+			tiers += int(DataDB.get_unit(uid).get("tier", 1)) * int(e.units[uid])
+		var loot := int(tiers * float(bcfg.result.loot_gold_per_tier) * 0.6)
+		gold += loot
+		map_parties.erase(e)
+		_quest_band_beaten(band_id)
+		EventBus.gold_changed.emit(gold)
+		if d.units.is_empty():
+			detachments.erase(d)
+		return "%s rozbił: %s. Łup: %d zł." % [cname, e.name, loot]
+	for uid in r.get("enemy_fallen", {}):
+		e.units[uid] = int(e.units.get(uid, 0)) - int(r.enemy_fallen[uid])
+		if int(e.units[uid]) <= 0:
+			e.units.erase(uid)
+	if e.units.is_empty():
+		map_parties.erase(e)
+	detachments.erase(d)
+	return "%s przegrał z: %s. Oddział rozbity, on sam ledwie uszedł z życiem." % [cname, e.name]
+
+
+func detachment_wages() -> int:
+	var w := 0
+	for d in detachments:
+		w += Economy.weekly_wage(d.units, DataDB.units)
+	return w
+
+
+## Suma premii z umiejętności towarzyszy danego rodzaju (drill/heal/trade/scout).
+func perk(kind: String) -> float:
+	var v := 0.0
+	for id in companions:
+		var cd: Dictionary = DataDB.companions.get(id, {})
+		if cd.get("perk", "") == kind:
+			v += float(cd.get("perk_value", 0.0))
+	return v
+
+
+func trade_discount() -> float:
+	return Hero.trade_discount(hero, DataDB.hero, perk("trade"))
+
+
+func map_speed_mult() -> float:
+	return 1.0 + perk("scout")
+
+
+func companion_wages() -> int:
+	var w := detachment_wages()
+	for id in companions:
+		w += int(DataDB.companions.get(id, {}).get("wage", 0))
+	return w
+
+
+func _pay_companions(msgs: Array) -> void:
+	if (companions.is_empty() and detachments.is_empty()) or (day - 1) % int(DataDB.economy().get("wage_interval_days", 7)) != 0:
+		return
+	var dw := detachment_wages()
+	if dw > 0:
+		gold = maxi(0, gold - dw)
+		msgs.append({ "text": "Żołd dla oddziałów w polu: %d zł." % dw, "kind": "info" })
+	for id in companions.duplicate():
+		var cd: Dictionary = DataDB.companions.get(id, {})
+		var w := int(cd.get("wage", 0))
+		if gold >= w:
+			gold -= w
+		else:
+			companions.erase(id)
+			msgs.append({ "text": "%s odchodzi: nie dostał żołdu." % cd.get("name", "Towarzysz"), "kind": "bad" })
+
+
+func raise_attribute(a: String) -> bool:
+	var ok := Hero.raise(hero, a, DataDB.hero)
+	if ok:
+		EventBus.party_changed.emit()
+	return ok
+
+
+func shop_items(location_id: String) -> Array:
+	var t: String = DataDB.get_location(location_id).get("type", "village")
+	var max_tier := int(DataDB.items_cfg.get("shop_max_tier", {}).get(t, 1))
+	var out := []
+	for id in DataDB.items:
+		if int(DataDB.items[id].tier) <= max_tier:
+			out.append(id)
+	out.sort_custom(func(a, b): return [DataDB.items[a].slot, int(DataDB.items[a].tier)] < [DataDB.items[b].slot, int(DataDB.items[b].tier)])
+	return out
+
+
+func item_buy_price(id: String) -> int:
+	return Hero.buy_price(DataDB.items[id], trade_discount())
+
+
+func item_sell_price(id: String) -> int:
+	return Hero.sell_price(DataDB.items[id], trade_discount(), DataDB.hero)
+
+
+func owns_item(id: String) -> bool:
+	return hero.inventory.has(id) or hero.equipment.values().has(id)
+
+
+## Kupno i od razu założenie (stary przedmiot trafia do sakwy).
+func buy_item(id: String) -> String:
+	if not DataDB.items.has(id):
+		return "Nie ma takiego towaru."
+	var price := item_buy_price(id)
+	if gold < price:
+		return "Za mało złota."
+	gold -= price
+	hero.inventory.append(id)
+	Hero.equip(hero, id, DataDB.items)
+	EventBus.gold_changed.emit(gold)
+	return ""
+
+
+func sell_item(id: String) -> String:
+	if not hero.inventory.has(id):
+		return "Nie masz tego w sakwie."
+	hero.inventory.erase(id)
+	gold += item_sell_price(id)
+	EventBus.gold_changed.emit(gold)
+	return ""
+
+
+func equip_item(id: String) -> bool:
+	return Hero.equip(hero, id, DataDB.items)
+
+
+func companion_available(location_id: String) -> Array:
+	var out := []
+	for id in DataDB.companions:
+		if DataDB.companions[id].home == location_id and not companions.has(id):
+			out.append(id)
+	return out
+
+
+func hire_companion(id: String) -> String:
+	var cd: Dictionary = DataDB.companions.get(id, {})
+	if cd.is_empty() or companions.has(id):
+		return "Ten człowiek nie szuka służby."
+	if companions.size() >= int(DataDB.companions_cfg.get("max_hired", 3)):
+		return "Więcej towarzyszy nie wyżywisz przy własnym stole."
+	var price := int(round(float(cd.price) * (1.0 - trade_discount())))
+	if gold < price:
+		return "Za mało złota."
+	gold -= price
+	companions.append(id)
+	EventBus.gold_changed.emit(gold)
+	EventBus.party_changed.emit()
+	return ""
+
+
+func dismiss_companion(id: String) -> void:
+	companions.erase(id)
+	EventBus.party_changed.emit()
+
+
+# --- zadania ---
+
+func tavern_offers(location_id: String) -> Array:
+	var week := (day - 1) / 7
+	var o: Dictionary = offers.get(location_id, {})
+	if int(o.get("week", -1)) != week:
+		var list := QuestGen.offers_for(DataDB.get_location(location_id), DataDB.quest_templates.values(), DataDB.locations,
+			day, next_quest_id, int(DataDB.quests_cfg.get("offers_per_week", 2)), rng)
+		next_quest_id += list.size()
+		o = { "week": week, "list": list }
+		offers[location_id] = o
+	return o.list
+
+
+func accept_quest(location_id: String, qid: int) -> String:
+	if active_quests().size() >= int(DataDB.quests_cfg.get("max_active", 5)):
+		return "Masz już dość zobowiązań."
+	for q in tavern_offers(location_id):
+		if int(q.id) == qid:
+			offers[location_id].list.erase(q)
+			q.state = "active"
+			quests.append(q)
+			EventBus.party_changed.emit()
+			return ""
+	return "Tej propozycji już nie ma."
+
+
+func active_quests() -> Array:
+	return quests.filter(func(q): return q.get("state", "") == "active")
+
+
+func completable_quests(location_id: String) -> Array:
+	return active_quests().filter(func(q): return QuestGen.can_complete(q, location_id, party_size()))
+
+
+func complete_quest(qid: int) -> String:
+	for q in active_quests():
+		if int(q.id) != qid:
+			continue
+		if q.type == "recruit_men":
+			_hand_over_men(int(q.men))
+		q.state = "done"
+		quests.erase(q)
+		gold += int(q.reward_gold)
+		fame += int(q.reward_fame)
+		var f: String = q.get("faction", "")
+		if f != "":
+			faction_relations[f] = clampi(relation(f) + int(q.reward_relation), -100, 100)
+		EventBus.gold_changed.emit(gold)
+		EventBus.party_changed.emit()
+		return ""
+	return "Nie ma takiego zadania."
+
+
+## Oddaje N ludzi, zaczynając od najsłabszych.
+func _hand_over_men(n: int) -> void:
+	var ids := party.keys()
+	ids.sort_custom(func(a, b): return int(DataDB.get_unit(a).tier) < int(DataDB.get_unit(b).tier))
+	for uid in ids:
+		while n > 0 and int(party.get(uid, 0)) > 0:
+			party[uid] = int(party[uid]) - 1
+			n -= 1
+		if int(party.get(uid, 0)) <= 0:
+			party.erase(uid)
+
+
+func _expire_quests(msgs: Array) -> void:
+	for q in active_quests():
+		if QuestGen.expired(q, day):
+			quests.erase(q)
+			var f: String = q.get("faction", "")
+			if f != "":
+				faction_relations[f] = clampi(relation(f) + int(DataDB.quests_cfg.get("fail_relation", -3)), -100, 100)
+			if q.type == "destroy_band":
+				var band := find_map_party(int(q.get("band_id", -1)))
+				if not band.is_empty():
+					band.erase("quest")
+			msgs.append({ "text": "Termin minął: %s. Zleceniodawca jest niezadowolony." % q.name, "kind": "bad" })
+
+
+func _quest_band_beaten(band_id: int) -> void:
+	for q in active_quests():
+		if q.type == "destroy_band" and int(q.get("band_id", -1)) == band_id:
+			q["band_done"] = true
+			EventBus.notify.emit("Zlecenie wykonane: banda rozbita. Wróć po zapłatę do: " + DataDB.get_location(q.giver).get("name", ""), "good")
+
+
 # --- werbunek ---
 
 func recruit_pool(location_id: String) -> Dictionary:
@@ -172,7 +518,7 @@ func recruit_pool(location_id: String) -> Dictionary:
 
 func recruit_cost(location_id: String, unit_id: String) -> int:
 	var loc := DataDB.get_location(location_id)
-	return Economy.recruit_cost(DataDB.get_unit(unit_id), relation(loc.get("faction", "")), DataDB.economy())
+	return int(round(Economy.recruit_cost(DataDB.get_unit(unit_id), relation(loc.get("faction", "")), DataDB.economy()) * (1.0 - trade_discount() * 0.5)))
 
 
 ## Zwraca "" gdy się udało, inaczej powód odmowy.
@@ -218,7 +564,11 @@ func dismiss(unit_id: String, n: int = 1) -> void:
 # --- targ i karczma ---
 
 func food_bundle_price(location_id: String) -> int:
-	return Economy.food_bundle_price(DataDB.get_location(location_id).get("type", "town"), DataDB.economy())
+	var loc := DataDB.get_location(location_id)
+	var rel := relation(loc.get("faction", ""))
+	# ceny: handel bohatera i stosunki z panami miasta (-100..100 -> +15%..-15%)
+	var mult := (1.0 - trade_discount()) * (1.0 - rel * 0.0015)
+	return maxi(1, int(round(Economy.food_bundle_price(loc.get("type", "town"), DataDB.economy()) * mult)))
 
 
 func buy_food(location_id: String, bundles: int) -> String:
@@ -305,7 +655,10 @@ func auto_battle(enemy_id: int) -> Dictionary:
 ## Stosuje wynik bitwy (z BattleSim.summary() albo AutoResolve) i aktualizuje bandę na mapie.
 func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	var st := { "party": party, "wounded": wounded, "unit_xp": unit_xp, "gold": gold, "morale": morale, "fame": fame }
-	var report := BattleOutcome.apply(st, result, participants, DataDB.units, DataDB.battle.result, rng)
+	var rcfg: Dictionary = DataDB.battle.result.duplicate()
+	rcfg.xp_per_enemy_tier = float(rcfg.xp_per_enemy_tier) * (1.0 + perk("drill"))
+	var report := BattleOutcome.apply(st, result, participants, DataDB.units, rcfg, rng)
+	_hero_after_battle(result, report)
 	gold = st.gold
 	morale = st.morale
 	fame = st.fame
@@ -315,6 +668,7 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	if not e.is_empty():
 		if result.won:
 			map_parties.erase(e)
+			_quest_band_beaten(eid)
 		else:
 			var units_left: Dictionary = e.units
 			var fallen: Dictionary = result.get("enemy_fallen", result.get("enemy_defeated", {}))
@@ -331,6 +685,30 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	EventBus.party_changed.emit()
 	EventBus.battle_finished.emit(report)
 	return report
+
+
+func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
+	var tiers := 0
+	var max_tier := 1
+	for uid in result.get("enemy_defeated", {}):
+		var t := int(DataDB.get_unit(uid).get("tier", 1))
+		tiers += t * int(result.enemy_defeated[uid])
+		max_tier = maxi(max_tier, t)
+	if not result.won:
+		tiers = int(tiers * 0.3)
+	var hxp := tiers * int(DataDB.hero.get("xp_per_enemy_tier", 7)) + int(result.get("hero_kills", 0)) * 3
+	report["hero_xp"] = hxp
+	var lv := Hero.add_xp(hero, hxp, DataDB.hero)
+	if lv > 0:
+		report["level_up"] = int(hero.level)
+		EventBus.notify.emit("Awans! Poziom %d. Rozdaj punkty w karcie postaci." % int(hero.level), "good")
+	if result.won:
+		var item := Hero.roll_loot(tiers, mini(3, max_tier), DataDB.hero, DataDB.items, rng)
+		if item != "":
+			hero.inventory.append(item)
+			report["item"] = DataDB.items[item].name
+	if not result.get("companions_down", []).is_empty():
+		report["companions_down"] = result.companions_down
 
 
 # --- zapis ---
@@ -357,6 +735,14 @@ func to_dict() -> Dictionary:
 		"parties_seeded": parties_seeded,
 		"spawn_hours": spawn_hours,
 		"immune_until": immune_until,
+		"hero": hero.duplicate(true),
+		"companions": companions.duplicate(),
+		"quests": quests.duplicate(true),
+		"offers": offers.duplicate(true),
+		"next_quest_id": next_quest_id,
+		"companion_roles": companion_roles.duplicate(),
+		"detachments": detachments.duplicate(true),
+		"next_det_id": next_det_id,
 		"rng_seed": rng.seed,
 		"rng_state": str(rng.state),
 	}
@@ -396,6 +782,32 @@ func from_dict(d: Dictionary) -> void:
 	spawn_hours = float(d.get("spawn_hours", 0.0))
 	immune_until = float(d.get("immune_until", 0.0))
 	pending_battle = {}
+	hero = d.get("hero", {}).duplicate(true)
+	if hero.is_empty():
+		hero = Hero.new_hero(DataDB.hero)
+	hero.level = int(hero.get("level", 1))
+	hero.xp = int(hero.get("xp", 0))
+	hero.points = int(hero.get("points", 0))
+	hero.attributes = _int_dict(hero.get("attributes", {}))
+	hero.inventory = Array(hero.get("inventory", []))
+	companions = Array(d.get("companions", []))
+	quests = []
+	for q in d.get("quests", []):
+		var qq: Dictionary = q.duplicate(true)
+		for k in ["id", "deadline", "reward_gold", "reward_relation", "reward_fame", "men", "band_id"]:
+			if qq.has(k):
+				qq[k] = int(qq[k])
+		quests.append(qq)
+	offers = d.get("offers", {}).duplicate(true)
+	next_quest_id = int(d.get("next_quest_id", 1))
+	companion_roles = d.get("companion_roles", {}).duplicate()
+	detachments = []
+	for dd in d.get("detachments", []):
+		var q: Dictionary = dd.duplicate(true)
+		q.id = int(q.get("id", 0))
+		q.units = _int_dict(q.get("units", {}))
+		detachments.append(q)
+	next_det_id = int(d.get("next_det_id", 1))
 	rng.seed = int(d.get("rng_seed", 1648))
 	if d.has("rng_state"):
 		rng.state = str(d.rng_state).to_int()

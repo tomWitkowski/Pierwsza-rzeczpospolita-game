@@ -1,14 +1,17 @@
 class_name BattleSim
 extends RefCounted
-## Symulacja bitwy na płaszczyźnie (x, z). Bez fizyki i bez scen: scena 3D tylko
-## rysuje stan stąd i przekazuje sterowanie bohaterem. Dzięki temu bitwę da się
-## testować w GUT i przeliczać szybciej niż w czasie rzeczywistym.
-##
-## Stany jednostki: formacja (trzyma pozycję / idzie za bohaterem) -> zbliżanie
-## -> walka -> ucieczka. Gracz stoi na +z (u dołu ekranu), wróg na -z.
+## Symulacja bitwy na płaszczyźnie (x, z), bez fizyki i bez scen. Wojska walczą
+## oddziałami (chorągwiami): każdy oddział ma szyk (linia / klin / luźny), rozkaz
+## (trzymaj, marsz, atak na oddział, szarża, za mną) i tryb ognia (swobodny /
+## salwa / wstrzymaj). Żołnierze trzymają swoje miejsca w szyku, dopóki rozkaz
+## nie każe im się wiązać walką. Teren: las (wolniej, osłona przed kulami),
+## wzgórza (premia), chaty (przeszkody). Atak z flanki boli bardziej, szarża
+## jazdy odrzuca piechotę. Scena 3D tylko rysuje ten stan i podaje sterowanie.
+## Gracz stoi na +z (dół ekranu), wróg na -z.
 
 const PLAYER := 0
 const ENEMY := 1
+const KIND_NAMES := { "inf": "Piechota", "cav": "Jazda", "ranged": "Strzelcy", "hero": "Poczet" }
 
 
 class Unit:
@@ -16,7 +19,7 @@ class Unit:
 	var side := 0
 	var uid := ""
 	var name := ""
-	var group := "inf"      # inf / cav / ranged / hero
+	var group := "inf"
 	var hp := 100.0
 	var max_hp := 100.0
 	var attack := 5.0
@@ -29,56 +32,127 @@ class Unit:
 	var radius := 0.45
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
-	var facing := 0.0        # obrót wokół Y (0 = patrzy na +z)
+	var facing := 0.0
 	var home := Vector2.ZERO
-	var slot := Vector2.ZERO
 	var target: Unit = null
 	var retarget_t := 0.0
 	var cooldown := 0.0
+	var stagger := 0.0
 	var morale := 60.0
 	var morale_max := 60.0
 	var state := "form"      # form / move / fight / flee / dead / fled
+	var squad = null
+	var slot := 0
+	var zone := ""
 	var is_leader := false
 	var is_hero := false
-	var swing_t := 9.0       # sekundy od ostatniego cięcia (do animacji)
-	var hit_t := 9.0         # sekundy od otrzymanego trafienia
-	var shot_t := 9.0        # sekundy od wystrzału
+	var is_bearer := false
+	var is_companion := false
+	var swing_t := 9.0
+	var hit_t := 9.0
+	var shot_t := 9.0
 	var died_t := 0.0
 	var kills := 0
+	var walk := 0.0           # faza kroku do animacji
+	var trampled := -1
 
 	func alive() -> bool:
 		return state != "dead" and state != "fled"
+
+
+class Squad:
+	var id := 0
+	var side := 0
+	var kind := "inf"
+	var name := ""
+	var units: Array = []
+	var formation := "line"
+	var order := "hold"       # hold / move / attack / charge / follow
+	var pos := Vector2.ZERO
+	var facing := 0.0
+	var target_pos := Vector2.ZERO
+	var target_facing := 0.0
+	var target_squad = null
+	var fire_mode := "free"   # free / volley / hold
+	var volley_wait := 0.0
+	var routed := false
+	var ai_t := 0.0
+
+	func alive_units() -> Array:
+		return units.filter(func(u): return u.alive())
+
+	func count_alive() -> int:
+		var n := 0
+		for u in units:
+			if u.alive():
+				n += 1
+		return n
+
+	func center() -> Vector2:
+		var s := Vector2.ZERO
+		var n := 0
+		for u in units:
+			if u.alive():
+				s += u.pos
+				n += 1
+		return s / n if n > 0 else pos
+
+	func morale() -> float:
+		var s := 0.0
+		var n := 0
+		for u in units:
+			if u.alive() and not u.is_hero:
+				s += u.morale / maxf(u.morale_max, 1.0)
+				n += 1
+		return s / n if n > 0 else 0.0
+
+	func is_active() -> bool:
+		return not routed and count_alive() > 0
 
 
 var cfg: Dictionary
 var c: Dictionary
 var rng: RandomNumberGenerator
 var units: Array = []
+var squads: Array = []
 var hero: Unit = null
-var obstacles: Array = []           # [{ pos: Vector2, r: float }]
-var half_w := 45.0
-var half_d := 35.0
+var hero_squad: Squad = null
+var hero_target: Unit = null
+var obstacles: Array = []           # [{ pos: Vector2, r: float, kind: "forest"/"hill"/"hut" }]
+var half_w := 55.0
+var half_d := 40.0
 var time := 0.0
-var result := ""                     # "", "win", "loss"
-var events: Array = []               # zdarzenia dla widoku, czyszczone przez widok
+var phase := "battle"                # "deploy" albo "battle"
+var result := ""
+var events: Array = []
+var fire_at_will := true            # zgodność ze starszym API
 var orders := { "inf": "hold", "cav": "hold", "ranged": "hold" }
-var fire_at_will := true
 var enemy_go := false
 
-var hero_input := Vector2.ZERO       # z joysticka, w układzie świata
+var hero_input := Vector2.ZERO
 var hero_attack_held := false
+var hero_auto_attack := true
 var hero_charge_t := 0.0
 var hero_charge_cd := 0.0
 var hero_pistol_cd := 0.0
+var hero_power_cd := 0.0
+var _charge_id := 0
 
-var participants := [{}, {}]         # ludzie, którzy weszli do bitwy {uid: n}
+var hero_cfg: Dictionary = {}
+var hero_weapon := "sabre"
+var participants := [{}, {}]
 var _next_id := 0
+var _reform_t := 0.0
 
 
 func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionary, battle_cfg: Dictionary,
-		p_rng: RandomNumberGenerator, party_morale: int, with_hero := true, p_obstacles: Array = []) -> void:
+		p_rng: RandomNumberGenerator, party_morale: int, with_hero := true, p_obstacles: Array = [],
+		hero_stats: Dictionary = {}, companions: Array = [], enemy_formation := "line") -> void:
 	cfg = battle_cfg
 	c = cfg.combat
+	hero_cfg = cfg.hero.duplicate()
+	hero_cfg.merge(hero_stats, true)
+	hero_weapon = hero_cfg.get("weapon_kind", "sabre")
 	rng = p_rng
 	obstacles = p_obstacles
 	half_w = float(cfg.field.width) * 0.5
@@ -88,25 +162,65 @@ func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionar
 	participants[ENEMY] = BattleRules.pick_fighters(enemy_party, unit_db, max_n)
 	var m: Dictionary = cfg.morale
 	var p_morale := float(m.start_base) + party_morale * float(m.start_from_party_morale)
-	_deploy(PLAYER, participants[PLAYER], unit_db, p_morale)
-	_deploy(ENEMY, participants[ENEMY], unit_db, float(m.enemy_start))
+	_make_squads(PLAYER, participants[PLAYER], unit_db, p_morale, "line")
+	_make_squads(ENEMY, participants[ENEMY], unit_db, float(m.enemy_start), enemy_formation)
 	if with_hero:
-		var h: Dictionary = cfg.hero
+		var h: Dictionary = hero_cfg
+		hero_squad = Squad.new()
+		hero_squad.id = squads.size()
+		hero_squad.side = PLAYER
+		hero_squad.kind = "hero"
+		hero_squad.name = KIND_NAMES.hero
+		hero_squad.formation = "wedge"
+		hero_squad.order = "follow"
 		hero = _new_unit(PLAYER, "", h, 100.0)
 		hero.name = h.get("name", "Ty")
 		hero.group = "hero"
 		hero.is_hero = true
-		hero.pos = Vector2(0, float(cfg.field.deploy_gap) * 0.5 + 5.0)
-		hero.home = hero.pos
-		hero.facing = PI
-		units.append(hero)
-	# przywódca wroga: najmocniejszy żołnierz
+		hero.reach = float(h.range)
+		hero_squad.units.append(hero)
+		hero.squad = hero_squad
+		squads.append(hero_squad)
+	for cd in companions:
+		_add_companion(cd)
+	_deploy()
 	var best: Unit = null
 	for u in units:
 		if u.side == ENEMY and (best == null or u.max_hp * (u.attack + u.defense) > best.max_hp * (best.attack + best.defense)):
 			best = u
 	if best:
 		best.is_leader = true
+
+
+## Towarzysz jedzie w poczcie bohatera albo dowodzi chorągwią (role: inf/cav/ranged):
+## wtedy jej ludzie mają wyższe morale, a jego śmierć mocno ich wstrząsa.
+func _add_companion(cd: Dictionary) -> void:
+	var role: String = cd.get("role", "hero")
+	var sq: Squad = null
+	for s in squads:
+		if s.side == PLAYER and s.kind == role:
+			sq = s
+			break
+	if sq == null:
+		sq = hero_squad
+	if sq == null:
+		return
+	var cu := _new_unit(PLAYER, cd.get("model", "pancerny"), cd, 90.0)
+	cu.name = cd.get("name", "Towarzysz")
+	cu.is_companion = true
+	cu.squad = sq
+	if sq.kind == "hero":
+		cu.group = "hero"
+	else:
+		var bonus := float(cfg.squad.get("commander_morale", 15))
+		for u in sq.units:
+			u.morale_max += bonus
+			u.morale += bonus
+		sq.name += " · " + String(cu.name).get_slice(" ", 1)
+		cu.morale_max += bonus
+		cu.morale += bonus
+	cu.slot = sq.units.size()
+	sq.units.append(cu)
 
 
 func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
@@ -130,86 +244,318 @@ func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
 	x.morale = morale
 	x.morale_max = morale
 	x.cooldown = rng.randf_range(0.0, x.reload)
+	x.walk = rng.randf() * TAU
+	units.append(x)
 	return x
 
 
-## Szyk: strzelcy w pierwszej linii, piechota za nimi, jazda na skrzydłach.
-func _deploy(side: int, fighters: Dictionary, unit_db: Dictionary, morale: float) -> void:
+## Oddziały: jeden na rodzaj (piechota / jazda / strzelcy); duże grupy dzielone na dwa.
+func _make_squads(side: int, fighters: Dictionary, unit_db: Dictionary, morale: float, formation: String) -> void:
 	var by_group := { "ranged": [], "inf": [], "cav": [] }
 	var ids := fighters.keys()
-	ids.sort()
+	ids.sort_custom(func(a, b): return int(unit_db[a].tier) > int(unit_db[b].tier) if int(unit_db[a].tier) != int(unit_db[b].tier) else String(a) < String(b))
 	for uid in ids:
-		var u: Dictionary = unit_db[uid]
 		for i in int(fighters[uid]):
-			var x := _new_unit(side, uid, u, morale)
-			by_group[x.group].append(x)
-			units.append(x)
-	var dir := 1.0 if side == PLAYER else -1.0
-	var front := float(cfg.field.deploy_gap) * 0.5 * dir
-	var cs := float(cfg.field.col_spacing)
-	var rs := float(cfg.field.row_spacing)
-	var row := 0
-	for g in ["ranged", "inf"]:
+			by_group[BattleRules.group_of(unit_db[uid])].append(uid)
+	for g in ["inf", "ranged", "cav"]:
 		var list: Array = by_group[g]
-		var per_row := 8
-		for i in list.size():
-			var r := row + i / per_row
-			var in_row := mini(per_row, list.size() - (i / per_row) * per_row)
-			var col := i % per_row
-			list[i].pos = Vector2((col - (in_row - 1) * 0.5) * cs, front + r * rs * dir)
-		if not list.is_empty():
-			row += ceili(list.size() / float(per_row))
-	var cav: Array = by_group.cav
-	for i in cav.size():
-		var flank := -1.0 if i % 2 == 0 else 1.0
-		var k := i / 2
-		cav[i].pos = Vector2(flank * (8.0 * cs * 0.5 + 4.0 + (k % 3) * 2.2), front + (k / 3) * rs * 1.3 * dir)
-	for x in units:
-		if x.side == side:
-			x.home = x.pos
-			x.facing = PI if side == PLAYER else 0.0
-			# miejsce w szyku za bohaterem ("Za mną")
-			x.slot = Vector2(x.pos.x * 0.8, (x.pos.y - front) * dir + 3.0 + (2.0 if x.group == "cav" else 0.0))
+		if list.is_empty():
+			continue
+		var parts := 2 if list.size() > 12 else 1
+		var per := ceili(list.size() / float(parts))
+		for p in parts:
+			var sq := Squad.new()
+			sq.id = squads.size()
+			sq.side = side
+			sq.kind = g
+			sq.formation = formation if g != "cav" else ("wedge" if formation == "line" else formation)
+			sq.name = KIND_NAMES[g] + (" " + ["I", "II"][p] if parts > 1 else "")
+			for i in range(p * per, mini((p + 1) * per, list.size())):
+				var u := _new_unit(side, list[i], unit_db[list[i]], morale)
+				u.squad = sq
+				u.slot = sq.units.size()
+				sq.units.append(u)
+			sq.units[0].is_bearer = true
+			squads.append(sq)
 
 
-# --- rozkazy gracza ---
+## Ustawienie początkowe: strzelcy z przodu, piechota za nimi, jazda na skrzydłach.
+func _deploy() -> void:
+	for side in [PLAYER, ENEMY]:
+		var dir := 1.0 if side == PLAYER else -1.0
+		var front := float(cfg.field.deploy_gap) * 0.5 * dir
+		var yaw := PI if side == PLAYER else 0.0
+		var inf := []
+		var ranged := []
+		var cav := []
+		for sq in squads:
+			if sq.side != side or sq.kind == "hero":
+				continue
+			match sq.kind:
+				"inf": inf.append(sq)
+				"ranged": ranged.append(sq)
+				"cav": cav.append(sq)
+		var row := func(list: Array, z: float) -> void:
+			var w := 0.0
+			for sq in list:
+				w += _squad_width(sq) + 4.0
+			var x := -w * 0.5
+			for sq in list:
+				var sw := _squad_width(sq)
+				_place_squad(sq, Vector2(x + sw * 0.5 + 2.0, z), yaw)
+				x += sw + 4.0
+		row.call(ranged, front)
+		row.call(inf, front + (7.0 if not ranged.is_empty() else 0.0) * dir)
+		for i in cav.size():
+			var flank := 1.0 if i % 2 == 0 else -1.0
+			var x := flank * (22.0 + (i / 2) * 10.0)
+			_place_squad(cav[i], Vector2(x, front + 3.0 * dir), yaw)
+	if hero:
+		_place_squad(hero_squad, Vector2(0, float(cfg.field.deploy_gap) * 0.5 + 15.0), PI)
+		hero.pos = hero_squad.pos
+		hero.facing = PI
 
+
+func _squad_width(sq: Squad) -> float:
+	var mounted := sq.kind == "cav"
+	var sp: Dictionary = cfg.spacing
+	var sx := float(sp.cav_x if mounted else sp.foot_x) * float(cfg.formations[sq.formation].spacing)
+	var n := sq.count_alive()
+	var ranks := int(sp.ranks_cav if mounted else sp.ranks_foot)
+	return mini(int(sp.max_cols), ceili(n / float(ranks))) * sx
+
+
+func _place_squad(sq: Squad, p: Vector2, yaw: float) -> void:
+	sq.pos = p
+	sq.target_pos = p
+	sq.facing = yaw
+	sq.target_facing = yaw
+	_reindex(sq)
+	var n := sq.count_alive()
+	for u in sq.units:
+		if u.alive() and not u.is_hero:
+			u.pos = _slot_world(sq, u.slot, n)
+			u.home = u.pos
+			u.facing = yaw
+
+
+func _reindex(sq: Squad) -> void:
+	var i := 0
+	for u in sq.units:
+		if u.alive() and not u.is_hero:
+			u.slot = i
+			i += 1
+
+
+## Miejsce w szyku względem środka oddziału (x w poprzek, y w głąb za czołem).
+func _slot_offset(sq: Squad, i: int, n: int) -> Vector2:
+	var mounted: bool = sq.kind == "cav" or sq.kind == "hero"
+	var sp: Dictionary = cfg.spacing
+	var mult := float(cfg.formations[sq.formation].spacing)
+	var sx := float(sp.cav_x if mounted else sp.foot_x) * mult
+	var sy := float(sp.cav_y if mounted else sp.foot_y) * mult
+	if sq.kind == "hero":
+		# poczet: klin za bohaterem
+		var k := i + 1
+		return Vector2((-1.0 if k % 2 == 0 else 1.0) * sx * (1 + i / 2) * 0.8, sy * (1 + i / 2) * 0.8)
+	if sq.formation == "wedge":
+		var r := 0
+		var start := 0
+		while start + r + 1 <= i:
+			start += r + 1
+			r += 1
+		var col := i - start
+		return Vector2((col - r * 0.5) * sx, r * sy * 0.8)
+	var ranks := int(sp.ranks_cav if mounted else sp.ranks_foot)
+	var cols := clampi(ceili(n / float(ranks)), 1, int(sp.max_cols))
+	var row := i / cols
+	var in_row := mini(cols, n - row * cols)
+	return Vector2(((i % cols) - (in_row - 1) * 0.5) * sx, row * sy)
+
+
+func _slot_world(sq: Squad, i: int, n: int) -> Vector2:
+	var o := _slot_offset(sq, i, n)
+	var f := Vector2(sin(sq.facing), cos(sq.facing))
+	var r := Vector2(cos(sq.facing), -sin(sq.facing))
+	return sq.pos + r * o.x - f * o.y
+
+
+# --- rozkazy ---
+
+func player_squads() -> Array:
+	return squads.filter(func(s): return s.side == PLAYER)
+
+
+func enemy_squads() -> Array:
+	return squads.filter(func(s): return s.side == ENEMY)
+
+
+func _enemy_center(side: int) -> Vector2:
+	var s := Vector2.ZERO
+	var n := 0
+	for u in units:
+		if u.side != side and u.alive():
+			s += u.pos
+			n += 1
+	return s / n if n > 0 else Vector2(0, -half_d if side == PLAYER else half_d)
+
+
+func order_move(sq: Squad, p: Vector2) -> void:
+	if sq.kind == "hero":
+		return
+	p.x = clampf(p.x, -half_w + 2.0, half_w - 2.0)
+	p.y = clampf(p.y, -half_d + 2.0, half_d - 2.0)
+	if phase == "deploy":
+		var zone_lo := float(cfg.field.deploy_gap) * 0.5 - 4.0
+		p.y = clampf(p.y, zone_lo, zone_lo + float(cfg.field.deploy_depth))
+		_place_squad(sq, p, PI)
+		return
+	sq.order = "move"
+	sq.target_squad = null
+	sq.target_pos = p
+	var to_enemy := _enemy_center(sq.side) - p
+	sq.target_facing = _yaw(to_enemy) if to_enemy.length() > 0.1 else sq.facing
+
+
+func order_attack(sq: Squad, target: Squad) -> void:
+	if sq.kind == "hero" or phase == "deploy":
+		return
+	sq.order = "attack"
+	sq.target_squad = target
+
+
+func order_hold(sq: Squad) -> void:
+	if sq.kind == "hero":
+		return
+	sq.order = "hold"
+	sq.target_squad = null
+	sq.target_pos = sq.center() if phase == "battle" else sq.pos
+	sq.pos = sq.target_pos
+	sq.target_facing = sq.facing
+
+
+func order_charge(sq: Squad) -> void:
+	if sq.kind == "hero" or phase == "deploy":
+		return
+	sq.order = "charge"
+	sq.target_squad = null
+
+
+func order_follow(sq: Squad) -> void:
+	if sq.kind == "hero" or hero == null or phase == "deploy":
+		return
+	sq.order = "follow"
+	sq.target_squad = null
+
+
+func set_formation(sq: Squad, f: String) -> void:
+	if sq.kind == "hero" or not cfg.formations.has(f):
+		return
+	sq.formation = f
+	if phase == "deploy":
+		_place_squad(sq, sq.pos, sq.facing)
+
+
+func set_fire(sq: Squad, mode: String) -> void:
+	sq.fire_mode = mode
+	sq.volley_wait = 0.0
+
+
+## Starsze API (testy, rozkaz dla grupy rodzajów): "all", "inf", "cav", "ranged".
 func set_order(group: String, order: String) -> void:
 	for g in orders:
 		if group == "all" or group == g:
 			orders[g] = order
-	if order == "hold":
-		for u in units:
-			if u.side == PLAYER and not u.is_hero and u.alive() and (group == "all" or u.group == group):
-				u.home = u.pos
+	for sq in player_squads():
+		if sq.kind == "hero" or not (group == "all" or group == sq.kind):
+			continue
+		match order:
+			"charge": order_charge(sq)
+			"follow": order_follow(sq)
+			_: order_hold(sq)
 
+
+func start_battle() -> void:
+	phase = "battle"
+	time = 0.0
+
+
+# --- bohater ---
 
 func hero_charge() -> bool:
-	if hero == null or not hero.alive() or hero_charge_cd > 0.0:
+	if hero == null or not hero.alive() or hero_charge_cd > 0.0 or phase != "battle":
 		return false
-	hero_charge_t = float(cfg.hero.charge_duration)
-	hero_charge_cd = float(cfg.hero.charge_cooldown)
+	hero_charge_t = float(hero_cfg.charge_duration)
+	hero_charge_cd = float(hero_cfg.charge_cooldown)
+	_charge_id += 1
+	events.append({ "type": "charge", "unit": hero })
 	return true
 
 
 func hero_shoot() -> bool:
-	if hero == null or not hero.alive() or hero_pistol_cd > 0.0:
+	if hero == null or not hero.alive() or hero_pistol_cd > 0.0 or phase != "battle":
 		return false
-	var h: Dictionary = cfg.hero
-	var t := _nearest_enemy(hero, float(h.pistol_range))
+	var h: Dictionary = hero_cfg
+	var rng_max := float(h.pistol_range)
+	var t := _cone_target(hero, rng_max, deg_to_rad(float(h.cone_deg)))
+	if t == null:
+		t = _nearest_enemy(hero, rng_max)
 	if t == null:
 		return false
 	hero_pistol_cd = float(h.pistol_reload)
 	hero.facing = _yaw(t.pos - hero.pos)
-	_fire(hero, t, float(h.pistol_attack), float(h.pistol_range))
+	_fire(hero, t, float(h.pistol_attack), rng_max, false)
 	return true
+
+
+func hero_has_shot_target() -> bool:
+	return hero != null and hero.alive() and _nearest_enemy(hero, float(hero_cfg.pistol_range)) != null
+
+
+## Potężne cięcie: trafia wszystkich wrogów w łuku przed bohaterem.
+func hero_power_strike() -> bool:
+	if hero == null or not hero.alive() or hero_power_cd > 0.0 or phase != "battle":
+		return false
+	hero_power_cd = 3.5
+	hero.swing_t = 0.0
+	hero.cooldown = hero.reload
+	var reach := hero.reach + hero.radius + float(c.radius_foot) + 0.8
+	var cone := deg_to_rad(150.0)
+	var f := Vector2(sin(hero.facing), cos(hero.facing))
+	var hit := 0
+	for e in units:
+		if e.side == PLAYER or not e.alive():
+			continue
+		var rel: Vector2 = e.pos - hero.pos
+		if rel.length() <= reach and absf(f.angle_to(rel)) <= cone * 0.5:
+			var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
+			_damage(e, BattleRules.melee_damage(hero.attack * 1.7, e.defense, 0.0, rand, c), hero, false)
+			e.stagger = 0.5
+			hit += 1
+	events.append({ "type": "power", "unit": hero, "hits": hit })
+	return true
+
+
+func _cone_target(u: Unit, max_d: float, cone: float) -> Unit:
+	var f := Vector2(sin(u.facing), cos(u.facing))
+	var best: Unit = null
+	var bd := max_d
+	for e in units:
+		if e.side == u.side or not e.alive():
+			continue
+		var rel: Vector2 = e.pos - u.pos
+		var d := rel.length()
+		if d <= bd and absf(f.angle_to(rel)) <= cone * 0.5:
+			bd = d
+			best = e
+	return best
 
 
 func counts(side: int) -> Vector2i:
 	var alive := 0
 	var total := 0
 	for u in units:
-		if u.side == side and not u.is_hero:
+		if u.side == side and not u.is_hero and not u.is_companion:
 			total += 1
 			if u.alive():
 				alive += 1
@@ -219,7 +565,7 @@ func counts(side: int) -> Vector2i:
 # --- krok symulacji ---
 
 func step(dt: float) -> void:
-	if result != "":
+	if result != "" or phase != "battle":
 		return
 	time += dt
 	if not enemy_go and time >= float(cfg.enemy_ai.advance_delay):
@@ -227,7 +573,14 @@ func step(dt: float) -> void:
 	hero_charge_t = maxf(0.0, hero_charge_t - dt)
 	hero_charge_cd = maxf(0.0, hero_charge_cd - dt)
 	hero_pistol_cd = maxf(0.0, hero_pistol_cd - dt)
+	hero_power_cd = maxf(0.0, hero_power_cd - dt)
+	_reform_t -= dt
+	if _reform_t <= 0.0:
+		_reform_t = 1.0
+		for sq in squads:
+			_reindex(sq)
 	var recover := float(cfg.morale.recover_per_sec) * dt
+	var thr := float(cfg.morale.flee_threshold)
 	for u in units:
 		u.swing_t += dt
 		u.hit_t += dt
@@ -236,43 +589,235 @@ func step(dt: float) -> void:
 			u.died_t += dt
 			continue
 		u.cooldown -= dt
-		# złamani (morale na zerze) się nie podnoszą
-		if u.state != "flee" and u.morale > float(cfg.morale.flee_threshold):
+		u.zone = zone_at(u.pos)
+		if u.state != "flee" and u.morale > thr:
 			u.morale = minf(u.morale_max, u.morale + recover)
+	for sq in squads:
+		_squad_think(sq, dt)
 	for u in units:
 		if not u.alive():
 			continue
-		var desired: Vector2
-		if u.is_hero:
-			desired = _hero_think(u)
-		else:
-			desired = _think(u, dt)
+		var desired: Vector2 = _hero_think(u) if u.is_hero else _think(u, dt)
 		_move(u, desired, dt)
 	_separate()
 	_check_end()
 
 
+func zone_at(p: Vector2) -> String:
+	for o in obstacles:
+		if o.kind != "hut" and p.distance_to(o.pos) < o.r:
+			return o.kind
+	return ""
+
+
+func _squad_think(sq: Squad, dt: float) -> void:
+	if not sq.is_active():
+		return
+	if sq.kind == "hero":
+		if hero and hero.alive():
+			sq.pos = hero.pos
+			sq.facing = hero.facing
+		return
+	if sq.morale() * 100.0 < float(cfg.squad.rout_morale):
+		sq.routed = true
+		for u in sq.units:
+			if u.alive():
+				u.morale = 0.0
+		events.append({ "type": "rout", "squad": sq })
+		return
+	if sq.side == ENEMY:
+		_enemy_ai(sq, dt)
+	match sq.order:
+		"follow":
+			if hero and hero.alive():
+				var back := Vector2(sin(hero.facing), cos(hero.facing))
+				sq.target_pos = hero.pos - back * (8.0 + _squad_depth(sq))
+				sq.target_facing = hero.facing
+		"attack":
+			if sq.target_squad == null or not sq.target_squad.is_active():
+				order_hold(sq)
+			else:
+				var tc: Vector2 = sq.target_squad.center()
+				var d := tc - sq.pos
+				sq.target_pos = tc - d.normalized() * 1.5 if d.length() > 2.0 else sq.pos
+				sq.target_facing = _yaw(d) if d.length() > 0.5 else sq.facing
+		"charge":
+			sq.pos = sq.center()
+			sq.target_pos = sq.pos
+	# marsz środka oddziału z prędkością najwolniejszego
+	var to := sq.target_pos - sq.pos
+	if sq.order != "charge" and to.length() > 0.2:
+		var spd := _squad_speed(sq) * float(cfg.squad.march_speed_mult)
+		sq.pos += to.limit_length(spd * dt)
+		if to.length() > 3.0:
+			sq.facing = rotate_toward(sq.facing, _yaw(to), 1.6 * dt)
+		else:
+			sq.facing = rotate_toward(sq.facing, sq.target_facing, 1.6 * dt)
+	else:
+		sq.facing = rotate_toward(sq.facing, sq.target_facing, 1.2 * dt)
+	if sq.kind == "ranged" and sq.fire_mode == "volley":
+		_volley(sq, dt)
+
+
+func _squad_depth(sq: Squad) -> float:
+	var sp: Dictionary = cfg.spacing
+	return float(sp.cav_y if sq.kind == "cav" else sp.foot_y) * 2.0
+
+
+func _squad_speed(sq: Squad) -> float:
+	var s := INF
+	for u in sq.units:
+		if u.alive():
+			s = minf(s, _unit_speed(u))
+	return s if s < INF else 3.0
+
+
+func _unit_speed(u: Unit) -> float:
+	var s := u.speed
+	if u.squad != null:
+		s *= float(cfg.formations[u.squad.formation].speed_mult)
+	if u.zone == "forest":
+		var tm: Dictionary = cfg.terrain_mods
+		s *= float(tm.forest_speed_cav) if u.mounted else float(tm.forest_speed_foot)
+	return s
+
+
+## Prosta taktyka wroga: piechota idzie na najbliższy oddział, strzelcy zajmują
+## pozycję w zasięgu, jazda czeka, aż piechota się zwiąże, i uderza w strzelców
+## albo w poczet bohatera.
+func _enemy_ai(sq: Squad, dt: float) -> void:
+	if not enemy_go:
+		return
+	sq.ai_t -= dt
+	if sq.ai_t > 0.0:
+		return
+	sq.ai_t = 1.0
+	var targets := player_squads().filter(func(s): return s.is_active())
+	if targets.is_empty():
+		return
+	var nearest: Squad = null
+	var nd := INF
+	for t in targets:
+		var d: float = sq.center().distance_to(t.center())
+		if d < nd:
+			nd = d
+			nearest = t
+	match sq.kind:
+		"inf":
+			if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
+				order_attack(sq, nearest)
+		"ranged":
+			var rng_max := 0.0
+			for u in sq.units:
+				rng_max = maxf(rng_max, u.reach)
+			if nd > rng_max * float(cfg.enemy_ai.ranged_stop_share):
+				var tc := nearest.center()
+				var dir := (sq.center() - tc).normalized()
+				order_move(sq, tc + dir * rng_max * float(cfg.enemy_ai.ranged_stop_share) * 0.9)
+			elif sq.order != "hold":
+				order_hold(sq)
+				sq.target_facing = _yaw(nearest.center() - sq.center())
+			if nd < 6.0:
+				order_attack(sq, nearest)
+		"cav":
+			if time < float(cfg.enemy_ai.cav_wait) and nd > 12.0:
+				return
+			var prey: Squad = null
+			for t in targets:
+				if t.kind == "ranged":
+					prey = t
+			if prey == null and hero_squad != null and hero_squad.is_active() and rng.randf() < 0.5:
+				prey = hero_squad
+			if prey == null:
+				prey = nearest
+			if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
+				order_attack(sq, prey)
+
+
+func _volley(sq: Squad, dt: float) -> void:
+	sq.volley_wait += dt
+	var alive := sq.alive_units()
+	if alive.is_empty():
+		return
+	var ready := 0
+	for u in alive:
+		if u.cooldown <= 0.0 and u.state != "flee":
+			ready += 1
+	var v: Dictionary = cfg.volley
+	if ready < alive.size() * float(v.ready_share) and sq.volley_wait < float(v.max_wait):
+		return
+	var fired := 0
+	var shocked := {}
+	for u in alive:
+		if u.cooldown > 0.0 or u.state == "flee":
+			continue
+		var t := _nearest_enemy(u, _range_of(u))
+		if t == null:
+			continue
+		u.facing = _yaw(t.pos - u.pos)
+		_fire(u, t, u.attack, _range_of(u), true)
+		fired += 1
+		if t.squad != null:
+			shocked[t.squad] = true
+	if fired > 0:
+		sq.volley_wait = 0.0
+		events.append({ "type": "volley", "squad": sq, "count": fired })
+		for tsq in shocked:
+			for e in tsq.units:
+				if e.alive() and not e.is_hero:
+					e.morale -= float(v.morale_shock)
+
+
+func _range_of(u: Unit) -> float:
+	var r := u.reach
+	if u.zone == "hill":
+		r *= float(cfg.terrain_mods.hill_range)
+	return r
+
+
 func _hero_think(u: Unit) -> Vector2:
-	var h: Dictionary = cfg.hero
+	var h: Dictionary = hero_cfg
 	var spd := u.speed * (float(h.charge_speed_mult) if hero_charge_t > 0.0 else 1.0)
+	if u.zone == "forest":
+		spd *= 0.75
 	var dir := hero_input.limit_length(1.0)
 	if hero_charge_t > 0.0 and dir.length() < 0.2:
 		dir = Vector2(sin(u.facing), cos(u.facing))
 	if dir.length() > 0.05:
-		u.facing = _yaw(dir)
-	if (hero_attack_held or hero_charge_t > 0.0) and u.cooldown <= 0.0:
-		var t := _nearest_enemy(u, u.reach + u.radius + float(c.radius_mounted) + 0.4)
-		if t:
+		u.facing = rotate_toward(u.facing, _yaw(dir), 9.0 * 0.033)
+	var cone := deg_to_rad(float(h.cone_deg))
+	hero_target = _cone_target(u, float(h.auto_target_range), cone)
+	if hero_target == null:
+		hero_target = _nearest_enemy(u, u.reach + u.radius + float(c.radius_mounted))
+	var reach := u.reach + u.radius + float(c.radius_foot) + 0.3
+	if hero_target and u.cooldown <= 0.0 and (hero_auto_attack or hero_attack_held):
+		if u.pos.distance_to(hero_target.pos) <= reach + hero_target.radius:
 			if dir.length() < 0.05:
-				u.facing = _yaw(t.pos - u.pos)
-			_melee(u, t)
-		elif hero_attack_held:
-			u.cooldown = u.reload * 0.5
-			u.swing_t = 0.0
+				u.facing = _yaw(hero_target.pos - u.pos)
+			_melee(u, hero_target)
+	elif hero_attack_held and u.cooldown <= 0.0:
+		u.cooldown = u.reload * 0.6
+		u.swing_t = 0.0
+	# szarża: tratowanie wszystkich na drodze
+	if hero_charge_t > 0.0:
+		for e in units:
+			if e.side == PLAYER or not e.alive() or e.trampled == _charge_id:
+				continue
+			if e.pos.distance_to(u.pos) < u.radius + e.radius + 0.5:
+				e.trampled = _charge_id
+				var push: Vector2 = (e.pos - u.pos).normalized()
+				e.pos += push * float(h.trample_knockback)
+				e.stagger = float(cfg.charge_impact.stagger)
+				e.morale -= float(cfg.charge_impact.morale)
+				_damage(e, float(h.trample_damage) * rng.randf_range(0.8, 1.2), u, true)
+				events.append({ "type": "trample", "unit": e })
 	return dir * spd
 
 
 func _think(u: Unit, dt: float) -> Vector2:
+	if u.stagger > 0.0:
+		u.stagger -= dt
+		return Vector2.ZERO
 	if u.state == "flee":
 		return _flee(u)
 	if u.morale <= float(cfg.morale.flee_threshold):
@@ -280,89 +825,88 @@ func _think(u: Unit, dt: float) -> Vector2:
 		u.target = null
 		events.append({ "type": "flee", "unit": u })
 		return _flee(u)
-	var order: String
-	if u.side == PLAYER:
-		order = orders.get(u.group, "hold")
-	else:
-		order = "charge" if enemy_go else "hold"
-	var can_fire := u.ranged and (u.side == ENEMY or fire_at_will)
+	var sq: Squad = u.squad
+	var n := sq.count_alive() - (1 if sq.kind == "hero" and hero and hero.alive() else 0)
+	var slot := _slot_world(sq, u.slot, maxi(n, 1))
+	var order: String = sq.order
+	var fire_ok: bool = u.ranged and sq.fire_mode != "hold" and (u.side == ENEMY or fire_at_will or sq.fire_mode == "volley")
+	# wybór celu
 	u.retarget_t -= dt
 	if u.target == null or not u.target.alive() or u.retarget_t <= 0.0:
 		u.retarget_t = float(c.retarget_interval) * rng.randf_range(0.8, 1.2)
-		u.target = _pick_target(u, order, can_fire)
-	var t := u.target
-	if t != null and order == "hold" and not u.ranged and u.home.distance_to(t.pos) > float(c.engage_radius) * 1.4:
-		t = null
-	# strzelec z wrogiem tuż obok walczy wręcz
+		u.target = _pick_target(u, order, slot, fire_ok)
+	var t: Unit = u.target
 	var close := _nearest_enemy(u, float(c.ranged_min_enemy_distance)) if u.ranged else null
 	if close:
 		t = close
-		u.target = close
 	if t != null:
 		var d := u.pos.distance_to(t.pos)
-		if u.ranged and close == null and can_fire:
-			if d <= u.reach * 0.9:
+		if u.ranged and close == null:
+			var rmax := _range_of(u)
+			if d <= rmax * 0.95:
 				u.state = "fight"
-				u.facing = _yaw(t.pos - u.pos)
-				if u.cooldown <= 0.0:
-					_fire(u, t, u.attack, u.reach)
-				return Vector2.ZERO
-			if order == "charge":
+				u.facing = rotate_toward(u.facing, _yaw(t.pos - u.pos), 6.0 * dt)
+				if fire_ok and sq.fire_mode == "free" and u.cooldown <= 0.0:
+					_fire(u, t, u.attack, rmax, false)
+				return _seek(u, slot, _unit_speed(u) * 0.6) if u.pos.distance_to(slot) > 1.5 and order != "charge" and order != "attack" else Vector2.ZERO
+			if order == "charge" or order == "attack":
 				u.state = "move"
-				return _seek(u, t.pos, u.speed)
-			# na "trzymaj"/"za mną" strzelcy nie wychodzą z szyku
+				return _seek(u, t.pos, _unit_speed(u))
 		else:
 			var reach := _reach(u) + t.radius
 			if d <= reach:
 				u.state = "fight"
-				u.facing = _yaw(t.pos - u.pos)
+				u.facing = rotate_toward(u.facing, _yaw(t.pos - u.pos), 8.0 * dt)
 				if u.cooldown <= 0.0:
 					_melee(u, t)
 				return Vector2.ZERO
 			u.state = "move"
-			return _seek(u, t.pos, u.speed)
-	# brak celu: formacja
-	var anchor := u.home
-	if u.side == PLAYER and order == "follow" and hero != null and hero.alive():
-		anchor = hero.pos + u.slot
-	elif order == "charge" and t == null:
-		anchor = u.pos
-	var to := anchor - u.pos
-	if to.length() < 0.5:
+			return _seek(u, t.pos, _unit_speed(u))
+	# w szyku
+	var to := slot - u.pos
+	if to.length() < 0.35:
 		u.state = "form"
-		if u.vel.length() < 0.3:
-			u.facing = lerp_angle(u.facing, PI if u.side == PLAYER else 0.0, 0.05)
+		u.facing = rotate_toward(u.facing, sq.facing, 3.0 * dt)
 		return Vector2.ZERO
 	u.state = "move"
-	return _seek(u, anchor, u.speed * clampf(to.length() / 2.0, 0.35, 1.0))
+	var spd := _unit_speed(u) * clampf(to.length() / 1.5, 0.3, 1.0)
+	# goniąc miejsce w szyku żołnierz może przyspieszyć
+	if to.length() > 3.0:
+		spd = _unit_speed(u)
+	return _seek(u, slot, spd)
 
 
 func _reach(u: Unit) -> float:
 	return (float(c.ranged_melee_range) if u.ranged else u.reach) + u.radius
 
 
-func _pick_target(u: Unit, order: String, can_fire: bool) -> Unit:
-	var engage := float(c.engage_radius)
+func _pick_target(u: Unit, order: String, slot: Vector2, fire_ok: bool) -> Unit:
+	var sqc: Dictionary = cfg.squad
 	var best: Unit = null
 	var best_score := INF
+	var prefer = u.squad.target_squad if order == "attack" else null
 	for e in units:
 		if e.side == u.side or not e.alive():
 			continue
 		var d := u.pos.distance_to(e.pos)
-		if order != "charge":
-			# w szyku: tylko wrogowie blisko (strzelcy: w zasięgu)
-			var lim := u.reach if (u.ranged and can_fire) else engage
-			var ref := u.pos if order == "follow" else u.home
-			if ref.distance_to(e.pos) > lim and d > lim:
+		if order == "hold":
+			var lim := _range_of(u) if (u.ranged and fire_ok) else float(sqc.hold_engage_radius)
+			if slot.distance_to(e.pos) > lim and d > lim:
+				continue
+		elif order == "move" or order == "follow":
+			var lim2 := _range_of(u) if (u.ranged and fire_ok and order == "follow") else float(sqc.self_defense_radius)
+			if d > lim2:
 				continue
 		var score := d
+		if prefer != null and e.squad == prefer:
+			score -= 30.0
 		if u.group == "cav":
 			if e.ranged:
 				score -= float(c.cav_pref_ranged)
 			if _is_isolated(e):
 				score -= float(c.cav_pref_isolated)
 		if e.state == "flee":
-			score += 6.0
+			score += 8.0
 		if score < best_score:
 			best_score = score
 			best = e
@@ -403,27 +947,31 @@ func _seek(u: Unit, p: Vector2, spd: float) -> Vector2:
 	if to.length() < 0.001:
 		return Vector2.ZERO
 	var dir := to.normalized()
-	# omijanie przeszkód: odbicie w bok, gdy przeszkoda leży na drodze
 	for o in obstacles:
-		var oc: Vector2 = o.pos
-		var rel := oc - u.pos
+		if o.kind != "hut":
+			continue
+		var rel: Vector2 = o.pos - u.pos
 		var dist := rel.length()
-		var clear: float = o.r + u.radius + 1.2
-		if dist < clear + 3.0 and dir.dot(rel) > 0.0:
-			var lateral := absf(dir.cross(rel))
-			if lateral < clear:
-				var side := -1.0 if dir.cross(rel) > 0.0 else 1.0
-				dir = (dir + Vector2(-dir.y, dir.x) * side * 1.4).normalized()
-	return dir * spd
+		var clear: float = o.r + u.radius + 1.0
+		if dist < clear + 3.0 and dir.dot(rel) > 0.0 and absf(dir.cross(rel)) < clear:
+			var side := -1.0 if dir.cross(rel) > 0.0 else 1.0
+			dir = (dir + Vector2(-dir.y, dir.x) * side * 1.4).normalized()
+	return dir * minf(spd, to.length() * 4.0)
 
 
 func _move(u: Unit, desired: Vector2, dt: float) -> void:
-	var accel := u.speed * (2.2 if u.mounted else 5.0)
+	var accel := u.speed * (2.5 if u.mounted else 6.0)
+	if u.is_hero:
+		accel = u.speed * 6.0
 	u.vel = u.vel.move_toward(desired, accel * dt)
 	u.pos += u.vel * dt
-	if u.vel.length() > 0.4 and u.state != "fight":
-		u.facing = lerp_angle(u.facing, _yaw(u.vel), clampf(dt * 10.0, 0.0, 1.0))
+	if u.vel.length() > 0.3:
+		u.walk += u.vel.length() * dt * (1.6 if u.mounted else 3.2)
+		if u.state != "fight" and not u.is_hero:
+			u.facing = rotate_toward(u.facing, _yaw(u.vel), 8.0 * dt)
 	for o in obstacles:
+		if o.kind != "hut":
+			continue
 		var rel: Vector2 = u.pos - o.pos
 		var minr: float = o.r + u.radius
 		if rel.length() < minr:
@@ -438,7 +986,7 @@ func _move(u: Unit, desired: Vector2, dt: float) -> void:
 		u.pos.y = clampf(u.pos.y, -half_d, half_d)
 
 
-## Rozsuwa nachodzące na siebie postacie (proste unikanie kolizji, bez fizyki).
+## Rozsuwanie postaci. Bohater przejeżdża przez swoich (to oni ustępują).
 func _separate() -> void:
 	var n := units.size()
 	for i in n:
@@ -452,55 +1000,96 @@ func _separate() -> void:
 			var rel := b.pos - a.pos
 			var minr := a.radius + b.radius
 			var d2 := rel.length_squared()
-			if d2 < minr * minr:
-				var d := sqrt(d2)
-				var nrm := rel / d if d > 0.0001 else Vector2(1, 0)
-				var push := (minr - d) * 0.5
-				# jeźdźcy w ruchu spychają piechurów mocniej
-				var wa := 0.5
-				if a.mounted != b.mounted:
-					wa = 0.25 if a.mounted else 0.75
-				a.pos -= nrm * push * 2.0 * wa
-				b.pos += nrm * push * 2.0 * (1.0 - wa)
+			if d2 >= minr * minr:
+				continue
+			var d := sqrt(d2)
+			var nrm := rel / d if d > 0.0001 else Vector2(1, 0)
+			var push: float = minr - d
+			var wa := 0.5
+			if a.is_hero and a.side == b.side:
+				wa = 0.0
+			elif b.is_hero and a.side == b.side:
+				wa = 1.0
+			elif a.mounted != b.mounted:
+				wa = 0.25 if a.mounted else 0.75
+			a.pos -= nrm * push * wa
+			b.pos += nrm * push * (1.0 - wa)
 
 
 func _melee(u: Unit, t: Unit) -> void:
 	u.cooldown = u.reload * rng.randf_range(0.85, 1.15)
 	u.swing_t = 0.0
 	var att := u.attack * (float(c.ranged_melee_factor) if u.ranged else 1.0)
-	if rng.randf() >= BattleRules.hit_chance(att, t.defense, c):
-		events.append({ "type": "miss", "unit": u })
+	var def_mult := 1.0
+	if t.squad != null and t.squad.kind != "hero":
+		def_mult = float(cfg.formations[t.squad.formation].def_mult)
+	if rng.randf() >= BattleRules.hit_chance(att, t.defense * def_mult, c):
+		events.append({ "type": "miss", "unit": u, "target": t })
 		return
 	var charge := 0.0
 	if u.mounted:
 		charge = BattleRules.charge_bonus(u.vel.length() / maxf(u.speed, 0.1), c)
+		if u.squad != null and u.squad.kind != "hero":
+			charge *= float(cfg.formations[u.squad.formation].charge_mult)
+		# piechota stojąca w linii łamie impet szarży
+		if t.squad != null and t.squad.order == "hold" and not t.mounted:
+			charge /= float(cfg.formations[t.squad.formation].hold_vs_charge)
 	if u.is_hero and hero_charge_t > 0.0:
 		charge = float(c.charge_bonus_max)
+	var mult := 1.0
+	var flank := _is_flank(u, t)
+	if flank:
+		mult *= float(cfg.flank.damage_mult)
+	if u.zone == "hill" and t.zone != "hill":
+		mult *= float(cfg.terrain_mods.hill_damage)
 	var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
-	_damage(t, BattleRules.melee_damage(att, t.defense, charge, rand, c), u, charge > 0.0)
-	if charge > 0.0:
+	_damage(t, BattleRules.melee_damage(att, t.defense * def_mult, charge, rand, c) * mult, u, charge > 0.3, flank)
+	if charge > 0.3:
 		u.vel *= float(c.charge_slowdown)
+		if t.alive() and not t.mounted:
+			var ci: Dictionary = cfg.charge_impact
+			t.pos += (t.pos - u.pos).normalized() * float(ci.knockback)
+			t.stagger = float(ci.stagger)
+			t.morale -= float(ci.morale)
+			events.append({ "type": "impact", "unit": t })
 
 
-func _fire(u: Unit, t: Unit, attack: float, max_range: float) -> void:
-	u.cooldown = u.reload * rng.randf_range(0.9, 1.2) if not u.is_hero else u.cooldown
+func _is_flank(u: Unit, t: Unit) -> bool:
+	var rel := u.pos - t.pos
+	if rel.length() < 0.01:
+		return false
+	var f := Vector2(sin(t.facing), cos(t.facing))
+	return absf(f.angle_to(rel)) > deg_to_rad(float(cfg.flank.angle_deg))
+
+
+func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> void:
+	if not u.is_hero:
+		u.cooldown = u.reload * rng.randf_range(0.9, 1.15)
 	u.shot_t = 0.0
 	var d := u.pos.distance_to(t.pos)
-	var hit := rng.randf() < BattleRules.ranged_accuracy(d, max_range, c)
+	var acc := BattleRules.ranged_accuracy(d, max_range, c)
+	if volley:
+		acc *= float(cfg.volley.accuracy_mult)
+	if t.squad != null and t.squad.kind != "hero":
+		acc *= float(cfg.formations[t.squad.formation].ranged_taken)
+	if t.zone == "forest":
+		acc *= float(cfg.terrain_mods.forest_ranged_taken)
+	var hit := rng.randf() < acc
 	var to := t.pos
 	if not hit:
 		to += Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
-	events.append({ "type": "shot", "unit": u, "from": u.pos, "to": to, "hit": hit, "mounted": u.mounted })
+	events.append({ "type": "shot", "unit": u, "from": u.pos, "to": to, "hit": hit, "volley": volley })
 	if hit:
 		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
 		_damage(t, BattleRules.ranged_damage(attack, t.defense, rand, c), u, false)
 
 
-func _damage(t: Unit, dmg: float, src: Unit, charge: bool) -> void:
+func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> void:
 	t.hp -= dmg
 	t.hit_t = 0.0
-	t.morale -= float(cfg.morale.hit_taken)
-	events.append({ "type": "hit", "unit": t, "damage": dmg, "charge": charge })
+	var m: Dictionary = cfg.morale
+	t.morale -= float(m.hit_taken) * (float(cfg.flank.morale_mult) if flank else 1.0)
+	events.append({ "type": "hit", "unit": t, "damage": dmg, "charge": charge, "by": src, "flank": flank })
 	if t.hp > 0.0:
 		return
 	t.hp = 0.0
@@ -509,17 +1098,26 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool) -> void:
 	t.target = null
 	src.kills += 1
 	events.append({ "type": "death", "unit": t, "by": src })
-	var m: Dictionary = cfg.morale
 	for o in units:
 		if not o.alive() or o.is_hero:
 			continue
 		if o.side == t.side:
 			if t.is_leader or t.is_hero:
 				o.morale -= float(m.leader_death)
+			elif (t.is_bearer or t.is_companion) and o.squad == t.squad:
+				o.morale -= float(cfg.squad.banner_death_morale)
 			elif o.pos.distance_to(t.pos) < float(m.nearby_radius):
 				o.morale -= float(m.nearby_death)
 		elif o.pos.distance_to(t.pos) < float(m.nearby_radius):
 			o.morale = minf(o.morale_max, o.morale + float(m.nearby_death) * 0.3)
+	if t.is_bearer and t.squad != null:
+		# chorągiew przejmuje następny
+		for o in t.squad.units:
+			if o.alive() and not o.is_hero:
+				o.is_bearer = true
+				break
+		t.is_bearer = false
+		events.append({ "type": "banner", "squad": t.squad })
 
 
 func _check_end() -> void:
@@ -539,14 +1137,18 @@ func _check_end() -> void:
 		result = "loss"
 
 
-## Wynik w formacie dla BattleOutcome.
 func summary() -> Dictionary:
 	var player_fallen := {}
 	var enemy_fallen := {}
 	var enemy_defeated := {}
+	var companions_down := []
 	var won := result == "win"
 	for u in units:
 		if u.is_hero:
+			continue
+		if u.is_companion:
+			if u.state == "dead":
+				companions_down.append(u.name)
 			continue
 		if u.side == PLAYER and u.state == "dead":
 			player_fallen[u.uid] = int(player_fallen.get(u.uid, 0)) + 1
@@ -557,7 +1159,7 @@ func summary() -> Dictionary:
 				enemy_defeated[u.uid] = int(enemy_defeated.get(u.uid, 0)) + 1
 	return { "won": won, "hero_down": hero != null and not hero.alive(), "player_fallen": player_fallen,
 		"enemy_fallen": enemy_fallen, "enemy_defeated": enemy_defeated, "time": time,
-		"hero_kills": hero.kills if hero else 0 }
+		"hero_kills": hero.kills if hero else 0, "companions_down": companions_down }
 
 
 static func _yaw(v: Vector2) -> float:

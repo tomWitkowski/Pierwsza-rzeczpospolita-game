@@ -118,3 +118,21 @@ Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektor
 |---|---|---|
 | `assets/fonts/Cinzel-Bold.ttf` | The Cinzel Project Authors | SIL OFL 1.1 (`assets/fonts/OFL.txt`) |
 | `assets/fonts/AlegreyaSans-*.ttf` | The Alegreya Sans Project Authors | SIL OFL 1.1 (`assets/fonts/OFL.txt`) |
+
+## Bitwa 0.4: chorągwie i rozkazy
+
+- Wojsko walczy oddziałami (piechota, strzelcy, jazda). Szyki: linia (trzyma przed jazdą), klin (mocna szarża), luźny (mniej strat od kul).
+- Przed bitwą jest rozstawienie: oddziały ustawiasz w swojej strefie.
+- Zaznaczenie oddziału (karta po lewej albo chorągiew nad nim) zwalnia czas. Wtedy dotknięcie ziemi to marsz, a wrogiej chorągwi to atak.
+- Strzelcy mają trzy tryby ognia: swobodny, salwa (wstrząs morale), wstrzymany.
+- Atak z flanki boli bardziej. Wzgórza dają premię. W lesie jazda zwalnia, a kule rzadziej trafiają.
+- Bohater sam tnie wrogów przed sobą. Do tego ma cięcie obszarowe, pistolet z automatycznym celem i szarżę tratującą.
+- Kod: `logic/BattleSim.gd` (symulacja), `scenes/battle/*`, shader nóg `shaders/unit.gdshader`, dźwięki generowane w `BattleAudio.gd`.
+
+## Bohater, towarzysze, zadania (M5)
+
+- `data/hero.json`: atrybuty (siła, zręczność, dowodzenie, handel) i poziomy.
+- `data/items.json`: broń, pistolety, zbroje, konie w 3 poziomach. Kupuje się je w zbrojowni, a część wypada jako łup.
+- `data/companions.json`: towarzysze do najęcia w karczmach. W bitwie jadą przy bohaterze albo dowodzą chorągwią. Na mapie można im dać ludzi i wysłać ich do miasta, na polowanie na bandy albo z powrotem do siebie (`logic/Detachments.gd`).
+- `logic/QuestGen.gd`: zlecenia z karczmy (list, eskorta, banda, werbunek) z terminem i nagrodą w złocie, sławie i stosunkach.
+- Menu gry: 3 sloty zapisu plus autozapis i ustawienia (paski HP, głośność, jakość grafiki).

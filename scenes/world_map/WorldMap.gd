@@ -16,9 +16,12 @@ var party: Node3D
 var hud: MapHUD
 var town_menu: TownMenu
 var party_screen: PartyScreen
+var character: CharacterScreen
+var game_menu: GameMenu
 var encounter: ModalLayer
 var battle_summary: BattleSummary
 var bandits: Array = []          # MapParty
+var allies: Array = []           # MapParty z danymi oddziału podkomendnego
 var _chase: MapParty = null      # banda, za którą jedziemy (tap na bandę)
 var _chase_repath := 0.0
 var nav_map: RID
@@ -89,6 +92,12 @@ func _ready() -> void:
 		hud.refresh()
 		town_menu.refresh())
 	hud.party_pressed.connect(_open_party)
+	character = CharacterScreen.new()
+	add_child(character)
+	hud.hero_pressed.connect(func(): character.open())
+	character.closed.connect(_sync_ally_nodes)
+	game_menu = GameMenu.new()
+	add_child(game_menu)
 	add_child(Toasts.new())
 	encounter = ModalLayer.new()
 	encounter.layer = 8
@@ -99,12 +108,13 @@ func _ready() -> void:
 		hud.refresh()
 		_update_status())
 
+	for d in GameState.map_parties:
+		_add_bandit_node(d)
 	if not GameState.parties_seeded:
 		GameState.parties_seeded = true
 		for i in int(_mp_cfg().get("initial_parties", 0)):
 			_spawn_bandits(false)
-	for d in GameState.map_parties:
-		_add_bandit_node(d)
+	_sync_ally_nodes()
 	EventBus.time_advanced.connect(_on_time_advanced)
 
 	EventBus.day_passed.connect(func(_d): hud.refresh())
@@ -129,7 +139,7 @@ func _process(_delta: float) -> void:
 func _on_zoom_changed(distance: float) -> void:
 	for l in locations:
 		l.update_label(distance)
-	for bnd in bandits:
+	for bnd in bandits + allies:
 		bnd.update_label(distance)
 
 
@@ -168,6 +178,79 @@ func _spawn_bandits(announce: bool) -> void:
 		EventBus.notify.emit("Wieść niesie: %s grasują w okolicy, gdzie leży %s." % [d.name, _nearest_location_name(pos)], "warn")
 
 
+## Oddziały podkomendne na mapie: żetony w barwach gracza.
+func _sync_ally_nodes() -> void:
+	for n in allies.duplicate():
+		if not GameState.detachments.has(n.data):
+			allies.erase(n)
+			n.queue_free()
+		else:
+			n.refresh_label()
+	for d in GameState.detachments:
+		var found := false
+		for n in allies:
+			if n.data == d:
+				found = true
+		if not found:
+			var n := MapParty.new()
+			add_child(n)
+			n.setup(d, field, nav_map)
+			n.label.modulate = Color("b9dc8a")
+			if rig:
+				n.update_label(rig.distance)
+			allies.append(n)
+
+
+func _advance_allies(dh: float) -> void:
+	_sync_ally_nodes()
+	var cfg := _mp_cfg()
+	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
+	var band_data := GameState.map_parties
+	for n in allies.duplicate():
+		var d: Dictionary = n.data
+		var goal := Detachments.goal(d, player, DataDB.locations, band_data, 30.0)
+		if n.flat_pos().distance_to(goal) > 0.3:
+			n.move_towards(goal, float(cfg.get("speed_units_per_hour", 2.3)) * (1.2 if d.order == "return" else 1.0), dh)
+		if d.order == "return" and n.flat_pos().distance_to(player) < 1.6:
+			GameState.rejoin_detachment(int(d.id))
+			continue
+		for b in bandits:
+			if is_instance_valid(b) and b.flat_pos().distance_to(n.flat_pos()) < float(cfg.get("encounter_radius", 1.6)):
+				var msg := GameState.detachment_fight(int(d.id), int(b.data.id))
+				if msg != "":
+					EventBus.notify.emit(msg, "bad" if msg.contains("przegrał") else "good")
+				_sync_bandit_nodes()
+				break
+	_sync_ally_nodes()
+	hud.refresh()
+
+
+## Bandy z zadań "Rozbij bandę": pojawiają się koło miasta zleceniodawcy.
+func _spawn_quest_bands() -> void:
+	var cfg := _mp_cfg()
+	for q in GameState.active_quests():
+		if q.type != "destroy_band" or int(q.get("band_id", -1)) >= 0 or q.get("band_done", false):
+			continue
+		var loc := DataDB.get_location(q.giver)
+		var c := Vector2(loc.get("x", 0.0), loc.get("z", 0.0))
+		for attempt in 30:
+			var a := GameState.rng.randf() * TAU
+			var pos := c + Vector2(cos(a), sin(a)) * GameState.rng.randf_range(4.5, 8.0)
+			if not (geo.is_land(pos.x, pos.y) and field.is_dry(pos.x, pos.y)):
+				continue
+			var templates: Array = cfg.templates
+			var t: Dictionary = templates[mini(1, templates.size() - 1)].duplicate(true)
+			t.name = "Banda grasująca pod: " + String(loc.get("name", ""))
+			var d := MapAI.make_party(t, GameState.next_party_id, pos, GameState.rng)
+			d["quest"] = int(q.id)
+			GameState.next_party_id += 1
+			GameState.map_parties.append(d)
+			q["band_id"] = int(d.id)
+			_add_bandit_node(d)
+			EventBus.notify.emit("Zwiadowcy wypatrzyli bandę ze zlecenia koło: " + String(loc.get("name", "")), "warn")
+			break
+
+
 func _nearest_location_name(p: Vector2) -> String:
 	var best := ""
 	var bd := INF
@@ -191,6 +274,8 @@ func _on_time_advanced(dh: float) -> void:
 	for n in bandits:
 		n.advance(dh, player, strength, safe, cfg, GameState.rng)
 	_update_chase.call_deferred(dh)
+	_spawn_quest_bands()
+	_advance_allies(dh)
 	GameState.spawn_hours += dh
 	var every := float(cfg.get("spawn_check_hours", 24.0))
 	while GameState.spawn_hours >= every:
@@ -486,6 +571,8 @@ func _on_party_arrived(location_id: String) -> void:
 		EventBus.location_entered.emit(location_id)
 		SaveSystem.autosave()
 		town_menu.open(location_id)
+		if not GameState.completable_quests(location_id).is_empty():
+			EventBus.notify.emit("Możesz tu oddać zlecenie: zajrzyj do karczmy.", "good")
 	_update_status()
 
 
@@ -508,4 +595,4 @@ func _update_status() -> void:
 
 func _on_menu() -> void:
 	SaveSystem.autosave()
-	Router.go(Router.MAIN_MENU)
+	game_menu.open("main", true)

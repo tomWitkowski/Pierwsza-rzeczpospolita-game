@@ -80,6 +80,19 @@ func _ready() -> void:
 	skirmish.pressed.connect(func():
 		GameState.pending_battle = {}
 		Router.go(Router.BATTLE))
+	var mrow := HBoxContainer.new()
+	mrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	mrow.add_theme_constant_override("separation", 10)
+	col.add_child(mrow)
+	var menu := GameMenu.new()
+	add_child(menu)
+	var load_btn := UiTheme.make_button("Wczytaj", 225)
+	load_btn.disabled = not has_save
+	load_btn.pressed.connect(func(): menu.open("load", false))
+	mrow.add_child(load_btn)
+	var set_btn := UiTheme.make_button("Ustawienia", 225)
+	set_btn.pressed.connect(func(): menu.open("settings", false))
+	mrow.add_child(set_btn)
 	var quit_btn := _menu_button(col, "Wyjdź", false)
 	quit_btn.pressed.connect(func(): get_tree().quit())
 

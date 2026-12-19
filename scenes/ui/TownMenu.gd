@@ -47,6 +47,7 @@ func _show_page(p: String) -> void:
 		"tavern": _page_tavern()
 		"market": _page_market()
 		"rest": _page_rest()
+		"armory": _page_armory()
 		_: _page_home()
 
 
@@ -96,9 +97,15 @@ func _page_home() -> void:
 		["Karczma", "mug", "tavern", "plotki i kolejka"],
 		["Targ", "scales", "market", "prowiant %d zł / %d racji" % [GameState.food_bundle_price(location_id), int(DataDB.economy().get("food_bundle", 10))]],
 		["Postój", "tent", "rest", "odpoczynek lub straż"],
+		["Zbrojownia", "sword", "armory", "broń, zbroje, konie"],
 	]
+	var ready := GameState.completable_quests(location_id)
+	if not ready.is_empty():
+		tiles[1][3] = "zlecenie do oddania!"
+	elif not GameState.companion_available(location_id).is_empty():
+		tiles[1][3] = "ktoś szuka służby"
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	body.add_child(grid)
@@ -108,7 +115,7 @@ func _page_home() -> void:
 		b.subtitle = t[3]
 		b.align_left = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 100
+		b.custom_minimum_size.y = 92
 		b.pressed.connect(_go.bind(t[2]))
 		grid.add_child(b)
 
@@ -185,8 +192,138 @@ func _page_tavern() -> void:
 	listen.pressed.connect(func():
 		_rumor = GameState.random_rumor()
 		_go("tavern"))
-	button_row([round, listen])
+	var list := scroll_list(250)
+	for q in GameState.completable_quests(location_id):
+		_quest_row(list, q, true)
+	for q in GameState.tavern_offers(location_id):
+		_quest_row(list, q, false)
+	for cid in GameState.companion_available(location_id):
+		_companion_row(list, cid)
+	if list.get_child_count() == 0:
+		list.add_child(UiTheme.label("Nikt nie ma dziś dla ciebie roboty. Zajrzyj za tydzień.", 22, UiTheme.PARCHMENT_DIM))
+	button_row([round, listen, _back_button()])
+
+
+func _quest_row(list: VBoxContainer, q: Dictionary, done: bool) -> void:
+	var pr := ModalLayer.list_row()
+	list.add_child(pr[0])
+	var row: HBoxContainer = pr[1]
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", -2)
+	var name := UiTheme.label(("Do oddania: " if done else "Zlecenie: ") + String(q.name), 25, UiTheme.GOLD if done else UiTheme.PARCHMENT)
+	name.add_theme_font_override("font", UiTheme.bold_font())
+	col.add_child(name)
+	var info := UiTheme.label("%s  ·  nagroda %d zł, sława +%d  ·  termin: dzień %d" % [q.text, int(q.reward_gold), int(q.reward_fame), int(q.deadline)], 19, UiTheme.PARCHMENT_DIM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size.x = 560
+	col.add_child(info)
+	row.add_child(col)
+	var qid := int(q.id)
+	if done:
+		var b := UiTheme.make_button("Oddaj", 0, true)
+		b.pressed.connect(func(): _act(GameState.complete_quest(qid), "Zlecenie wykonane! +%d zł" % int(q.reward_gold)))
+		row.add_child(b)
+	else:
+		var b := UiTheme.make_button("Przyjmij")
+		b.pressed.connect(func(): _act(GameState.accept_quest(location_id, qid), "Przyjęto: %s" % q.name))
+		row.add_child(b)
+
+
+func _companion_row(list: VBoxContainer, cid: String) -> void:
+	var cd: Dictionary = DataDB.companions[cid]
+	var pr := ModalLayer.list_row()
+	list.add_child(pr[0])
+	var row: HBoxContainer = pr[1]
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", -2)
+	var name := UiTheme.label("%s, %s" % [cd.name, cd.title], 25)
+	name.add_theme_font_override("font", UiTheme.bold_font())
+	col.add_child(name)
+	var perk_txt := { "drill": "ludzie szybciej awansują", "heal": "ranni szybciej wracają", "trade": "lepsze ceny", "scout": "szybszy marsz" }
+	var info := UiTheme.label("„%s”  ·  %s  ·  żołd %d zł/tydz." % [cd.story, perk_txt.get(cd.perk, ""), int(cd.wage)], 19, UiTheme.PARCHMENT_DIM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size.x = 560
+	col.add_child(info)
+	row.add_child(col)
+	var price := int(round(float(cd.price) * (1.0 - GameState.trade_discount())))
+	var b := UiTheme.make_button("Najmij · %d zł" % price)
+	b.disabled = GameState.gold < price
+	b.pressed.connect(func(): _act(GameState.hire_companion(cid), "%s dołącza do pocztu!" % cd.name))
+	row.add_child(b)
+
+
+# --- zbrojownia ---
+
+func _page_armory() -> void:
+	header(_kicker(), "Zbrojownia", 44)
+	text("Złoto: %d zł   ·   upust z handlu: %d%%" % [GameState.gold, int(round(GameState.trade_discount() * 100))], 22, UiTheme.GOLD)
+	var list := scroll_list(330)
+	var slots: Dictionary = DataDB.hero.slots
+	for id in GameState.shop_items(location_id):
+		var it: Dictionary = DataDB.items[id]
+		var pr := ModalLayer.list_row()
+		list.add_child(pr[0])
+		var row: HBoxContainer = pr[1]
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", -2)
+		var worn: bool = GameState.hero.equipment.values().has(id)
+		var name := UiTheme.label("%s %s" % [it.name, "★".repeat(int(it.tier))], 25, UiTheme.GOLD if worn else UiTheme.PARCHMENT)
+		name.add_theme_font_override("font", UiTheme.bold_font())
+		col.add_child(name)
+		col.add_child(UiTheme.label("%s · %s" % [slots.get(it.slot, ""), item_stats(it)], 19, UiTheme.PARCHMENT_DIM))
+		row.add_child(col)
+		if worn:
+			row.add_child(UiTheme.label("noszone", 20, UiTheme.GOLD))
+		elif GameState.hero.inventory.has(id):
+			var eq := UiTheme.make_button("Załóż")
+			eq.pressed.connect(func():
+				GameState.equip_item(id)
+				_go("armory"))
+			row.add_child(eq)
+			var sell := UiTheme.make_button("Sprzedaj · %d zł" % GameState.item_sell_price(id))
+			sell.pressed.connect(func(): _act(GameState.sell_item(id), "Sprzedano: %s" % it.name))
+			row.add_child(sell)
+		else:
+			var price := GameState.item_buy_price(id)
+			var buy := UiTheme.make_button("Kup · %d zł" % price)
+			buy.disabled = GameState.gold < price
+			buy.pressed.connect(func(): _act(GameState.buy_item(id), "Kupiono i założono: %s" % it.name))
+			row.add_child(buy)
+	# łupy z sakwy, których tu nie sprzedają w ofercie
+	for id in GameState.hero.inventory:
+		if GameState.shop_items(location_id).has(id):
+			continue
+		var it: Dictionary = DataDB.items[id]
+		var pr := ModalLayer.list_row()
+		list.add_child(pr[0])
+		var row: HBoxContainer = pr[1]
+		var l := UiTheme.label("%s (łup) · %s" % [it.name, item_stats(it)], 22)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var eq := UiTheme.make_button("Załóż")
+		eq.pressed.connect(func():
+			GameState.equip_item(id)
+			_go("armory"))
+		row.add_child(eq)
+		var sell := UiTheme.make_button("Sprzedaj · %d zł" % GameState.item_sell_price(id))
+		sell.pressed.connect(func(): _act(GameState.sell_item(id), "Sprzedano: %s" % it.name))
+		row.add_child(sell)
 	button_row([_back_button()])
+
+
+static func item_stats(it: Dictionary) -> String:
+	var parts := []
+	for k in [["attack", "atak +%d"], ["defense", "obrona +%d"], ["hp", "zdrowie +%d"], ["speed", "szybkość %+.1f"],
+			["pistol_attack", "strzał +%d"], ["pistol_range", "zasięg %d"], ["trample", "tratowanie +%d"]]:
+		var v := float(it.get(k[0], 0))
+		if v != 0.0:
+			parts.append(k[1] % (v if k[0] == "speed" else int(v)))
+	if it.has("reload_mult") and float(it.reload_mult) != 1.0:
+		parts.append("tempo cięć %+d%%" % int(round((1.0 - float(it.reload_mult)) * 100)))
+	return ", ".join(parts) if not parts.is_empty() else "podstawowy"
 
 
 # --- targ ---

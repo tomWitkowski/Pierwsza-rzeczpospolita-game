@@ -44,7 +44,7 @@ static func validate(factions: Dictionary, units: Dictionary, locations: Diction
 
 static func validate_battle(battle: Dictionary, units: Dictionary, factions: Dictionary) -> PackedStringArray:
 	var errs := PackedStringArray()
-	for key in ["field", "hero", "combat", "morale", "result", "auto_resolve", "terrain", "map_parties"]:
+	for key in ["field", "hero", "combat", "morale", "result", "auto_resolve", "terrain", "map_parties", "formations", "spacing", "squad", "volley", "flank", "charge_impact", "terrain_mods"]:
 		if not battle.has(key):
 			errs.append("battle.json: brak sekcji %s" % key)
 	var tb: Dictionary = battle.get("test_battle", {})
@@ -58,4 +58,24 @@ static func validate_battle(battle: Dictionary, units: Dictionary, factions: Dic
 		for uid in t.get("units", {}):
 			if not units.has(uid):
 				errs.append("battle.map_parties.%s: nieznana jednostka %s" % [t.get("name", "?"), uid])
+	return errs
+
+
+static func validate_hero(hero: Dictionary, items: Dictionary, companions: Dictionary, locations: Dictionary) -> PackedStringArray:
+	var errs := PackedStringArray()
+	for key in ["start", "attributes", "level_xp", "slots", "loot"]:
+		if not hero.has(key):
+			errs.append("hero.json: brak sekcji %s" % key)
+	for slot in hero.get("start", {}).get("equipment", {}):
+		var id: String = hero.start.equipment[slot]
+		if not items.has(id):
+			errs.append("hero.start.equipment: nieznany przedmiot %s" % id)
+		elif items[id].slot != slot:
+			errs.append("hero.start.equipment: %s nie pasuje do miejsca %s" % [id, slot])
+	for id in items:
+		if not hero.get("slots", {}).has(items[id].get("slot", "")):
+			errs.append("items.json: %s ma nieznane miejsce" % id)
+	for id in companions:
+		if not locations.has(companions[id].get("home", "")):
+			errs.append("companions.json: %s ma nieznane miasto" % id)
 	return errs

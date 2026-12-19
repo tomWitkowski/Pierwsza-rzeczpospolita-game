@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "_comment": "Towarzysze bohatera (postacie zmyślone). Najmowani w karczmie miasta 'home'; jadą w pocztach bohatera. perk: drill (szybsze awanse ludzi), heal (szybsze leczenie rannych), trade (lepsze ceny), scout (szybszy marsz).",
+  "max_hired": 3,
+  "companions": [
+    { "id": "ostroga", "name": "Maciej Ostroga", "title": "fechmistrz", "home": "lwow", "price": 180, "wage": 12, "model": "pancerny",
+      "hp": 150, "attack": 14, "defense": 8, "speed": 8.8, "range": 2.6, "reload": 0.85, "mounted": true,
+      "perk": "drill", "perk_value": 0.25, "story": "Uczył szermierki synów magnackich, póki nie przegrał w kości własnej szkoły." },
+    { "id": "wilczur", "name": "Hryć Wilczur", "title": "zwiadowca", "home": "bialocerkiew", "price": 140, "wage": 10, "model": "jezdziec_kozacki",
+      "hp": 120, "attack": 11, "defense": 5, "speed": 10.0, "range": 2.4, "reload": 0.8, "mounted": true,
+      "perk": "scout", "perk_value": 0.12, "story": "Zna każdy jar między Dnieprem a Bohem i każdą karczmę na szlaku." },
+    { "id": "mirosz", "name": "Jakub Mirosz", "title": "cyrulik", "home": "kamieniec", "price": 160, "wage": 11, "model": "pacholek",
+      "hp": 110, "attack": 8, "defense": 5, "speed": 8.5, "range": 2.4, "reload": 1.0, "mounted": true,
+      "perk": "heal", "perk_value": 0.2, "story": "Studiował w Padwie, a teraz łata rany za strawę i dach nad głową." },
+    { "id": "belza", "name": "Stanisław Bełza", "title": "kwatermistrz", "home": "zbaraz", "price": 150, "wage": 10, "model": "pacholek",
+      "hp": 115, "attack": 9, "defense": 6, "speed": 8.5, "range": 2.4, "reload": 0.95, "mounted": true,
+      "perk": "trade", "perk_value": 0.08, "story": "Były pisarz skarbowy; targuje się tak, że Ormianie płaczą." },
+    { "id": "kulesza", "name": "Adam Kulesza", "title": "towarzysz pancerny", "home": "kijow", "price": 260, "wage": 15, "model": "pancerny",
+      "hp": 175, "attack": 15, "defense": 10, "speed": 8.6, "range": 2.6, "reload": 0.9, "mounted": true,
+      "perk": "drill", "perk_value": 0.15, "story": "Stracił chorągiew pod Żółtymi Wodami i szuka okazji do rewanżu." }
+  ]
+}

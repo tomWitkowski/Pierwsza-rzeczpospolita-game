@@ -2,7 +2,7 @@ class_name SaveFormat
 extends RefCounted
 ## Koperta zapisu z numerem wersji i migracjami. Czysta logika.
 
-const VERSION := 3
+const VERSION := 4
 
 
 static func wrap(state: Dictionary, unix_time: float) -> Dictionary:
@@ -39,6 +39,14 @@ static func migrate(from_version: int, state: Dictionary) -> Dictionary:
 			state["map_parties"] = []
 			state["next_party_id"] = 1
 			state["parties_seeded"] = false
+			return state
+		3:
+			# v4: bohater (atrybuty, ekwipunek), towarzysze, zadania
+			state["hero"] = {}
+			state["companions"] = []
+			state["quests"] = []
+			state["offers"] = {}
+			state["next_quest_id"] = 1
 			return state
 		_:
 			return state

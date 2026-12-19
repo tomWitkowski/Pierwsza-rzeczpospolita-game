@@ -29,8 +29,24 @@ func _shot(name: String) -> void:
 func _run() -> void:
 	for i in 20:
 		await process_frame
-	await _shot("b_start")
 	var sim = battle.sim
+	var ids := []
+	for sq in sim.player_squads():
+		if sq.kind != "hero":
+			ids.append(sq.id)
+	battle.hud.select([ids[0]])
+	for i in 5:
+		await process_frame
+	await _shot("b_deploy")
+	battle.hud.select([])
+	battle.begin()
+	if sim.phase != "battle":
+		printerr("BŁĄD: rozstawienie się nie skończyło")
+		quit(1)
+		return
+	for i in 30:
+		await process_frame
+	await _shot("b_start")
 	sim.set_order("all", "charge")
 	var frames := 0
 	var shot_mid := false
@@ -46,9 +62,19 @@ func _run() -> void:
 			sim.hero_charge()
 		await process_frame
 		frames += 1
-		if not shot_mid and sim.counts(1).x <= 14:
+		if not shot_mid and sim.counts(1).x <= 18:
 			shot_mid = true
 			await _shot("b_fight")
+			battle.hud.select([ids[ids.size() - 1]])
+			for i in 3:
+				await process_frame
+			await _shot("b_command")
+			battle.hud.select([])
+			battle.cam_mode = "overview"
+			for i in 60:
+				await process_frame
+			await _shot("b_overview")
+			battle.cam_mode = "hero"
 	print("wynik: %s po %.1f s gry, klatek %d, średnio %.1f FPS" % [sim.result, sim.time, frames, battle.average_fps()])
 	print("gracz: %s, wróg: %s" % [sim.counts(0), sim.counts(1)])
 	for i in 200:

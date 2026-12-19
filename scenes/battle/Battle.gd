@@ -1,28 +1,32 @@
 extends Node3D
-## Scena bitwy: pole, symulacja (BattleSim), widok (BattleView), kamera
-## podążająca za bohaterem, sterowanie (BattleHUD) i podsumowanie.
-## Kontekst bierze z GameState.pending_battle: "map" (starcie z bandą)
-## albo "test" (potyczka próbna z menu głównego, bez wpływu na grę).
+## Scena bitwy: pole, symulacja (BattleSim), widok (BattleView), kamera, dźwięk,
+## sterowanie (BattleHUD) i podsumowanie. Najpierw rozstawienie (czas stoi,
+## widok z góry na własną strefę), potem bitwa: kamera za bohaterem albo widok
+## dowódcy (przycisk z chorągiewką). Zaznaczenie oddziału zwalnia czas.
+## Kontekst z GameState.pending_battle: "map" (starcie z bandą) albo "test".
 
 const PITCH := deg_to_rad(57.0)
 const MIN_DIST := 13.0
-const MAX_DIST := 36.0
+const MAX_DIST := 70.0
 
 var sim: BattleSim
 var view: BattleView
 var field: BattleField
 var hud: BattleHUD
+var audio: BattleAudio
 var camera: Camera3D
 var summary: BattleSummary
 var pause_menu: ModalLayer
 var ctx: Dictionary
 var rng := RandomNumberGenerator.new()
 var title := ""
-var cam_dist := 24.0
+var cam_mode := "hero"            # hero / overview
+var cam_dist := 26.0
+var overview_dist := 44.0
 var _cam_target := Vector3.ZERO
+var _shake := 0.0
 var _end_t := -1.0
 var _done := false
-var _keys_attack := false
 var fps_samples: Array = []
 
 
@@ -34,11 +38,15 @@ func _ready() -> void:
 	var b := DataDB.battle
 	var player_units: Dictionary
 	var enemy_units: Dictionary = ctx.get("enemy_units", {})
+	var hero_stats := {}
+	var companions := []
 	if ctx.source == "test":
 		player_units = b.test_battle.player
 	else:
 		player_units = GameState.party
-	title = "%s · %d na %d" % [ctx.get("enemy_name", "Bitwa"), mini(_n(player_units), int(b.max_per_side)) + 1, mini(_n(enemy_units), int(b.max_per_side))]
+		hero_stats = GameState.hero_battle_stats()
+		companions = GameState.battle_companions()
+	title = ctx.get("enemy_name", "Bitwa")
 
 	_environment()
 	field = BattleField.new()
@@ -46,7 +54,10 @@ func _ready() -> void:
 	field.build(b, ctx.get("terrain", "steppe"), rng)
 
 	sim = BattleSim.new()
-	sim.setup(player_units, enemy_units, DataDB.units, b, rng, GameState.morale if ctx.source == "map" else 70, true, field.obstacles)
+	var enemy_form := "loose" if ctx.get("enemy_faction", "") == "bandy" else "line"
+	sim.setup(player_units, enemy_units, DataDB.units, b, rng, (GameState.morale + int(Hero.battle_morale_bonus(GameState.hero, DataDB.hero))) if ctx.source == "map" else 70, true,
+		field.obstacles, hero_stats, companions, enemy_form)
+	sim.phase = "deploy"
 
 	var pf := DataDB.get_faction(GameState.player_faction if ctx.source == "map" else "rp")
 	var ef := DataDB.get_faction(ctx.get("enemy_faction", "bandy"))
@@ -55,29 +66,40 @@ func _ready() -> void:
 		[Color(ef.get("color", "#4a4a4a")), Color(ef.get("secondary_color", "#8c6a3f"))],
 	]
 	view = BattleView.new()
+	view.field = field
 	add_child(view)
 	view.build(sim, colors)
 	view.show_hp_bars = Settings.get_value("hp_bars", true)
 
 	camera = Camera3D.new()
 	camera.fov = 50.0
-	camera.far = 400.0
+	camera.far = 500.0
 	add_child(camera)
 	view.camera = camera
-	_cam_target = Vector3(sim.hero.pos.x, 0, sim.hero.pos.y - 14.0)
-	_apply_camera(1.0)
+	_cam_target = _deploy_center()
+	_apply_camera()
+
+	audio = BattleAudio.new()
+	add_child(audio)
+	audio.setup(b.get("audio", {}), float(Settings.get_value("volume", 0.8)))
 
 	hud = BattleHUD.new()
 	add_child(hud)
-	hud.attack_changed.connect(func(h): sim.hero_attack_held = h)
-	hud.shoot_pressed.connect(sim.hero_shoot)
+	hud.side_colors = [colors[0][0], colors[1][0]]
+	hud.setup(sim)
+	hud.set_deploy(true)
+	hud.power_pressed.connect(sim.hero_power_strike)
+	hud.shoot_pressed.connect(func():
+		if not sim.hero_shoot():
+			EventBus.notify.emit("Brak celu w zasięgu pistoletu", "info"))
 	hud.charge_pressed.connect(sim.hero_charge)
-	hud.order_given.connect(_on_order)
-	hud.fire_toggled.connect(func(on):
-		sim.fire_at_will = on
-		EventBus.notify.emit("Strzelcy: " + ("ognia według uznania!" if on else "wstrzymać ogień!"), "info"))
 	hud.menu_pressed.connect(_open_pause)
-	hud.zoom_by.connect(func(f): cam_dist = clampf(cam_dist / f, MIN_DIST, MAX_DIST))
+	hud.view_pressed.connect(_toggle_view)
+	hud.begin_pressed.connect(begin)
+	hud.zoom_by.connect(_zoom)
+	hud.command.connect(_on_command)
+	hud.ground_tapped.connect(_on_ground_tap)
+	hud.enemy_tapped.connect(_on_enemy_tap)
 	var toasts := Toasts.new()
 	toasts.top_margin = 96.0
 	add_child(toasts)
@@ -86,109 +108,253 @@ func _ready() -> void:
 	add_child(summary)
 	summary.done.connect(_leave)
 	_build_pause()
-	EventBus.notify.emit("Trzymać szyk! Rozkazy wydajesz na dole ekranu.", "info")
+	EventBus.notify.emit("Rozstaw chorągwie i wybierz szyk. Potem: Do boju!", "info")
 
 
 static func test_context() -> Dictionary:
 	var tb: Dictionary = DataDB.battle.test_battle
 	return { "source": "test", "enemy_name": tb.get("enemy_name", "Potyczka"), "enemy_faction": tb.get("enemy_faction", "kozacy"),
-		"enemy_units": tb.enemy, "terrain": "steppe" }
+		"enemy_units": tb.enemy, "terrain": ["steppe", "forest", "village"][randi() % 3] }
 
 
-static func _n(d: Dictionary) -> int:
-	var n := 0
-	for k in d:
-		n += int(d[k])
-	return n
+func _deploy_center() -> Vector3:
+	var z := float(DataDB.battle.field.deploy_gap) * 0.5 + 2.0
+	return Vector3(0, 0, z - 6.0)
 
 
 func _environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("b9c3c8")
+	env.background_color = Color("aebfcc")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("c9cfd6")
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.08
 	env.fog_enabled = true
-	env.fog_light_color = Color("b9c3c8")
-	env.fog_density = 0.0022
+	env.fog_light_color = Color("b4c2cc")
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.1
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(35), 0)
-	sun.light_color = Color("fff1d8")
-	sun.light_energy = 1.15
+	sun.rotation = Vector3(deg_to_rad(-48), deg_to_rad(30), 0)
+	sun.light_color = Color("ffeccc")
+	sun.light_energy = 1.2
 	sun.shadow_enabled = false
 	add_child(sun)
+
+
+## Koniec rozstawienia: zaczyna się bitwa.
+func begin() -> void:
+	if sim.phase != "deploy":
+		return
+	sim.start_battle()
+	hud.set_deploy(false)
+	hud.select([])
+	cam_mode = "hero"
+	audio.play("shout", sim.hero.pos if sim.hero else Vector2.ZERO)
+	EventBus.notify.emit("Do boju! Zaznacz chorągiew, by wydać jej rozkaz.", "good")
 
 
 func _process(delta: float) -> void:
 	fps_samples.append(delta)
 	if fps_samples.size() > 240:
 		fps_samples.pop_front()
-	if not pause_menu.visible:
+	if not pause_menu.visible and sim.phase == "battle":
 		var input := hud.joystick
 		var k := Vector2(
 			float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 			float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 		if k.length() > 0.0:
 			input = k.normalized()
-		# ekran: w górę = -z świata (kamera patrzy na północ)
-		sim.hero_input = input
-		var space := Input.is_key_pressed(KEY_SPACE)
-		if space != _keys_attack:
-			_keys_attack = space
-			sim.hero_attack_held = space
-		var dt := minf(delta, 0.1)
+		sim.hero_input = input     # ekran: w górę = -z świata (kamera patrzy na północ)
+		var scale := 1.0
+		if not hud.selected.is_empty():
+			scale = float(DataDB.battle.get("slowmo", 0.3))
+		if sim.result != "":
+			scale = 0.35
+		var dt := minf(delta, 0.1) * scale
 		var steps := 2 if dt > 1.0 / 40.0 else 1
 		for i in steps:
 			sim.step(dt / steps)
 	view.update(delta)
+	audio.listener = Vector2(_cam_target.x, _cam_target.z)
+	audio.on_events(view.frame_events)
+	_shake = maxf(_shake, view.shake)
+	view.shake = 0.0
 	_follow_camera(delta)
-	hud.refresh(sim, title)
+	_update_markers()
+	hud.refresh(sim, title, _banner_screen())
 	if sim.result != "" and not _done:
 		if _end_t < 0.0:
 			_end_t = 0.0
+			hud.select([])
 			EventBus.notify.emit("Wróg rozbity!" if sim.result == "win" else "Padłeś! Bitwa przegrana.", "good" if sim.result == "win" else "bad")
 		_end_t += delta
-		if _end_t > 1.8:
+		if _end_t > 2.2:
 			_finish()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_F: sim.hero_shoot()
-			KEY_SHIFT, KEY_C: sim.hero_charge()
-			KEY_ESCAPE: _open_pause()
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	match event.keycode:
+		KEY_SPACE: sim.hero_power_strike()
+		KEY_F: sim.hero_shoot()
+		KEY_SHIFT, KEY_C: sim.hero_charge()
+		KEY_TAB: _toggle_view()
+		KEY_ENTER: begin()
+		KEY_ESCAPE: _open_pause()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			var ids := sim.player_squads().filter(func(s): return s.kind != "hero").map(func(s): return s.id)
+			var i: int = event.keycode - KEY_1
+			if i < ids.size():
+				hud.select([ids[i]])
+		KEY_0: hud.select([])
+
+
+func _toggle_view() -> void:
+	cam_mode = "overview" if cam_mode == "hero" else "hero"
+	EventBus.notify.emit("Widok dowódcy" if cam_mode == "overview" else "Widok za bohaterem", "info")
+
+
+func _zoom(f: float) -> void:
+	if cam_mode == "overview" or sim.phase == "deploy":
+		overview_dist = clampf(overview_dist / f, 30.0, MAX_DIST)
+	else:
+		cam_dist = clampf(cam_dist / f, MIN_DIST, 40.0)
 
 
 func _follow_camera(delta: float) -> void:
-	if sim.hero:
-		var h := Vector3(sim.hero.pos.x, 0, sim.hero.pos.y)
-		# patrzymy trochę przed bohatera, w stronę wroga
-		var ahead := h + Vector3(0, 0, -5.0)
-		_cam_target = _cam_target.lerp(ahead, clampf(delta * 3.0, 0.0, 1.0))
-	_apply_camera(clampf(delta * 6.0, 0.0, 1.0))
+	var want := _cam_target
+	if sim.phase == "deploy":
+		want = _deploy_center()
+	elif cam_mode == "overview":
+		var s := Vector2.ZERO
+		var n := 0
+		for u in sim.units:
+			if u.alive():
+				s += u.pos
+				n += 1
+		var c := s / maxf(n, 1)
+		want = Vector3(c.x * 0.6, 0, c.y + 4.0)
+	elif sim.hero:
+		var h := sim.hero
+		var ahead: Vector2 = h.pos + h.vel * 0.6 + Vector2(0, -4.0)
+		want = Vector3(ahead.x, field.height_at(h.pos) * 0.5, ahead.y)
+	_cam_target = _cam_target.lerp(want, clampf(delta * 3.0, 0.0, 1.0))
+	_shake = maxf(0.0, _shake - delta * 1.2)
+	_apply_camera()
 
 
-func _apply_camera(_t: float) -> void:
-	var off := Vector3(0, sin(PITCH), cos(PITCH)) * cam_dist
-	camera.position = _cam_target + off
-	camera.look_at(_cam_target, Vector3.UP)
+func _apply_camera() -> void:
+	var dist := cam_dist if (cam_mode == "hero" and sim.phase == "battle") else overview_dist
+	var pitch := PITCH if dist < 40.0 else deg_to_rad(62.0)
+	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
+	var jitter := Vector3.ZERO
+	if _shake > 0.0:
+		jitter = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.6
+	camera.position = _cam_target + off + jitter
+	camera.look_at(_cam_target + jitter, Vector3.UP)
 
 
-func _on_order(group: String, order: String) -> void:
-	sim.set_order(group, order)
-	var who: String = BattleHUD.GROUP_NAMES[group]
-	var what: String = { "follow": "za mną!", "hold": "trzymać pozycję!", "charge": "szarża!" }[order]
-	EventBus.notify.emit("%s: %s" % [who, what], "info")
+## Pozycje chorągwi na ekranie (do rysowania i dotykania w HUD).
+func _banner_screen() -> Array:
+	var out := []
+	for sq in sim.squads:
+		if sq.kind == "hero":
+			continue
+		var n: int = sq.count_alive()
+		var c: Vector2 = sq.center()
+		var w := Vector3(c.x, field.height_at(c) + 4.6, c.y)
+		var vis: bool = n > 0 and not camera.is_position_behind(w)
+		var p := camera.unproject_position(w)
+		out.append({ "id": sq.id, "side": sq.side, "pos": p, "kind": sq.kind, "morale": sq.morale(),
+			"routed": sq.routed, "visible": vis and (not sq.routed or sq.side == BattleSim.PLAYER) })
+	return out
+
+
+func _update_markers() -> void:
+	var pts := []
+	for id in hud.selected:
+		var sq: BattleSim.Squad = sim.squads[id]
+		if sq.order == "move" or sim.phase == "deploy":
+			pts.append(sq.target_pos)
+	view.set_markers(pts)
+
+
+func _screen_to_ground(screen: Vector2) -> Vector2:
+	var from := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	var h := 0.0
+	var hit := Vector3.ZERO
+	for i in 3:
+		if absf(dir.y) < 0.001:
+			break
+		var t := (h - from.y) / dir.y
+		hit = from + dir * t
+		h = field.height_at(Vector2(hit.x, hit.z))
+	return Vector2(hit.x, hit.z)
+
+
+func _selected_squads() -> Array:
+	return hud.selected.map(func(i): return sim.squads[i]).filter(func(s): return s.is_active())
+
+
+func _on_ground_tap(screen: Vector2) -> void:
+	var sqs := _selected_squads()
+	if sqs.is_empty():
+		return
+	var p := _screen_to_ground(screen)
+	# kilka oddziałów: zachowują wzajemny układ
+	var mid := Vector2.ZERO
+	for sq in sqs:
+		mid += sq.pos
+	mid /= sqs.size()
+	for sq in sqs:
+		sim.order_move(sq, p + (sq.pos - mid) if sqs.size() > 1 else p)
+	audio.play("shout", p, -10.0)
+
+
+func _on_enemy_tap(squad_id: int) -> void:
+	var target: BattleSim.Squad = sim.squads[squad_id]
+	for sq in _selected_squads():
+		sim.order_attack(sq, target)
+	EventBus.notify.emit("Na nich! Cel: " + target.name.to_lower(), "info")
+
+
+func _on_command(kind: String, arg: String) -> void:
+	var sqs := _selected_squads()
+	if sqs.is_empty():
+		return
+	match kind:
+		"formation":
+			for sq in sqs:
+				sim.set_formation(sq, arg)
+			EventBus.notify.emit("Szyk: " + str(DataDB.battle.formations[arg].name), "info")
+		"order":
+			for sq in sqs:
+				match arg:
+					"hold": sim.order_hold(sq)
+					"follow": sim.order_follow(sq)
+					"charge": sim.order_charge(sq)
+			EventBus.notify.emit({ "hold": "Trzymać pozycję!", "follow": "Za mną!", "charge": "Szarża!" }[arg], "info")
+			if arg == "charge":
+				audio.play("shout", sqs[0].center())
+				hud.select([])
+		"fire":
+			var next := ""
+			for sq in sqs:
+				if sq.kind == "ranged":
+					next = { "free": "volley", "volley": "hold", "hold": "free" }[sq.fire_mode] if next == "" else next
+					sim.set_fire(sq, next)
+			if next != "":
+				EventBus.notify.emit({ "free": "Ognia według uznania!", "volley": "Strzelać salwą na rozkaz!", "hold": "Wstrzymać ogień!" }[next], "info")
 
 
 func _build_pause() -> void:
@@ -203,6 +369,7 @@ func _open_pause() -> void:
 	hud.blocked = true
 	pause_menu.clear_body()
 	pause_menu.header("Pauza", "Narada", 48)
+	pause_menu.text("Lewa strona ekranu: jazda bohaterem. Bohater sam tnie wrogów przed sobą.\nKarta lub chorągiew: zaznacz oddział (czas zwalnia), potem dotknij ziemi albo wrogiej chorągwi.\nSzyk klin: silna szarża. Linia: trzyma przed jazdą. Luźny: mniej strat od kul.", 18)
 	var resume := UiTheme.make_button("Wznów bitwę", 0, true)
 	resume.pressed.connect(func():
 		pause_menu.close()
@@ -216,8 +383,9 @@ func _open_pause() -> void:
 	var retreat := UiTheme.make_button("Odwrót (przegrana)")
 	retreat.pressed.connect(func():
 		pause_menu.close()
+		sim.phase = "battle"
 		sim.result = "loss"
-		_end_t = 1.8)
+		_end_t = 2.2)
 	pause_menu.button_row([retreat])
 	pause_menu.open_anim()
 
