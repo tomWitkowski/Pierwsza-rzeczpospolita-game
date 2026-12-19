@@ -22,7 +22,7 @@ Wszystkie liczby balansu są w `data/*.json`, nie w kodzie.
 - Godot 4.8 stable (w `PATH` jako `godot` albo zmienna `GODOT`)
 - Szablony eksportu Godota 4.8 (`~/.local/share/godot/export_templates/4.8.stable/`)
 - JDK 17 lub nowszy
-- Android SDK z `platform-tools` i `build-tools` (np. 35.0.1), ścieżka w `ANDROID_HOME`
+- Android SDK z `platform-tools` i `build-tools` 36.1.0 (tej wersji wymaga Godot 4.8), ścieżka w `ANDROID_HOME`
 - Debug keystore `~/.android/debug.keystore`. Skrypt podaje polecenie `keytool`, jeśli go brakuje.
 
 ```

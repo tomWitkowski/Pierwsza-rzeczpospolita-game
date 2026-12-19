@@ -15,7 +15,7 @@ missing=()
 command -v "$GODOT" >/dev/null || missing+=("Godot 4.8 (https://godotengine.org/download) w PATH albo zmienna GODOT")
 [ -f "$TPL_DIR/android_debug.apk" ] || missing+=("szablony eksportu Godota $VER w $TPL_DIR (Godot_v*_export_templates.tpz)")
 [ -d "$ANDROID_HOME/platform-tools" ] || missing+=("Android SDK platform-tools w $ANDROID_HOME (sdkmanager 'platform-tools')")
-ls "$ANDROID_HOME"/build-tools/*/apksigner >/dev/null 2>&1 || missing+=("Android SDK build-tools w $ANDROID_HOME (sdkmanager 'build-tools;35.0.1')")
+ls "$ANDROID_HOME"/build-tools/*/apksigner >/dev/null 2>&1 || missing+=("Android SDK build-tools w $ANDROID_HOME (sdkmanager 'build-tools;36.1.0')")
 command -v keytool >/dev/null || missing+=("JDK 17+ (keytool, java)")
 [ -f "$KEYSTORE" ] || missing+=("debug keystore: keytool -genkeypair -keystore $KEYSTORE -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'")
 
@@ -31,7 +31,26 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_USER="${GODOT_ANDROID_KEYSTORE_DEBUG_USER:-a
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="${GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD:-android}"
 
 mkdir -p build
-# Godot bierze ścieżkę SDK z ustawień edytora; ustawiamy ją jawnie.
+# Godot bierze ścieżki SDK, JDK i keystore z ustawień edytora, nie ze zmiennych
+# środowiskowych. Tworzymy plik ustawień (pierwsze uruchomienie) i wpisujemy ścieżki.
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
+CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
+SETTINGS="$(ls "$CFG_DIR"/editor_settings-4*.tres 2>/dev/null | sort -V | tail -1 || true)"
+if [ -n "$SETTINGS" ]; then
+  JAVA_DIR="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
+  set_editor() {
+    local key="$1" val="$2"
+    if grep -q "^$key = " "$SETTINGS"; then
+      sed -i "s|^$key = .*|$key = \"$val\"|" "$SETTINGS"
+    else
+      echo "$key = \"$val\"" >> "$SETTINGS"
+    fi
+  }
+  set_editor export/android/android_sdk_path "$ANDROID_HOME"
+  set_editor export/android/java_sdk_path "$JAVA_DIR"
+  set_editor export/android/debug_keystore "$KEYSTORE"
+  set_editor export/android/debug_keystore_user "$GODOT_ANDROID_KEYSTORE_DEBUG_USER"
+  set_editor export/android/debug_keystore_pass "$GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD"
+fi
 "$GODOT" --headless --path . --export-debug "Android" build/pod_choragwia.apk
 ls -lh build/pod_choragwia.apk
