@@ -1,126 +1,89 @@
 class_name TerrainBuilder
 extends RefCounted
-## Buduje stylizowany teren mapy z prostych siatek: ląd (kolory wierzchołków),
-## morze, rzeki i lasy (MultiMesh). Wszystko generowane w kodzie, bez assetów.
-
-const MARGIN := 40.0
-const NORTH_GREEN := Color("6f8f4a")
-const SOUTH_STEPPE := Color("b9a75e")
-const OUTSIDE_TINT := Color(0.72, 0.68, 0.62)
-const SEA := Color("2f5f7f")
-const RIVER := Color("3f7fa6")
-const FOREST := Color("2f5a2c")
+## Buduje stylizowany teren mapy: siatkę wzgórz z shaderem, animowaną wodę
+## i lasy (sosny i drzewa liściaste przez MultiMesh). Bez zewnętrznych assetów.
 
 
-static func build(geo: MapGeo, data: Dictionary, avoid: Array[Vector2]) -> Node3D:
+static func build(field: TerrainField, data: Dictionary, avoid: Array[Vector2]) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Terrain"
-	root.add_child(_sea(geo))
-	root.add_child(_land(geo))
-	root.add_child(_rivers(geo))
-	root.add_child(_forests(geo, data.get("forests", {}), avoid))
+	var noise := _noise_texture(false)
+	var waves := _noise_texture(true)
+	var bounds := Vector4(field.geo.min_x, field.geo.min_z, field.geo.max_x, field.geo.max_z)
+
+	var ground := MeshInstance3D.new()
+	ground.name = "Ground"
+	ground.mesh = field.build_mesh()
+	var gmat := ShaderMaterial.new()
+	gmat.shader = load("res://shaders/terrain.gdshader")
+	gmat.set_shader_parameter("noise_tex", noise)
+	gmat.set_shader_parameter("bounds", bounds)
+	gmat.set_shader_parameter("mask_tex", field.mask_texture)
+	gmat.set_shader_parameter("mask_origin", field.origin)
+	gmat.set_shader_parameter("mask_size", field.extent)
+	ground.material_override = gmat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ground)
+
+	var water := MeshInstance3D.new()
+	water.name = "Water"
+	var plane := PlaneMesh.new()
+	plane.size = field.extent
+	water.mesh = plane
+	water.position = Vector3(field.origin.x + field.extent.x * 0.5, TerrainField.WATER_LEVEL, field.origin.y + field.extent.y * 0.5)
+	var wmat := ShaderMaterial.new()
+	wmat.shader = load("res://shaders/water.gdshader")
+	wmat.set_shader_parameter("mask_tex", field.mask_texture)
+	wmat.set_shader_parameter("noise_tex", noise)
+	wmat.set_shader_parameter("wave_normal", waves)
+	wmat.set_shader_parameter("mask_origin", field.origin)
+	wmat.set_shader_parameter("mask_size", field.extent)
+	wmat.set_shader_parameter("bounds", bounds)
+	water.material_override = wmat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(water)
+
+	for f in _forests(field, data.get("forests", {}), avoid):
+		root.add_child(f)
 	return root
 
 
-static func _unshaded_vertex_color() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	return m
+static func _noise_texture(normal_map: bool) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.seed = 31 if normal_map else 5
+	n.frequency = 0.02 if normal_map else 0.012
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = 256
+	t.height = 256
+	t.seamless = true
+	t.noise = n
+	t.as_normal_map = normal_map
+	t.bump_strength = 4.0
+	t.generate_mipmaps = true
+	return t
 
 
-static func _sea(geo: MapGeo) -> MeshInstance3D:
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(geo.max_x - geo.min_x + MARGIN * 2, geo.max_z - geo.min_z + MARGIN * 2)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = SEA
-	mesh.material = mat
-	var mi := MeshInstance3D.new()
-	mi.name = "Sea"
-	mi.mesh = mesh
-	mi.position = Vector3((geo.min_x + geo.max_x) * 0.5, -0.05, (geo.min_z + geo.max_z) * 0.5)
-	return mi
+# --- lasy ---
+
+static func _pine_mesh() -> ArrayMesh:
+	var b := MeshBuilder.new()
+	b.cylinder(0.06, 0.35, Color("5b3d24"), Vector3(0, 0.17, 0), -1.0, 5)
+	b.cone(0.38, 0.65, Color("2c5a33"), Vector3(0, 0.6, 0), 7)
+	b.cone(0.28, 0.55, Color("356a3a"), Vector3(0, 0.95, 0), 7)
+	return b.commit()
 
 
-static func _land(geo: MapGeo) -> MeshInstance3D:
-	var noise := FastNoiseLite.new()
-	noise.seed = 7
-	noise.frequency = 0.06
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var x0 := floorf(geo.min_x - MARGIN)
-	var z0 := floorf(geo.min_z - MARGIN)
-	var x1 := ceilf(geo.max_x + MARGIN)
-	var z1 := ceilf(geo.max_z + MARGIN)
-	var span := geo.max_z - geo.min_z
-	var z := z0
-	while z < z1:
-		var x := x0
-		while x < x1:
-			var cx := x + 0.5
-			var cz := z + 0.5
-			if geo.is_land_geo(cx, cz):
-				var t := clampf((cz - geo.min_z) / span, 0.0, 1.0)
-				var c := NORTH_GREEN.lerp(SOUTH_STEPPE, smoothstep(0.15, 0.85, t))
-				c = c.lightened(noise.get_noise_2d(cx, cz) * 0.12)
-				if not geo.in_bounds(cx, cz):
-					c *= OUTSIDE_TINT
-				st.set_color(c)
-				st.add_vertex(Vector3(x, 0, z))
-				st.add_vertex(Vector3(x + 1, 0, z))
-				st.add_vertex(Vector3(x + 1, 0, z + 1))
-				st.add_vertex(Vector3(x, 0, z))
-				st.add_vertex(Vector3(x + 1, 0, z + 1))
-				st.add_vertex(Vector3(x, 0, z + 1))
-			x += 1.0
-		z += 1.0
-	st.set_material(_unshaded_vertex_color())
-	var mi := MeshInstance3D.new()
-	mi.name = "Land"
-	mi.mesh = st.commit()
-	return mi
+static func _leafy_mesh() -> ArrayMesh:
+	var b := MeshBuilder.new()
+	b.cylinder(0.07, 0.4, Color("5b3d24"), Vector3(0, 0.2, 0), -1.0, 5)
+	b.sphere(0.36, Color("4f7a35"), Vector3(0, 0.62, 0), 7, 0.85)
+	b.sphere(0.24, Color("5d8a3d"), Vector3(0.14, 0.82, 0.05), 6, 0.9)
+	return b.commit()
 
 
-static func _rivers(geo: MapGeo) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in geo.rivers:
-		var pts: PackedVector2Array = r.points
-		var half: float = r.width * 0.5
-		for i in range(1, pts.size()):
-			var a := pts[i - 1]
-			var b := pts[i]
-			# rzeka poszerza się ku ujściu
-			var wa := half * lerpf(0.6, 1.4, float(i - 1) / pts.size())
-			var wb := half * lerpf(0.6, 1.4, float(i) / pts.size())
-			var n := (b - a).orthogonal().normalized()
-			var quad := [a + n * wa, a - n * wa, b - n * wb, b + n * wb]
-			for idx in [0, 1, 2, 0, 2, 3]:
-				st.set_color(RIVER)
-				st.add_vertex(Vector3(quad[idx].x, 0.03, quad[idx].y))
-			# okrągłe złącze, żeby nie było szczelin na zakrętach
-			_disc(st, b, wb, 0.03)
-	var mat := _unshaded_vertex_color()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	var mi := MeshInstance3D.new()
-	mi.name = "Rivers"
-	mi.mesh = st.commit()
-	return mi
-
-
-static func _disc(st: SurfaceTool, c: Vector2, r: float, y: float) -> void:
-	var seg := 8
-	for i in seg:
-		var a0 := TAU * i / seg
-		var a1 := TAU * (i + 1) / seg
-		for p in [c, c + Vector2(cos(a1), sin(a1)) * r, c + Vector2(cos(a0), sin(a0)) * r]:
-			st.set_color(RIVER)
-			st.add_vertex(Vector3(p.x, y, p.y))
-
-
-static func _forests(geo: MapGeo, cfg: Dictionary, avoid: Array[Vector2]) -> MultiMeshInstance3D:
+static func _forests(field: TerrainField, cfg: Dictionary, avoid: Array[Vector2]) -> Array[MultiMeshInstance3D]:
+	var geo := field.geo
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(cfg.get("seed", 1))
 	var clusters := int(cfg.get("clusters", 50))
@@ -128,46 +91,52 @@ static func _forests(geo: MapGeo, cfg: Dictionary, avoid: Array[Vector2]) -> Mul
 	var rad: Array = cfg.get("cluster_radius", [1.0, 3.0])
 	var bias := float(cfg.get("north_bias", 0.5))
 	var keep := float(cfg.get("keep_away_from_locations", 3.0))
-	var transforms: Array[Transform3D] = []
-	var colors: Array[Color] = []
+	var pines: Array[Transform3D] = []
+	var leafy: Array[Transform3D] = []
+	var pine_cols: Array[Color] = []
+	var leafy_cols: Array[Color] = []
 	var attempts := 0
 	var made := 0
-	while made < clusters and attempts < clusters * 50:
+	while made < clusters and attempts < clusters * 60:
 		attempts += 1
 		var c := Vector2(rng.randf_range(geo.min_x, geo.max_x), rng.randf_range(geo.min_z, geo.max_z))
 		var south := (c.y - geo.min_z) / (geo.max_z - geo.min_z)
-		if rng.randf() < south * bias * 1.4 or not geo.is_land(c.x, c.y) or _near(c, avoid, keep):
+		if rng.randf() < south * bias * 1.4 or not field.is_dry(c.x, c.y) or _near(c, avoid, keep):
 			continue
 		made += 1
 		var r := rng.randf_range(rad[0], rad[1])
+		# na północy więcej sosen, na południu drzew liściastych
+		var pine_share := lerpf(0.75, 0.2, south)
 		for i in rng.randi_range(per[0], per[1]):
 			var p := c + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * r
-			if not geo.is_land(p.x, p.y) or _near(p, avoid, keep * 0.7):
+			if not field.is_dry(p.x, p.y) or _near(p, avoid, keep * 0.7):
 				continue
-			var s := rng.randf_range(0.7, 1.3)
-			var basis := Basis.from_scale(Vector3(s, s * rng.randf_range(0.9, 1.4), s))
-			transforms.append(Transform3D(basis, Vector3(p.x, 0.55 * basis.y.y, p.y)))
-			colors.append(FOREST.lightened(rng.randf_range(-0.15, 0.15)))
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.4
-	cone.height = 1.1
-	cone.radial_segments = 6
-	cone.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	cone.material = mat
+			var s := rng.randf_range(0.75, 1.35)
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.3), s))
+			var xf := Transform3D(basis, Vector3(p.x, field.height_at(p.x, p.y) - 0.03, p.y))
+			var tint := Color(1, 1, 1).darkened(rng.randf_range(0.0, 0.25))
+			if rng.randf() < pine_share:
+				pines.append(xf)
+				pine_cols.append(tint)
+			else:
+				leafy.append(xf)
+				leafy_cols.append(tint)
+	return [_multimesh(_pine_mesh(), pines, pine_cols, "Pines"), _multimesh(_leafy_mesh(), leafy, leafy_cols, "LeafyTrees")]
+
+
+static func _multimesh(mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color], node_name: String) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = cone
-	mm.instance_count = transforms.size()
-	for i in transforms.size():
-		mm.set_instance_transform(i, transforms[i])
-		mm.set_instance_color(i, colors[i])
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, cols[i])
 	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Forests"
+	mmi.name = node_name
 	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mmi
 
 

@@ -1,13 +1,16 @@
 extends Node3D
-## Mapa strategiczna: teren, miejsca, oddział gracza, kamera dotykowa i czas.
+## Mapa strategiczna: sceneria, oddział gracza, trasa marszu, kamera dotykowa,
+## upływ czasu z porą dnia.
 
-const LocationScene := preload("res://scenes/world_map/Location.tscn")
 const PartyScene := preload("res://scenes/world_map/Party.tscn")
 const TAP_MAX_MOVE := 14.0      # px: większy ruch palca to przeciąganie, nie tap
 const TAP_MAX_TIME := 0.45      # s
-const LOCATION_TAP_PX := 70.0
+const LOCATION_TAP_PX := 80.0
+const ROUTE_SPACING := 0.7
 
+var scenery: MapScenery
 var geo: MapGeo
+var field: TerrainField
 var rig: CameraRig
 var party: Node3D
 var hud: MapHUD
@@ -16,24 +19,25 @@ var nav_map: RID
 var follow_party := true
 var locations: Array[Node3D] = []
 
-var _touches := {}               # index -> pozycja
+var _touches := {}
 var _tap_start := Vector2.ZERO
 var _tap_time := 0.0
 var _tap_moved := 0.0
 var _pinch_dist := 0.0
-var _marker: MeshInstance3D
+var _ring: MeshInstance3D
+var _route: MultiMeshInstance3D
+var _route_total := 0
 
 
 func _ready() -> void:
 	if not GameState.in_game:
 		GameState.new_game()
-	geo = MapGeo.new(DataDB.map)
-	_build_environment()
-
-	var avoid: Array[Vector2] = []
-	for l in DataDB.locations.values():
-		avoid.append(Vector2(l.x, l.z))
-	add_child(TerrainBuilder.build(geo, DataDB.map, avoid))
+	scenery = MapScenery.new()
+	add_child(scenery)
+	scenery.build()
+	geo = scenery.geo
+	field = scenery.field
+	locations = scenery.locations
 
 	var region := NavigationRegion3D.new()
 	region.navigation_mesh = NavMeshBuilder.build(geo)
@@ -41,25 +45,23 @@ func _ready() -> void:
 	nav_map = get_world_3d().navigation_map
 	NavigationServer3D.map_set_cell_size(nav_map, region.navigation_mesh.cell_size)
 
-	for l in DataDB.locations.values():
-		var node: Node3D = LocationScene.instantiate()
-		node.setup(l)
-		add_child(node)
-		locations.append(node)
-
-	_marker = Shapes.cylinder(0.35, 0.05, Color(1, 0.9, 0.5), Vector3.ZERO, -1.0, 12)
-	_marker.visible = false
-	add_child(_marker)
+	_ring = Decor.target_ring(1.1)
+	_ring.visible = false
+	add_child(_ring)
+	_route = _make_route()
+	add_child(_route)
 
 	party = PartyScene.instantiate()
+	party.field = field
 	add_child(party)
 	party.arrived.connect(_on_party_arrived)
 	party.started_moving.connect(_on_party_started)
 
 	rig = CameraRig.new()
 	rig.bounds = Rect2(geo.min_x, geo.min_z, geo.max_x - geo.min_x, geo.max_z - geo.min_z)
+	rig.ground_height = field.height_at
 	add_child(rig)
-	rig.look_at_point(party.position)
+	rig.look_at_point(party.position, true)
 	rig.zoom_changed.connect(_on_zoom_changed)
 	_on_zoom_changed(rig.distance)
 
@@ -75,31 +77,17 @@ func _ready() -> void:
 	town_menu.leave_pressed.connect(_on_leave_town)
 
 	EventBus.day_passed.connect(func(_d): hud.refresh())
+	scenery.set_time_of_day(GameState.hours)
 	if GameState.current_location != "":
 		town_menu.open(GameState.current_location)
 	_update_status()
 
 
-func _build_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("2a2420")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.72, 0.68)
-	env.ambient_light_energy = 0.6
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 1.0
-	sun.shadow_enabled = false
-	add_child(sun)
-
-
 func _process(_delta: float) -> void:
 	if party.is_moving():
 		hud.refresh()
+		scenery.set_time_of_day(GameState.hours)
+		_update_route_progress()
 		if follow_party:
 			rig.look_at_point(party.position)
 
@@ -107,6 +95,55 @@ func _process(_delta: float) -> void:
 func _on_zoom_changed(distance: float) -> void:
 	for l in locations:
 		l.update_label(distance)
+
+
+# --- trasa marszu ---
+
+func _make_route() -> MultiMeshInstance3D:
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.12
+	disc.bottom_radius = 0.12
+	disc.height = 0.04
+	disc.radial_segments = 8
+	disc.rings = 1
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.86, 0.5)
+	disc.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = disc
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
+
+
+## Kropki co ROUTE_SPACING od celu wstecz, więc ubywają od strony oddziału.
+func _show_route(path: PackedVector3Array) -> void:
+	var pts: Array[Vector3] = []
+	var carry := 0.0
+	for i in range(path.size() - 1, 0, -1):
+		var a := path[i]
+		var b := path[i - 1]
+		var seg := Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
+		var d := carry
+		while d < seg:
+			var p := a.lerp(b, d / seg)
+			pts.append(Vector3(p.x, maxf(field.height_at(p.x, p.z), TerrainField.WATER_LEVEL) + 0.05, p.z))
+			d += ROUTE_SPACING
+		carry = d - seg
+	var mm := _route.multimesh
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pts[i]))
+	_route_total = pts.size()
+	mm.visible_instance_count = pts.size()
+
+
+func _update_route_progress() -> void:
+	var left := int(party.remaining_distance() / ROUTE_SPACING)
+	_route.multimesh.visible_instance_count = clampi(left, 0, _route_total)
 
 
 # --- wejście dotykowe ---
@@ -123,7 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_tap_moved = 0.0
 			elif _touches.size() == 2:
 				_pinch_dist = _two_finger_distance()
-				_tap_moved = INF  # pinch nigdy nie jest tapem
+				_tap_moved = INF
 		else:
 			var was_single := _touches.size() == 1
 			_touches.erase(event.index)
@@ -146,9 +183,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		rig.zoom_by(event.factor)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			rig.zoom_by(1.1)
+			rig.zoom_by(1.15)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			rig.zoom_by(1.0 / 1.1)
+			rig.zoom_by(1.0 / 1.15)
 
 
 func _two_finger_distance() -> float:
@@ -166,11 +203,14 @@ func _on_tap(screen_pos: Vector2) -> void:
 		if hit == null:
 			return
 		target = hit
-	var path := NavigationServer3D.map_get_path(nav_map, party.position, target, true)
+	var path := NavigationServer3D.map_get_path(nav_map, Vector3(party.position.x, 0, party.position.z),
+		Vector3(target.x, 0, target.z), true)
 	if path.is_empty():
 		return
-	_marker.position = path[path.size() - 1] + Vector3(0, 0.03, 0)
-	_marker.visible = true
+	var end := path[path.size() - 1]
+	_ring.position = Vector3(end.x, maxf(field.height_at(end.x, end.z), TerrainField.WATER_LEVEL) + 0.08, end.z)
+	_ring.visible = true
+	_show_route(path)
 	party.go(path, loc.location_id if loc else "")
 	follow_party = true
 	_update_status()
@@ -182,7 +222,7 @@ func _location_at(screen_pos: Vector2) -> Node3D:
 	for l in locations:
 		if rig.camera.is_position_behind(l.position):
 			continue
-		var d := rig.camera.unproject_position(l.position + Vector3(0, 0.6, 0)).distance_to(screen_pos)
+		var d := rig.camera.unproject_position(l.position + Vector3(0, 0.8, 0)).distance_to(screen_pos)
 		if d < best_d:
 			best_d = d
 			best = l
@@ -198,7 +238,8 @@ func _on_party_started() -> void:
 
 
 func _on_party_arrived(location_id: String) -> void:
-	_marker.visible = false
+	_ring.visible = false
+	_route.multimesh.visible_instance_count = 0
 	hud.refresh()
 	if location_id != "":
 		GameState.current_location = location_id
@@ -209,7 +250,7 @@ func _on_party_arrived(location_id: String) -> void:
 
 
 func _on_leave_town() -> void:
-	town_menu.hide()
+	town_menu.close()
 	_update_status()
 
 

@@ -1,19 +1,49 @@
 class_name UiTheme
 extends RefCounted
-## Wspólny motyw UI tworzony w kodzie (bez zewnętrznych assetów).
-## Bazowa rozdzielczość to 1280x720; na typowym telefonie 1 px bazowy ~ 0.55 dp,
-## więc 48 dp to ok. 88 px. Przyciski mają min. 96 px wysokości.
+## Wspólny styl UI: fonty (Cinzel na tytuły, Alegreya Sans na tekst), kolory
+## i motyw. Bazowa rozdzielczość to 1280x720; na typowym telefonie 1 px bazowy
+## ~ 0.55 dp, więc 48 dp to ok. 88 px. Elementy dotykowe mają min. 92-96 px.
 
 const MIN_TOUCH := 96
 const FONT_SIZE := 30
-const PARCHMENT := Color("f2ece0")
-const INK := Color("2a1a12")
-const CRIMSON := Color("8e1b26")
-const CRIMSON_LIGHT := Color("b8202e")
-const GOLD := Color("d9b45a")
 
+const INK := Color("120c0a")
+const INK_SOFT := Color("221713")
+const PARCHMENT := Color("f3e9d2")
+const PARCHMENT_DIM := Color("bfb29a")
+const GOLD := Color("e2b863")
+const GOLD_DEEP := Color("a8792f")
+const CRIMSON := Color("9b1c28")
+const CRIMSON_DEEP := Color("4c0d14")
+const CRIMSON_LIGHT := Color("c8303c")
+
+const TITLE_FONT_PATH := "res://assets/fonts/Cinzel-Bold.ttf"
+const BODY_FONT_PATH := "res://assets/fonts/AlegreyaSans-Medium.ttf"
+const BOLD_FONT_PATH := "res://assets/fonts/AlegreyaSans-Bold.ttf"
 
 static var _shared: Theme
+static var _fonts := {}
+
+
+static func title_font() -> Font:
+	return _font(TITLE_FONT_PATH)
+
+
+static func body_font() -> Font:
+	return _font(BODY_FONT_PATH)
+
+
+static func bold_font() -> Font:
+	return _font(BOLD_FONT_PATH)
+
+
+static func _font(path: String) -> Font:
+	if not _fonts.has(path):
+		var f: Font = load(path)
+		if f == null:
+			f = ThemeDB.fallback_font
+		_fonts[path] = f
+	return _fonts[path]
 
 
 ## Wspólna instancja motywu. CanvasLayer przerywa dziedziczenie motywu,
@@ -26,38 +56,68 @@ static func shared() -> Theme:
 
 static func build() -> Theme:
 	var t := Theme.new()
+	t.default_font = body_font()
 	t.default_font_size = FONT_SIZE
 
-	t.set_stylebox("normal", "Button", _box(CRIMSON, GOLD))
-	t.set_stylebox("hover", "Button", _box(CRIMSON_LIGHT, GOLD))
-	t.set_stylebox("pressed", "Button", _box(CRIMSON.darkened(0.3), GOLD))
-	t.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), PARCHMENT))
-	t.set_stylebox("disabled", "Button", _box(Color("4a3a34"), Color("6a5a50")))
-	t.set_color("font_color", "Button", PARCHMENT)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_pressed_color", "Button", GOLD)
-	t.set_color("font_disabled_color", "Button", Color("9a8a80"))
-
 	t.set_color("font_color", "Label", PARCHMENT)
-	t.set_stylebox("panel", "PanelContainer", _box(Color(0.1, 0.06, 0.05, 0.88), GOLD))
+	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.55))
+	t.set_constant("shadow_offset_x", "Label", 0)
+	t.set_constant("shadow_offset_y", "Label", 2)
+
+	t.set_font("font", "EpicButton", bold_font())
+	t.set_font_size("font_size", "EpicButton", 30)
+
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(INK, 0.9)
+	panel.border_color = Color(GOLD, 0.85)
+	panel.set_border_width_all(2)
+	panel.set_corner_radius_all(6)
+	panel.shadow_color = Color(0, 0, 0, 0.45)
+	panel.shadow_size = 18
+	panel.shadow_offset = Vector2(0, 6)
+	panel.set_content_margin_all(26)
+	t.set_stylebox("panel", "PanelContainer", panel)
 	return t
 
 
-static func _box(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 28
-	sb.content_margin_right = 28
-	sb.content_margin_top = 14
-	sb.content_margin_bottom = 14
-	return sb
+## Etykieta tytułowa (Cinzel) ze złotym kolorem i cieniem.
+static func title_label(text: String, size: int, color: Color = GOLD) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", title_font())
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("shadow_offset_y", 3)
+	l.add_theme_constant_override("shadow_outline_size", 6)
+	return l
 
 
-static func make_button(text: String, min_width: int = 0) -> Button:
-	var b := Button.new()
+static func label(text: String, size: int = FONT_SIZE, color: Color = PARCHMENT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+static func make_button(text: String, min_width: int = 0, primary := false) -> EpicButton:
+	var b := EpicButton.new()
 	b.text = text
+	b.primary = primary
 	b.custom_minimum_size = Vector2(min_width, MIN_TOUCH)
 	return b
+
+
+## Gradient pionowy jako tekstura (do winiet i tła).
+static func gradient_texture(colors: Array, offsets: Array, horizontal := false, w := 4, h := 256) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.colors = PackedColorArray(colors)
+	g.offsets = PackedFloat32Array(offsets)
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = w if not horizontal else h
+	tex.height = h if not horizontal else w
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(1, 0) if horizontal else Vector2(0, 1)
+	return tex

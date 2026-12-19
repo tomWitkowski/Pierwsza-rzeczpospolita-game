@@ -18,7 +18,7 @@ var in_game: bool = false
 func new_game() -> void:
 	var start: Dictionary = DataDB.balance.get("start", {})
 	day = int(start.get("day", 1))
-	hours = 0.0
+	hours = float(start.get("hour", 8))
 	gold = int(start.get("gold", 0))
 	food = float(start.get("food", 0))
 	fame = 0

@@ -16,8 +16,12 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for i in 10:
+	# czekamy, aż serwer nawigacji zsynchronizuje mapę
+	var probe: Vector3 = map.party.position
+	for i in 240:
 		await physics_frame
+		if NavigationServer3D.map_get_path(map.nav_map, probe, probe + Vector3(3, 0, 0), true).size() > 0:
+			break
 	map.party.arrived.connect(func(id): arrived_at = id)
 	Engine.time_scale = 20.0
 	var ok := 0
@@ -28,7 +32,7 @@ func _run() -> void:
 			continue
 		map.town_menu.hide()
 		var loc: Node3D = map.locations.filter(func(l): return l.location_id == id)[0]
-		map.rig.look_at_point(loc.position)
+		map.rig.look_at_point(loc.position, true)
 		await process_frame
 		var screen: Vector2 = map.rig.camera.unproject_position(loc.position)
 		arrived_at = "<none>"

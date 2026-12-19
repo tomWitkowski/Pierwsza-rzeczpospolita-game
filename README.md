@@ -57,3 +57,20 @@ dotykowe można sprawdzać bez telefonu.
 | `mounted` | czy konny |
 | `recruit_cost`, `weekly_wage` | koszt werbunku, żołd tygodniowy |
 | `xp_to_upgrade`, `upgrades_to` | XP do awansu i jednostka po awansie (`""` = brak) |
+
+## Oprawa graficzna
+
+Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektorowe):
+
+- `shaders/`: teren (kolory z szerokości geograficznej, piasek, cienie chmur),
+  woda (głębia z maski, piana, zmarszczki), chorągiew na wietrze, pierścień celu, miękki cień
+- `logic/TerrainField.gd`: maska lądu i rzek oraz siatka wysokości (wzgórza, koryta rzek)
+- `scenes/world_map/MeshBuilder.gd`: każde miasto to jedna siatka (jedno wywołanie rysowania)
+- `scenes/ui/`: EpicButton, OrnatePanel, IconButton, Icons: UI rysowane w kodzie
+
+## Licencje zasobów
+
+| zasób | autor | licencja |
+|---|---|---|
+| `assets/fonts/Cinzel-Bold.ttf` | The Cinzel Project Authors | SIL OFL 1.1 (`assets/fonts/OFL.txt`) |
+| `assets/fonts/AlegreyaSans-*.ttf` | The Alegreya Sans Project Authors | SIL OFL 1.1 (`assets/fonts/OFL.txt`) |

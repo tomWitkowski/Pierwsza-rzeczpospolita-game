@@ -1,90 +1,216 @@
 extends Node3D
-## Znacznik miejsca na mapie: miasto, miasteczko, fort lub wieś, z bryłami w kolorze frakcji.
+## Znacznik miejsca na mapie. Model zależy od typu (miasto, miasteczko, twierdza, wieś)
+## i stylu frakcji (murowane miasta Rzeczypospolitej, drewniane kozackie z cebulastymi
+## kopułami, tatarskie z minaretem). Cały model to jedna siatka = jedno wywołanie rysowania.
 
-const STONE := Color("cfc3a8")
+const STONE := Color("d8cdb4")
+const STONE_DARK := Color("a99f88")
 const WOOD := Color("7a5634")
+const WOOD_LIGHT := Color("9c7448")
+const WHITEWASH := Color("eee6d6")
 const THATCH := Color("c9a64a")
+const GOLD := Color("e2b863")
+const GREEN_DOME := Color("3f7a52")
+const FIELD_A := Color("b8a24e")
+const FIELD_B := Color("8fa04a")
+
+## Do jakiej odległości kamery widać podpis (wsie znikają przy oddaleniu).
+const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": INF, "village": 32.0 }
 
 var location_id := ""
 var location_name := ""
 var location_type := ""
 var label: Label3D
+var _style := "rp"
+var _color := Color.RED
+var _light := Color.WHITE
 
-## Do jakiej odległości kamery widać podpis (wsie znikają przy oddaleniu).
-const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": INF, "village": 32.0 }
 
-
-func setup(loc: Dictionary) -> void:
+func setup(loc: Dictionary, field: TerrainField) -> void:
 	location_id = loc.id
 	location_name = loc.name
 	location_type = loc.type
 	name = "Loc_" + loc.id
-	position = Vector3(loc.x, 0, loc.z)
-	var color := DataDB.faction_color(loc.faction)
+	position = Vector3(loc.x, field.height_at(loc.x, loc.z), loc.z)
+	_style = loc.faction
+	_color = DataDB.faction_color(loc.faction)
+	var f := DataDB.get_faction(loc.faction)
+	_light = Color.from_string(f.get("secondary_color", "#ffffff"), Color.WHITE)
+
+	var b := MeshBuilder.new()
+	var flag_at := Vector3.ZERO
 	match loc.type:
 		"city":
-			_city(color)
+			flag_at = _city(b)
 		"town":
-			_town(color)
+			flag_at = _town(b)
 		"fort":
-			_fort(color)
+			flag_at = _fort(b)
 		_:
-			_village(color)
+			flag_at = _village(b)
+	var shadow := Decor.blob_shadow(2.6 if loc.type == "city" else 2.0)
+	add_child(shadow)
+	add_child(b.instance())
+
+	if flag_at != Vector3.ZERO:
+		var flag := Decor.banner(0.9, 0.5, _light, _color)
+		flag.position = flag_at + Vector3(0.45, -0.25, 0)
+		add_child(flag)
+
 	label = Label3D.new()
-	label.text = loc.name
+	label.text = loc.name.to_upper() if loc.type == "city" else loc.name
+	label.font = UiTheme.title_font() if loc.type in ["city", "fort", "town"] else UiTheme.bold_font()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.fixed_size = true
 	label.pixel_size = 0.0011
-	label.font_size = 36 if loc.type == "village" else 44
-	label.outline_size = 14
-	label.outline_modulate = Color(0.1, 0.06, 0.04, 0.9)
+	label.font_size = {"city": 46, "fort": 40, "town": 38}.get(loc.type, 34)
+	label.outline_size = 16
+	label.modulate = Color("f6dc9a") if loc.type == "city" else Color("f3e9d2")
+	label.outline_modulate = Color(0.08, 0.05, 0.03, 0.92)
 	label.no_depth_test = true
-	label.position = Vector3(0, 2.6 if loc.type == "city" else 1.9, 0)
+	label.render_priority = 10
+	label.outline_render_priority = 9
+	label.position = Vector3(0, 3.4 if loc.type == "city" else 2.4, 0)
 	add_child(label)
-
-
-func _city(color: Color) -> void:
-	add_child(Shapes.cylinder(1.9, 0.12, STONE.darkened(0.25), Vector3(0, 0.06, 0)))
-	for i in 6:
-		var a := TAU * i / 6.0
-		var p := Vector3(cos(a), 0, sin(a)) * 1.6
-		add_child(Shapes.cylinder(0.28, 1.0, STONE, p + Vector3(0, 0.5, 0)))
-		add_child(Shapes.cylinder(0.34, 0.45, color, p + Vector3(0, 1.22, 0), 0.0))
-	add_child(Shapes.box(Vector3(1.4, 1.2, 1.0), STONE, Vector3(0, 0.6, 0)))
-	add_child(Shapes.roof(Vector3(1.5, 0.7, 1.1), color, Vector3(0, 1.55, 0)))
-	add_child(Shapes.cylinder(0.25, 1.9, STONE, Vector3(0.6, 0.95, 0.4)))
-	add_child(Shapes.cylinder(0.3, 0.6, color, Vector3(0.6, 2.2, 0.4), 0.0))
-
-
-func _town(color: Color) -> void:
-	add_child(Shapes.cylinder(1.3, 0.1, STONE.darkened(0.3), Vector3(0, 0.05, 0)))
-	add_child(Shapes.box(Vector3(0.9, 0.7, 0.7), STONE, Vector3(-0.4, 0.35, 0.2)))
-	add_child(Shapes.roof(Vector3(1.0, 0.5, 0.8), color, Vector3(-0.4, 0.95, 0.2)))
-	add_child(Shapes.box(Vector3(0.7, 0.6, 0.6), STONE, Vector3(0.6, 0.3, -0.3)))
-	add_child(Shapes.roof(Vector3(0.8, 0.45, 0.7), color, Vector3(0.6, 0.82, -0.3)))
-	add_child(Shapes.cylinder(0.22, 1.4, STONE, Vector3(0.2, 0.7, 0.6)))
-	add_child(Shapes.cylinder(0.28, 0.5, color, Vector3(0.2, 1.65, 0.6), 0.0))
-
-
-func _fort(color: Color) -> void:
-	for i in 14:
-		var a := TAU * i / 14.0
-		var stake := Shapes.box(Vector3(0.55, 0.7, 0.18), WOOD, Vector3(cos(a), 0, sin(a)) * 1.3 + Vector3(0, 0.35, 0))
-		stake.rotation.y = -a + PI / 2
-		add_child(stake)
-	add_child(Shapes.box(Vector3(0.8, 0.6, 0.8), WOOD.lightened(0.2), Vector3(0, 0.3, 0)))
-	add_child(Shapes.roof(Vector3(0.9, 0.5, 0.9), color, Vector3(0, 0.85, 0)))
-	add_child(Shapes.cylinder(0.04, 1.8, WOOD, Vector3(0.5, 0.9, -0.5)))
-	add_child(Shapes.box(Vector3(0.6, 0.35, 0.03), color, Vector3(0.82, 1.6, -0.5)))
-
-
-func _village(color: Color) -> void:
-	var spots := [Vector3(-0.5, 0, 0.3), Vector3(0.5, 0, 0.1), Vector3(0, 0, -0.5)]
-	for p in spots:
-		add_child(Shapes.box(Vector3(0.55, 0.38, 0.45), WOOD.lightened(0.35), p + Vector3(0, 0.19, 0)))
-		add_child(Shapes.roof(Vector3(0.62, 0.35, 0.5), THATCH, p + Vector3(0, 0.55, 0)))
-	add_child(Shapes.cylinder(0.9, 0.04, color.lerp(Color.WHITE, 0.3), Vector3(0, 0.02, 0)))
 
 
 func update_label(camera_distance: float) -> void:
 	label.visible = camera_distance <= LABEL_MAX_DISTANCE.get(location_type, INF)
+
+
+# --- modele ---
+
+func _roof_color() -> Color:
+	return _color.darkened(0.1)
+
+
+func _house(b: MeshBuilder, p: Vector3, size: Vector3, wall: Color, roof: Color, rot := 0.0) -> void:
+	b.box(size, wall, p + Vector3(0, size.y * 0.5, 0), rot)
+	b.prism(Vector3(size.x * 1.12, size.y * 0.8, size.z * 1.1), roof, p + Vector3(0, size.y * 1.4, 0), rot)
+
+
+func _onion(b: MeshBuilder, p: Vector3, r: float, col: Color) -> void:
+	b.sphere(r, col, p, 8, 1.1)
+	b.cone(r * 0.55, r * 1.3, col, p + Vector3(0, r * 1.2, 0), 8)
+	b.cylinder(0.02, r * 0.9, GOLD, p + Vector3(0, r * 2.1, 0), -1.0, 4)
+
+
+func _wall_ring(b: MeshBuilder, radius: float, height: float, towers: int, col: Color, tower_roof: Color) -> Array[Vector3]:
+	var tops: Array[Vector3] = []
+	var seg := towers * 2
+	for i in seg:
+		var a0 := TAU * i / seg
+		var a1 := TAU * (i + 1) / seg
+		var p0 := Vector3(cos(a0), 0, sin(a0)) * radius
+		var p1 := Vector3(cos(a1), 0, sin(a1)) * radius
+		var mid := (p0 + p1) * 0.5
+		var len := p0.distance_to(p1)
+		var rot := -atan2(p1.z - p0.z, p1.x - p0.x)
+		b.box(Vector3(len, height, 0.16), col, mid + Vector3(0, height * 0.5, 0), rot)
+		# blanki
+		for k in 3:
+			var t := (k + 0.5) / 3.0
+			b.box(Vector3(0.12, 0.1, 0.18), col, p0.lerp(p1, t) + Vector3(0, height + 0.05, 0), rot)
+	for i in towers:
+		var a := TAU * (i + 0.5) / towers + TAU / seg * 0.5
+		var p := Vector3(cos(a), 0, sin(a)) * radius
+		b.cylinder(0.26, height * 1.6, col, p + Vector3(0, height * 0.8, 0), -1.0, 8)
+		b.cone(0.32, 0.5, tower_roof, p + Vector3(0, height * 1.6 + 0.25, 0), 8)
+		tops.append(p + Vector3(0, height * 1.6 + 0.5, 0))
+	return tops
+
+
+func _city(b: MeshBuilder) -> Vector3:
+	b.cylinder(2.3, 0.12, STONE_DARK.darkened(0.2), Vector3(0, 0.0, 0), -1.0, 16)
+	if _style == "tatarzy":
+		_wall_ring(b, 1.9, 0.55, 5, WHITEWASH, WHITEWASH.darkened(0.1))
+		# pałac z kopułą i minaret
+		b.box(Vector3(1.2, 0.7, 0.9), WHITEWASH, Vector3(-0.2, 0.35, 0.1))
+		b.sphere(0.42, _color, Vector3(-0.2, 0.75, 0.1), 10, 0.8)
+		b.cylinder(0.12, 2.1, WHITEWASH, Vector3(0.8, 1.05, -0.4), 0.1, 8)
+		b.cylinder(0.18, 0.08, STONE_DARK, Vector3(0.8, 1.7, -0.4), -1.0, 8)
+		b.cone(0.14, 0.4, _color, Vector3(0.8, 2.3, -0.4), 8)
+		for p in [Vector3(0.6, 0, 0.9), Vector3(-1.0, 0, -0.7), Vector3(0.9, 0, 0.5)]:
+			_house(b, p, Vector3(0.45, 0.35, 0.4), WHITEWASH.darkened(0.05), Color("b8774a"))
+		b.cylinder(0.02, 0.8, WOOD, Vector3(0.8, 2.75, -0.4), -1.0, 4)
+		return Vector3(0.8, 3.1, -0.4)
+	var tops := _wall_ring(b, 1.9, 0.6, 6, STONE, _roof_color())
+	# ratusz z wieżą
+	b.box(Vector3(0.9, 0.7, 0.7), STONE, Vector3(0, 0.35, 0.2))
+	b.prism(Vector3(1.0, 0.45, 0.8), _roof_color(), Vector3(0, 0.92, 0.2))
+	b.box(Vector3(0.32, 1.5, 0.32), STONE, Vector3(0, 0.75, -0.25))
+	b.cone(0.26, 0.6, _roof_color().darkened(0.2), Vector3(0, 1.8, -0.25), 4)
+	# kościół: nawa + wieża ze strzelistym hełmem
+	b.box(Vector3(0.5, 0.6, 1.1), STONE.lightened(0.1), Vector3(-0.85, 0.3, -0.1))
+	b.prism(Vector3(0.6, 0.4, 1.15), _roof_color(), Vector3(-0.85, 0.8, -0.1))
+	b.box(Vector3(0.3, 1.4, 0.3), STONE.lightened(0.1), Vector3(-0.85, 0.7, -0.75))
+	b.cone(0.22, 0.8, Color("4f5f58"), Vector3(-0.85, 1.8, -0.75), 8)
+	# kamienice
+	for p in [Vector3(0.9, 0, 0.6), Vector3(0.85, 0, -0.5), Vector3(-0.2, 0, 1.15), Vector3(0.4, 0, -1.1)]:
+		_house(b, p, Vector3(0.42, 0.42, 0.36), STONE.darkened(0.05), _roof_color(), p.x)
+	b.cylinder(0.02, 0.9, WOOD, tops[0] + Vector3(0, 0.35, 0), -1.0, 4)
+	return tops[0] + Vector3(0, 0.75, 0)
+
+
+func _town(b: MeshBuilder) -> Vector3:
+	b.cylinder(1.6, 0.1, STONE_DARK.darkened(0.3), Vector3.ZERO, -1.0, 14)
+	if _style == "kozacy":
+		# wał z palisadą i cerkiew z kopułami
+		for i in 18:
+			var a := TAU * i / 18.0
+			b.box(Vector3(0.58, 0.5, 0.14), WOOD, Vector3(cos(a), 0, sin(a)) * 1.45 + Vector3(0, 0.25, 0), -a + PI / 2)
+		b.box(Vector3(0.7, 0.7, 0.7), WOOD_LIGHT, Vector3(0, 0.35, -0.2))
+		_onion(b, Vector3(0, 0.95, -0.2), 0.26, GREEN_DOME)
+		for d in [Vector3(-0.32, 0.75, -0.2), Vector3(0.32, 0.75, -0.2)]:
+			_onion(b, d, 0.14, GREEN_DOME)
+		for p in [Vector3(-0.7, 0, 0.6), Vector3(0.7, 0, 0.5), Vector3(0.1, 0, 0.85)]:
+			_house(b, p, Vector3(0.48, 0.32, 0.38), WHITEWASH, THATCH, p.x)
+		b.cylinder(0.03, 1.4, WOOD, Vector3(-0.9, 0.7, -0.6), -1.0, 4)
+		return Vector3(-0.9, 1.35, -0.6)
+	_wall_ring(b, 1.4, 0.45, 4, STONE, _roof_color())
+	b.box(Vector3(0.4, 0.5, 0.8), STONE.lightened(0.1), Vector3(-0.3, 0.25, 0))
+	b.prism(Vector3(0.5, 0.35, 0.85), _roof_color(), Vector3(-0.3, 0.67, 0))
+	b.box(Vector3(0.24, 1.1, 0.24), STONE.lightened(0.1), Vector3(-0.3, 0.55, -0.5))
+	b.cone(0.18, 0.55, Color("4f5f58"), Vector3(-0.3, 1.38, -0.5), 8)
+	b.cylinder(0.02, 0.6, WOOD, Vector3(-0.3, 1.75, -0.5), -1.0, 4)
+	for p in [Vector3(0.5, 0, 0.4), Vector3(0.55, 0, -0.45), Vector3(0.0, 0, 0.75)]:
+		_house(b, p, Vector3(0.4, 0.36, 0.34), STONE.darkened(0.05), _roof_color(), p.z)
+	return Vector3(-0.3, 1.9, -0.5)
+
+
+func _fort(b: MeshBuilder) -> Vector3:
+	# Sicz: wał ziemny, palisada z zaostrzonymi palami, kurenie, cerkiew
+	b.cylinder(2.0, 0.22, Color("6e5a3c"), Vector3(0, 0.05, 0), -1.0, 16)
+	for i in 26:
+		var a := TAU * i / 26.0
+		var p := Vector3(cos(a), 0, sin(a)) * 1.75
+		b.cylinder(0.07, 0.75, WOOD, p + Vector3(0, 0.5, 0), -1.0, 4)
+		b.cone(0.07, 0.15, WOOD.darkened(0.2), p + Vector3(0, 0.95, 0), 4)
+	for i in 2:
+		var a := PI * 0.25 + PI * i
+		var p := Vector3(cos(a), 0, sin(a)) * 1.75
+		b.box(Vector3(0.45, 1.2, 0.45), WOOD_LIGHT, p + Vector3(0, 0.6, 0))
+		b.cone(0.38, 0.45, WOOD.darkened(0.25), p + Vector3(0, 1.42, 0), 4)
+	b.box(Vector3(0.6, 0.65, 0.6), WOOD_LIGHT, Vector3(0, 0.33, -0.3))
+	_onion(b, Vector3(0, 0.88, -0.3), 0.24, GREEN_DOME)
+	for i in 5:
+		var a := TAU * i / 5.0 + 0.4
+		_house(b, Vector3(cos(a), 0, sin(a)) * 1.05, Vector3(0.55, 0.3, 0.3), WOOD_LIGHT.lightened(0.15), THATCH, -a)
+	b.cylinder(0.03, 2.0, WOOD, Vector3(0.4, 1.0, 0.35), -1.0, 4)
+	return Vector3(0.4, 1.95, 0.35)
+
+
+func _village(b: MeshBuilder) -> Vector3:
+	# pola uprawne wokół wsi
+	for i in 4:
+		var a := TAU * i / 4.0 + 0.4
+		var p := Vector3(cos(a), 0, sin(a)) * 1.5
+		b.box(Vector3(1.0, 0.04, 0.6), FIELD_A if i % 2 == 0 else FIELD_B, p + Vector3(0, 0.02, 0), -a)
+	var wall := WHITEWASH if _style in ["kozacy", "tatarzy"] else WOOD_LIGHT.lightened(0.2)
+	for p in [Vector3(-0.5, 0, 0.3), Vector3(0.5, 0, 0.15), Vector3(0, 0, -0.5), Vector3(-0.15, 0, 0.75)]:
+		_house(b, p, Vector3(0.5, 0.32, 0.38), wall, THATCH, p.x * 0.6)
+	# studnia z żurawiem
+	b.cylinder(0.1, 0.16, STONE_DARK, Vector3(0.55, 0.08, -0.45), -1.0, 6)
+	b.cylinder(0.025, 0.7, WOOD, Vector3(0.7, 0.35, -0.45), -1.0, 4)
+	b.box(Vector3(0.7, 0.03, 0.03), WOOD, Vector3(0.6, 0.72, -0.45), 0.0)
+	return Vector3.ZERO
