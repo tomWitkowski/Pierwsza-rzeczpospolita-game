@@ -5,8 +5,8 @@ extends Node3D
 ## dowódcy (przycisk z chorągiewką). Zaznaczenie oddziału zwalnia czas.
 ## Kontekst z GameState.pending_battle: "map" (starcie z bandą) albo "test".
 
-const PITCH := deg_to_rad(57.0)
-const MIN_DIST := 13.0
+const PITCH := deg_to_rad(38.0)      # niżej = bardziej trójwymiarowy widok zza pleców
+const MIN_DIST := 10.0
 const MAX_DIST := 70.0
 
 var sim: BattleSim
@@ -21,7 +21,7 @@ var ctx: Dictionary
 var rng := RandomNumberGenerator.new()
 var title := ""
 var cam_mode := "hero"            # hero / overview
-var cam_dist := 22.0
+var cam_dist := 17.0
 var overview_dist := 44.0
 var _cam_target := Vector3.ZERO
 var _shake := 0.0
@@ -137,7 +137,7 @@ func _environment() -> void:
 	env.tonemap_exposure = 1.08
 	env.fog_enabled = true
 	env.fog_light_color = Color("b4c2cc")
-	env.fog_density = 0.0016
+	env.fog_density = 0.0028
 	env.fog_sky_affect = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
@@ -253,7 +253,7 @@ func _follow_camera(delta: float) -> void:
 	elif sim.hero:
 		var h := sim.hero
 		var ahead: Vector2 = h.pos + h.vel * 0.45 + sim.hero_input.limit_length(1.0) * 3.0 + Vector2(0, -3.5)
-		want = Vector3(ahead.x, field.height_at(h.pos) * 0.5, ahead.y)
+		want = Vector3(ahead.x, field.height_at(h.pos) + 1.2, ahead.y)
 	_cam_target = _cam_target.lerp(want, clampf(delta * 3.0, 0.0, 1.0))
 	_shake = maxf(0.0, _shake - delta * 1.2)
 	_apply_camera()
@@ -261,7 +261,8 @@ func _follow_camera(delta: float) -> void:
 
 func _apply_camera() -> void:
 	var dist := cam_dist if (cam_mode == "hero" and sim.phase == "battle") else overview_dist
-	var pitch := PITCH if dist < 40.0 else deg_to_rad(62.0)
+	# im dalej, tym bardziej z góry: blisko widok zza pleców, daleko mapa dowódcy
+	var pitch := lerpf(PITCH, deg_to_rad(58.0), clampf((dist - MIN_DIST) / 40.0, 0.0, 1.0))
 	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
 	var jitter := Vector3.ZERO
 	if _shake > 0.0:

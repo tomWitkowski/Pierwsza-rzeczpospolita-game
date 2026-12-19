@@ -99,25 +99,31 @@
       "ground": "#8a9a4c",
       "ground_dark": "#6b7a38",
       "forests": 2,
-      "hills": 2,
+      "hills": 3,
       "huts": 1,
-      "relief": 0.6
+      "villages": 0,
+      "river_chance": 0.45,
+      "relief": 0.9
     },
     "forest": {
       "ground": "#5f7c3e",
       "ground_dark": "#44602c",
       "forests": 5,
-      "hills": 1,
+      "hills": 2,
       "huts": 1,
-      "relief": 0.8
+      "villages": 0,
+      "river_chance": 0.4,
+      "relief": 1.1
     },
     "village": {
       "ground": "#7c8a45",
       "ground_dark": "#5d6a32",
       "forests": 2,
       "hills": 1,
-      "huts": 5,
-      "relief": 0.4
+      "huts": 0,
+      "villages": 1,
+      "river_chance": 0.5,
+      "relief": 0.6
     }
   },
   "test_battle": {
@@ -137,8 +143,8 @@
     "enemy_name": "Zagon kozacki"
   },
   "map_parties": {
-    "max_parties": 8,
-    "initial_parties": 5,
+    "max_parties": 12,
+    "initial_parties": 7,
     "spawn_check_hours": 10,
     "spawn_chance": 0.55,
     "spawn_min_player_distance": 14.0,
@@ -266,6 +272,12 @@
       }
     ],
     "hostile_relation": -15,
+		"rival_relation": -40,
+		"rival_aggro_radius": 7.0,
+		"notify_radius": 25.0,
+		"raid_radius": 2.5,
+		"raid_cooldown_hours": 72,
+		"raid_pool_share": 0.5,
     "attack_relation_penalty": 6,
     "enemy_of_enemy_bonus": 2
   },
@@ -313,7 +325,20 @@
     "forest_ranged_taken": 0.5,
     "hill_damage": 1.15,
     "hill_range": 1.15,
-    "hill_height": 2.4
+    "hill_height": 3.6,
+    "hill_radius": [6.0, 9.0],
+    "_river": "Rzeka w poprzek pola między wojskami: w nurcie wolno i łatwo oberwać, brody lżej.",
+    "river_half_width": 2.6,
+    "river_depth": 1.1,
+    "river_speed_foot": 0.35,
+    "river_speed_cav": 0.45,
+    "ford_speed": 0.75,
+    "ford_radius": 3.6,
+    "fords": [2, 3],
+    "river_damage_taken": 1.35,
+    "river_damage_dealt": 0.8,
+    "village_ranged_taken": 0.65,
+    "village_huts": [5, 7]
   },
   "flank": {
     "angle_deg": 110,

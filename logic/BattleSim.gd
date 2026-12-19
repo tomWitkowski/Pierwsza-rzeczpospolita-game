@@ -714,9 +714,27 @@ func step(dt: float) -> void:
 
 func zone_at(p: Vector2) -> String:
 	for o in obstacles:
-		if o.kind != "hut" and p.distance_to(o.pos) < o.r:
+		if o.kind == "ford" and p.distance_to(o.pos) < o.r:
+			return "ford"
+	for o in obstacles:
+		if o.kind == "river":
+			if polyline_distance(p, o.pts) < o.r:
+				return "river"
+		elif o.kind != "hut" and o.kind != "ford" and p.distance_to(o.pos) < o.r:
 			return o.kind
 	return ""
+
+
+## Odległość punktu od łamanej (nurt rzeki).
+static func polyline_distance(p: Vector2, pts: Array) -> float:
+	var best := INF
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
 
 
 func _squad_think(sq: Squad, dt: float) -> void:
@@ -785,10 +803,20 @@ func _unit_speed(u: Unit) -> float:
 	var s := u.speed
 	if u.squad != null:
 		s *= float(cfg.formations[u.squad.formation].speed_mult)
-	if u.zone == "forest":
-		var tm: Dictionary = cfg.terrain_mods
-		s *= float(tm.forest_speed_cav) if u.mounted else float(tm.forest_speed_foot)
-	return s
+	return s * _terrain_speed(u)
+
+
+## Mnożnik tempa od terenu pod nogami (las, nurt, bród).
+func _terrain_speed(u: Unit) -> float:
+	var tm: Dictionary = cfg.terrain_mods
+	match u.zone:
+		"forest":
+			return float(tm.forest_speed_cav) if u.mounted else float(tm.forest_speed_foot)
+		"river":
+			return float(tm.get("river_speed_cav", 0.45)) if u.mounted else float(tm.get("river_speed_foot", 0.35))
+		"ford":
+			return float(tm.get("ford_speed", 0.75))
+	return 1.0
 
 
 ## Prosta taktyka wroga: piechota idzie na najbliższy oddział, strzelcy zajmują
@@ -887,7 +915,7 @@ func _range_of(u: Unit) -> float:
 
 func _hero_think(u: Unit, dt: float) -> Vector2:
 	var h: Dictionary = hero_cfg
-	var spd := u.speed * (float(h.charge_speed_mult) if hero_charge_t > 0.0 else 1.0)
+	var spd := u.speed * _terrain_speed(u) * (float(h.charge_speed_mult) if hero_charge_t > 0.0 else 1.0)
 	if u.zone == "forest":
 		spd *= 0.75
 	# krzywa joysticka: mały wychył = stęp, od ~2/3 promienia pełny galop
@@ -1058,7 +1086,7 @@ func _flee(u: Unit) -> Vector2:
 	if threat:
 		away = (away + (u.pos - threat.pos).normalized()).normalized()
 	u.facing = _yaw(away)
-	return away * u.speed * 1.05
+	return away * u.speed * _terrain_speed(u) * 1.05
 
 
 func _seek(u: Unit, p: Vector2, spd: float) -> Vector2:
@@ -1161,6 +1189,10 @@ func _melee(u: Unit, t: Unit) -> void:
 		mult *= float(cfg.flank.damage_mult)
 	if u.zone == "hill" and t.zone != "hill":
 		mult *= float(cfg.terrain_mods.hill_damage)
+	if t.zone == "river":
+		mult *= float(cfg.terrain_mods.get("river_damage_taken", 1.35))
+	if u.zone == "river":
+		mult *= float(cfg.terrain_mods.get("river_damage_dealt", 0.8))
 	var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
 	_damage(t, BattleRules.melee_damage(att, t.defense * def_mult, charge, rand, c) * mult, u, charge > 0.3, flank)
 	if charge > 0.3:
@@ -1193,6 +1225,8 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 		acc *= float(cfg.formations[t.squad.formation].ranged_taken)
 	if t.zone == "forest":
 		acc *= float(cfg.terrain_mods.forest_ranged_taken)
+	elif t.zone == "village":
+		acc *= float(cfg.terrain_mods.get("village_ranged_taken", 0.65))
 	var hit := rng.randf() < acc
 	var to := t.pos
 	if not hit:

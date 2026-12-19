@@ -68,9 +68,52 @@ static func goal(p: Dictionary, mode: String, player_pos: Vector2, cfg: Dictiona
 			return t
 
 
+## Czy dwie strony są wrogami na mapie: bandy wszystkim, reszta wg stosunków we factions.json.
+static func are_enemies(fa: String, fb: String, factions: Dictionary, cfg := {}) -> bool:
+	if fa == fb:
+		return false
+	if fa == "bandy" or fb == "bandy":
+		return true
+	var rel := int(factions.get(fa, {}).get("relations", {}).get(fb, 0))
+	return rel <= int(cfg.get("rival_relation", DataDB.battle.map_parties.get("rival_relation", -40)))
+
+
+## Najbliższy wrogi oddział w promieniu rival_aggro_radius, który nie jest dużo silniejszy.
+static func pick_rival(p: Dictionary, others: Array, cfg: Dictionary, factions: Dictionary) -> Dictionary:
+	return _nearest_enemy(p, others, cfg, factions, false)
+
+
+## Najbliższy wrogi oddział w promieniu, który jest wyraźnie silniejszy (przed nim się ucieka).
+static func pick_threat(p: Dictionary, others: Array, cfg: Dictionary, factions: Dictionary) -> Dictionary:
+	return _nearest_enemy(p, others, cfg, factions, true)
+
+
+static func _nearest_enemy(p: Dictionary, others: Array, cfg: Dictionary, factions: Dictionary, stronger: bool) -> Dictionary:
+	var here := Vector2(p.x, p.z)
+	var radius := float(cfg.get("rival_aggro_radius", 7.0))
+	var own := BattleRules.party_strength(p.get("units", {}), DataDB.units)
+	var best := {}
+	var bd := radius
+	for o in others:
+		if int(o.get("id", -1)) == int(p.get("id", -2)):
+			continue
+		if not are_enemies(String(p.get("faction", "bandy")), String(o.get("faction", "bandy")), factions, cfg):
+			continue
+		var d := here.distance_to(Vector2(o.x, o.z))
+		if d >= bd:
+			continue
+		var ratio := own / maxf(BattleRules.party_strength(o.get("units", {}), DataDB.units), 0.01)
+		var much_stronger := ratio < float(cfg.get("flee_strength_ratio", 0.4))
+		if much_stronger != stronger:
+			continue
+		bd = d
+		best = o
+	return best
+
+
 static func speed(mode: String, cfg: Dictionary) -> float:
 	var s := float(cfg.speed_units_per_hour)
-	if mode == "chase":
+	if mode == "chase" or mode == "hunt":
 		s *= float(cfg.chase_speed_mult)
 	elif mode == "flee":
 		s *= float(cfg.flee_speed_mult)

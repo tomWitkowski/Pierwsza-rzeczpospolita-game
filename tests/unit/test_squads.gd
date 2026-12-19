@@ -309,3 +309,22 @@ func test_faction_hostility_and_politics():
 func test_weighted_template_pick():
 	var t := MapAI.pick_template(b.map_parties.templates, rng)
 	assert_true(t.has("units"))
+
+
+func test_river_slows_and_fords_help():
+	var sim := BattleSim.new()
+	var pts := [Vector2(-80, 0), Vector2(80, 0)]
+	var obs := [{ "pos": Vector2(0, 0), "r": 2.6, "kind": "river", "pts": pts }, { "pos": Vector2(20, 0), "r": 3.6, "kind": "ford" }]
+	sim.setup({ "czeladz": 4 }, { "rozbojnik": 4 }, DataDB.units, b, rng, 70, false, obs)
+	assert_eq(sim.zone_at(Vector2(0, 1)), "river")
+	assert_eq(sim.zone_at(Vector2(20, 1)), "ford")
+	assert_eq(sim.zone_at(Vector2(0, 8)), "")
+	var u: BattleSim.Unit = sim.player_squads()[0].units[0]
+	u.zone = ""
+	var dry: float = sim._unit_speed(u)
+	u.zone = "river"
+	var wet: float = sim._unit_speed(u)
+	u.zone = "ford"
+	var ford: float = sim._unit_speed(u)
+	assert_lt(wet, ford)
+	assert_lt(ford, dry)

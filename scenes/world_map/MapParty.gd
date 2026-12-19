@@ -87,14 +87,29 @@ func _place() -> void:
 
 ## Ruch o `hours` godzin gry według trybu z MapAI.
 func advance(hours: float, player_pos: Vector2, player_strength: float, player_safe: bool,
-		cfg: Dictionary, rng: RandomNumberGenerator, hostile := true) -> void:
+		cfg: Dictionary, rng: RandomNumberGenerator, hostile := true, others := []) -> void:
 	var own := BattleRules.party_strength(data.units, DataDB.units)
 	var mode := MapAI.decide(data, player_pos, own, player_strength, player_safe, cfg, hostile)
 	if hostile != _hostile:
 		_hostile = hostile
 		refresh_label()
+	var goal := Vector2.INF
+	if mode == "roam" and not others.is_empty():
+		var facs: Dictionary = DataDB.factions
+		var threat := MapAI.pick_threat(data, others, cfg, facs)
+		if not threat.is_empty():
+			mode = "flee"
+			var away := flat_pos() - Vector2(threat.x, threat.z)
+			away = away.normalized() if away.length() > 0.01 else Vector2.RIGHT
+			goal = flat_pos() + away * 6.0
+		else:
+			var rival := MapAI.pick_rival(data, others, cfg, facs)
+			if not rival.is_empty():
+				mode = "hunt"
+				goal = Vector2(rival.x, rival.z)
 	data.mode = mode
-	var goal := MapAI.goal(data, mode, player_pos, cfg, rng)
+	if goal == Vector2.INF:
+		goal = MapAI.goal(data, mode, player_pos, cfg, rng)
 	if mode == "roam":
 		data.tx = goal.x
 		data.tz = goal.y

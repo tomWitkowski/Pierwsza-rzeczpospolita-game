@@ -21,6 +21,7 @@ var unit_xp: Dictionary = {}           # unit_id -> pula doświadczenia do awans
 var map_parties: Array = []            # oddziały na mapie (bandy): słowniki z MapAI.make_party
 var next_party_id: int = 1
 var parties_seeded: bool = false
+var raided_until: Dictionary = {}     # id wsi -> godzina gry, do której jest złupiona
 var spawn_hours: float = 0.0           # licznik do kolejnej próby pojawienia się bandy
 var immune_until: float = 0.0          # do tej godziny gry nikt nas nie zaczepi
 var hero: Dictionary = {}              # Hero.new_hero: atrybuty, poziom, ekwipunek, sakwa
@@ -63,6 +64,7 @@ func new_game() -> void:
 	map_parties = []
 	next_party_id = 1
 	parties_seeded = false
+	raided_until = {}
 	spawn_hours = 0.0
 	immune_until = 0.0
 	pending_battle = {}
@@ -299,6 +301,47 @@ func detachment_fight(det_id: int, band_id: int) -> String:
 		map_parties.erase(e)
 	detachments.erase(d)
 	return "%s przegrał z: %s. Oddział rozbity, on sam ledwie uszedł z życiem." % [cname, e.name]
+
+
+## Starcie dwóch oddziałów z mapy (bez bohatera). Pokonany znika, zwycięzca ponosi straty.
+## Zwraca { winner_name, loser_name, x, z } albo {} gdy któregoś już nie ma.
+func map_party_clash(a: Dictionary, b: Dictionary) -> Dictionary:
+	if a.is_empty() or b.is_empty() or not map_parties.has(a) or not map_parties.has(b):
+		return {}
+	var r := AutoResolve.resolve(a.units, b.units, DataDB.units, false, DataDB.battle, rng)
+	var win: Dictionary = a if r.won else b
+	var lose: Dictionary = b if r.won else a
+	var wf: Dictionary = r.player_fallen if r.won else r.enemy_fallen
+	for uid in wf:
+		win.units[uid] = int(win.units.get(uid, 0)) - int(wf[uid])
+		if int(win.units[uid]) <= 0:
+			win.units.erase(uid)
+	var rep := { "winner_name": win.get("name", "Oddział"), "loser_name": lose.get("name", "Oddział"),
+		"x": (float(a.x) + float(b.x)) * 0.5, "z": (float(a.z) + float(b.z)) * 0.5 }
+	map_parties.erase(lose)
+	if win.units.is_empty():
+		map_parties.erase(win)
+	# bandę ze zlecenia pokonał ktoś inny: zlecenie nie jest wykonane i po prostu wygaśnie
+	return rep
+
+
+func is_raided(location_id: String) -> bool:
+	return float(raided_until.get(location_id, 0.0)) > now_hours()
+
+
+## Banda łupi wieś (z cooldownem). Zmniejsza pulę rekrutów. Zwraca true, gdy napad się odbył.
+func raid_village(location_id: String) -> bool:
+	if is_raided(location_id):
+		return false
+	var mp: Dictionary = DataDB.battle.map_parties
+	raided_until[location_id] = now_hours() + float(mp.get("raid_cooldown_hours", 72))
+	var pool: Dictionary = recruit_pools.get(location_id, {}).get("units", {})
+	var keep := 1.0 - float(mp.get("raid_pool_share", 0.5))
+	for uid in pool.keys():
+		pool[uid] = int(floor(int(pool[uid]) * keep))
+		if int(pool[uid]) <= 0:
+			pool.erase(uid)
+	return true
 
 
 func detachment_wages() -> int:
@@ -755,6 +798,7 @@ func to_dict() -> Dictionary:
 		"map_parties": map_parties.duplicate(true),
 		"next_party_id": next_party_id,
 		"parties_seeded": parties_seeded,
+		"raided_until": raided_until.duplicate(),
 		"spawn_hours": spawn_hours,
 		"immune_until": immune_until,
 		"hero": hero.duplicate(true),
@@ -801,6 +845,10 @@ func from_dict(d: Dictionary) -> void:
 		map_parties.append(q)
 	next_party_id = int(d.get("next_party_id", 1))
 	parties_seeded = bool(d.get("parties_seeded", false))
+	raided_until = {}
+	var ru: Dictionary = d.get("raided_until", {})
+	for k in ru:
+		raided_until[k] = float(ru[k])
 	spawn_hours = float(d.get("spawn_hours", 0.0))
 	immune_until = float(d.get("immune_until", 0.0))
 	pending_battle = {}

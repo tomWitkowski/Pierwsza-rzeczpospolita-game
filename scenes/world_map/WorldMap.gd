@@ -288,8 +288,11 @@ func _on_time_advanced(dh: float) -> void:
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
 	var safe := GameState.current_location != "" or MapAI.is_safe_spot(player, DataDB.locations.values(), cfg)
 	var strength := _player_strength()
+	var all_data: Array = GameState.map_parties
 	for n in bandits:
-		n.advance(dh, player, strength, safe, cfg, GameState.rng, GameState.is_hostile(n.data.get("faction", "bandy")))
+		n.advance(dh, player, strength, safe, cfg, GameState.rng, GameState.is_hostile(n.data.get("faction", "bandy")), all_data)
+	_resolve_clashes(cfg, player)
+	_raid_villages(cfg, player)
 	_update_chase.call_deferred(dh)
 	_spawn_quest_bands()
 	_advance_allies(dh)
@@ -301,6 +304,49 @@ func _on_time_advanced(dh: float) -> void:
 			_spawn_bandits(true)
 	if not safe and GameState.now_hours() >= GameState.immune_until:
 		_check_encounters.call_deferred()
+
+
+## Wrogie oddziały na mapie, które się zetknęły, walczą ze sobą.
+func _resolve_clashes(cfg: Dictionary, player: Vector2) -> void:
+	var r := float(cfg.get("encounter_radius", 1.6))
+	var notify_r := float(cfg.get("notify_radius", 25.0))
+	var changed := false
+	for i in bandits.size():
+		var na: MapParty = bandits[i]
+		if not is_instance_valid(na) or not GameState.map_parties.has(na.data):
+			continue
+		for j in range(i + 1, bandits.size()):
+			var nb: MapParty = bandits[j]
+			if not is_instance_valid(nb) or not GameState.map_parties.has(nb.data) or not GameState.map_parties.has(na.data):
+				continue
+			if na.flat_pos().distance_to(nb.flat_pos()) >= r:
+				continue
+			if not MapAI.are_enemies(String(na.data.get("faction", "bandy")), String(nb.data.get("faction", "bandy")), DataDB.factions, cfg):
+				continue
+			var rep := GameState.map_party_clash(na.data, nb.data)
+			if rep.is_empty():
+				continue
+			changed = true
+			var at := Vector2(rep.x, rep.z)
+			if at.distance_to(player) <= notify_r:
+				EventBus.notify.emit("Na szlaku koło %s: %s rozbił: %s." % [_nearest_location_name(at), rep.winner_name, rep.loser_name], "info")
+	if changed:
+		_sync_bandit_nodes()
+
+
+## Bandy łupią pobliskie wsie (z cooldownem w GameState).
+func _raid_villages(cfg: Dictionary, player: Vector2) -> void:
+	var rr := float(cfg.get("raid_radius", 2.5))
+	var notify_r := float(cfg.get("notify_radius", 25.0))
+	for n in bandits:
+		if not is_instance_valid(n) or n.data.get("faction", "") != "bandy":
+			continue
+		var p: Vector2 = n.flat_pos()
+		for loc in DataDB.locations.values():
+			if loc.get("type", "") != "village" or p.distance_to(Vector2(loc.x, loc.z)) > rr:
+				continue
+			if GameState.raid_village(String(loc.id)) and p.distance_to(player) <= notify_r:
+				EventBus.notify.emit("Rozbójnicy łupią wieś %s!" % loc.name, "bad")
 
 
 func _check_encounters() -> void:

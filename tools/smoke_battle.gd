@@ -15,6 +15,13 @@ func _initialize() -> void:
 	root.theme = UiTheme.shared()
 	root.get_node("DataDB").load_all()
 	root.get_node("GameState").pending_battle = {}
+	# drugi argument: wymuszony teren z rzeką (np. "village"), do zrzutów ekranu
+	if args.size() > 1:
+		var db = root.get_node("DataDB")
+		db.battle.terrain[args[1]].river_chance = 1.0
+		var ctx: Dictionary = load("res://scenes/battle/Battle.gd").test_context()
+		ctx.terrain = args[1]
+		root.get_node("GameState").pending_battle = ctx
 	battle = load("res://scenes/battle/Battle.tscn").instantiate()
 	root.add_child(battle)
 	_run.call_deferred()
