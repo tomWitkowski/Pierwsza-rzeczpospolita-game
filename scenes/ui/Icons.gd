@@ -20,6 +20,11 @@ static func draw(ci: CanvasItem, icon: String, c: Vector2, s: float, col: Color)
 		"march": _march(ci, c, s, col)
 		"star": _star(ci, c, s, col)
 		"flag": _flag(ci, c, s, col)
+		"sword": _sword(ci, c, s, col)
+		"pistol": _pistol(ci, c, s, col)
+		"shield": _shield(ci, c, s, col)
+		"horse": _horse(ci, c, s, col)
+		"follow": _follow(ci, c, s, col)
 
 
 static func _coin(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
@@ -151,4 +156,54 @@ static func _flag(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
 		Vector2(c.x + s * 0.4, c.y + s * 0.06),
 		Vector2(pole_x + w * 0.5, c.y + s * 0.04),
 	])
+	ci.draw_colored_polygon(pts, col)
+
+
+## Szabla po skosie z jelcem.
+static func _sword(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var d := Vector2(1, -1).normalized()
+	var w := maxf(2.0, s * 0.09)
+	var tip := c + d * s * 0.46
+	var guard := c - d * s * 0.18
+	var pts := PackedVector2Array([guard + Vector2(-d.y, d.x) * w * 0.6, tip, guard - Vector2(-d.y, d.x) * w * 0.6])
+	ci.draw_colored_polygon(pts, col)
+	ci.draw_line(guard + Vector2(-d.y, d.x) * s * 0.17, guard - Vector2(-d.y, d.x) * s * 0.17, col, w)
+	ci.draw_line(guard, c - d * s * 0.42, col.darkened(0.25), w * 1.2)
+
+
+static func _pistol(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var w := s * 0.12
+	ci.draw_rect(Rect2(c + Vector2(-s * 0.36, -s * 0.16), Vector2(s * 0.78, w)), col)
+	var grip := PackedVector2Array([c + Vector2(-s * 0.36, -s * 0.06), c + Vector2(-s * 0.14, -s * 0.06),
+		c + Vector2(-s * 0.2, s * 0.36), c + Vector2(-s * 0.44, s * 0.3)])
+	ci.draw_colored_polygon(grip, col.darkened(0.15))
+	ci.draw_arc(c + Vector2(-s * 0.06, 0.0), s * 0.1, 0, PI, 8, col, maxf(1.5, s * 0.05))
+
+
+static func _shield(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 9:
+		var a := PI + PI * i / 8.0
+		pts.append(c + Vector2(cos(a) * s * 0.36, sin(a) * s * 0.12 - s * 0.24))
+	pts.append(c + Vector2(s * 0.36, s * 0.05))
+	pts.append(c + Vector2(0, s * 0.46))
+	pts.append(c + Vector2(-s * 0.36, s * 0.05))
+	ci.draw_colored_polygon(pts, col)
+	ci.draw_line(c + Vector2(0, -s * 0.3), c + Vector2(0, s * 0.38), col.darkened(0.35), maxf(1.5, s * 0.06))
+
+
+## Głowa konia (szarża).
+static func _horse(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var pts := PackedVector2Array([
+		c + Vector2(-s * 0.3, s * 0.44), c + Vector2(-s * 0.22, -s * 0.05), c + Vector2(-s * 0.05, -s * 0.36),
+		c + Vector2(0.0, -s * 0.46), c + Vector2(s * 0.08, -s * 0.32), c + Vector2(s * 0.42, -s * 0.06),
+		c + Vector2(s * 0.38, s * 0.08), c + Vector2(s * 0.1, s * 0.02), c + Vector2(s * 0.12, s * 0.44)])
+	ci.draw_colored_polygon(pts, col)
+	ci.draw_circle(c + Vector2(s * 0.06, -s * 0.18), s * 0.04, col.darkened(0.6))
+
+
+## Strzałka "za mną".
+static func _follow(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var pts := PackedVector2Array([c + Vector2(0, -s * 0.44), c + Vector2(s * 0.34, -s * 0.04), c + Vector2(s * 0.12, -s * 0.04),
+		c + Vector2(s * 0.12, s * 0.42), c + Vector2(-s * 0.12, s * 0.42), c + Vector2(-s * 0.12, -s * 0.04), c + Vector2(-s * 0.34, -s * 0.04)])
 	ci.draw_colored_polygon(pts, col)

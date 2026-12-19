@@ -40,3 +40,22 @@ static func validate(factions: Dictionary, units: Dictionary, locations: Diction
 		if not units.has(uid):
 			errs.append("balance.start.party: nieznana jednostka %s" % uid)
 	return errs
+
+
+static func validate_battle(battle: Dictionary, units: Dictionary, factions: Dictionary) -> PackedStringArray:
+	var errs := PackedStringArray()
+	for key in ["field", "hero", "combat", "morale", "result", "auto_resolve", "terrain", "map_parties"]:
+		if not battle.has(key):
+			errs.append("battle.json: brak sekcji %s" % key)
+	var tb: Dictionary = battle.get("test_battle", {})
+	for side in ["player", "enemy"]:
+		for uid in tb.get(side, {}):
+			if not units.has(uid):
+				errs.append("battle.test_battle.%s: nieznana jednostka %s" % [side, uid])
+	for t in battle.get("map_parties", {}).get("templates", []):
+		if not factions.has(t.get("faction", "")):
+			errs.append("battle.map_parties: nieznana frakcja w %s" % t.get("name", "?"))
+		for uid in t.get("units", {}):
+			if not units.has(uid):
+				errs.append("battle.map_parties.%s: nieznana jednostka %s" % [t.get("name", "?"), uid])
+	return errs

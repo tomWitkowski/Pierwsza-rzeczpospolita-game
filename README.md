@@ -54,6 +54,31 @@ godot --path . -s tools/smoke_town.gd -- /tmp/zrzuty
 Na desktopie mysz emuluje dotyk (`emulate_touch_from_mouse`), więc sterowanie
 dotykowe można sprawdzać bez telefonu.
 
+## Bitwy (`data/battle.json`)
+
+Bitwa to czysta symulacja `logic/BattleSim.gd` (bez fizyki, testowalna w GUT);
+scena `scenes/battle/` tylko ją rysuje (MultiMesh na typ żołnierza, więc 2×20 ludzi
+to kilkanaście wywołań rysowania) i przekazuje sterowanie bohaterem.
+
+- Sterowanie: joystick po lewej (pojawia się tam, gdzie dotkniesz), po prawej
+  ATAK (przytrzymaj), STRZAŁ (pistolet, przeładowanie), SZARŻA (krótki zryw konia
+  z premią do obrażeń). Na dole rozkazy dla grupy (Wszyscy / Piechota / Jazda /
+  Strzelcy): Za mną, Trzymaj, Szarża!, Ognia/Wstrzymaj. Pinch = przybliżenie.
+  Na komputerze: WASD, spacja (atak), F (strzał), Shift (szarża), Esc (pauza).
+- Jednostki: formacja → zbliżanie → walka → ucieczka. Jazda woli strzelców
+  i samotnych; strzelcy celują gorzej z daleka; morale spada od strat i śmierci
+  dowódcy, przy zerze oddział ucieka z pola.
+- Koniec: wygrana, gdy wróg zginie lub ucieknie; przegrana, gdy bohater padnie
+  (traci część złota). Polegli dzielą się na zabitych i rannych (wracają po kilku
+  dniach), zwycięstwo daje łupy, sławę i doświadczenie (awanse jednostek).
+- Szybkie rozstrzygnięcie (`logic/AutoResolve.gd`) liczy walkę tymi samymi
+  wzorami (`logic/BattleRules.gd`), więc wyniki są spójne z bitwą ręczną.
+- Na mapie krążą bandy (`map_parties`): patrolują, gonią słabszych, uciekają
+  przed silniejszymi i nie zaglądają pod miasta. Tap na bandę = pościg.
+
+Testy dymne: `tools/smoke_battle.gd` (potyczka 20 na 20, FPS) i
+`tools/smoke_loop.gd` (pętla mapa → bitwa → mapa, 3 razy).
+
 ## Gospodarka (`data/balance.json` → `economy`)
 
 Każdego ranka oddział zjada `food_per_man_per_day` racji na człowieka (+ dowódca).

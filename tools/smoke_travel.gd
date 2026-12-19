@@ -10,6 +10,10 @@ var arrived_at := ""
 func _initialize() -> void:
 	root.get_node("DataDB").load_all()
 	root.get_node("GameState").new_game()
+	# ten test sprawdza tylko drogi: bez band i zasadzek
+	root.get_node("GameState").parties_seeded = true
+	root.get_node("GameState").immune_until = 1.0e9
+	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
 	map = load("res://scenes/world_map/WorldMap.tscn").instantiate()
 	root.add_child(map)
 	_run.call_deferred()

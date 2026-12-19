@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Pod Chorągwią"
 config/description="Sandbox strategiczno-bitewny w realiach Rzeczypospolitej 1648."
-config/version="0.1.0"
+config/version="0.3.0"
 config/icon="res://icon.png"
 run/main_scene="res://scenes/main/Boot.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")

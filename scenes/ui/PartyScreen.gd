@@ -47,7 +47,10 @@ func _build() -> void:
 	text("Żołd za %d dni · złoto w skarbcu: %d zł · dziennie %d racji" % [
 		GameState.days_to_payday(), GameState.gold, GameState.food_need()], 21, UiTheme.PARCHMENT_DIM)
 
-	var list := scroll_list(290)
+	var wn := GameState.wounded_count()
+	if wn > 0:
+		text("Ranni w taborze: %d (wracają do szeregu po kilku dniach)" % wn, 21, Color("f2c15a"))
+	var list := scroll_list(290 if wn == 0 else 256)
 	var ids := GameState.party.keys()
 	ids.sort_custom(func(a, b): return int(DataDB.get_unit(a).tier) > int(DataDB.get_unit(b).tier))
 	if ids.is_empty():

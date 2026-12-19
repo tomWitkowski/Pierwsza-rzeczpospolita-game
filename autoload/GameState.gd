@@ -16,8 +16,18 @@ var party: Dictionary = {}      # unit_id -> liczba ludzi
 var faction_relations: Dictionary = {}  # faction_id -> -100..100
 var recruit_pools: Dictionary = {}      # location_id -> { week, units: { unit_id: n } }
 var last_tavern_day: Dictionary = {}    # location_id -> dzień ostatniej kolejki
+var wounded: Dictionary = {}           # unit_id -> ranni w taborze (nie walczą, wracają z czasem)
+var unit_xp: Dictionary = {}           # unit_id -> pula doświadczenia do awansu
+var map_parties: Array = []            # oddziały na mapie (bandy): słowniki z MapAI.make_party
+var next_party_id: int = 1
+var parties_seeded: bool = false
+var spawn_hours: float = 0.0           # licznik do kolejnej próby pojawienia się bandy
+var immune_until: float = 0.0          # do tej godziny gry nikt nas nie zaczepi
 var rng := RandomNumberGenerator.new()
 var in_game: bool = false
+
+## Bitwa w toku (nie trafia do zapisu): { source, enemy_id, enemy_name, enemy_faction, enemy_units, terrain }
+var pending_battle: Dictionary = {}
 
 
 func new_game() -> void:
@@ -40,6 +50,14 @@ func new_game() -> void:
 		faction_relations[f.id] = int(f.get("player_relation", 0))
 	recruit_pools = {}
 	last_tavern_day = {}
+	wounded = {}
+	unit_xp = {}
+	map_parties = []
+	next_party_id = 1
+	parties_seeded = false
+	spawn_hours = 0.0
+	immune_until = 0.0
+	pending_battle = {}
 	rng.seed = int(Time.get_unix_time_from_system())
 	in_game = true
 	EventBus.new_game_started.emit()
@@ -85,12 +103,21 @@ func advance_time(dh: float) -> void:
 		day += 1
 		_new_day()
 		EventBus.day_passed.emit(day)
+	EventBus.time_advanced.emit(dh)
+
+
+## Bezwzględny czas gry w godzinach.
+func now_hours() -> float:
+	return (day - 1) * 24.0 + hours
 
 
 func _new_day() -> void:
 	var state := { "day": day, "gold": gold, "food": food, "morale": morale, "party": party }
 	var msgs := Economy.apply_day(state, DataDB.units, DataDB.economy(), rng)
 	var old_size := party_size()
+	var healed := BattleOutcome.heal_wounded(party, wounded, float(DataDB.battle.get("result", {}).get("wounded_heal_chance_per_day", 0.25)), rng)
+	if healed > 0:
+		msgs.append({ "text": "Ranni wracają do szeregu: %d." % healed, "kind": "good" })
 	gold = state.gold
 	food = state.food
 	morale = state.morale
@@ -242,6 +269,70 @@ func random_rumor() -> String:
 	})
 
 
+# --- bitwy ---
+
+func wounded_count() -> int:
+	var n := 0
+	for uid in wounded:
+		n += int(wounded[uid])
+	return n
+
+
+func find_map_party(id: int) -> Dictionary:
+	for p in map_parties:
+		if int(p.id) == id:
+			return p
+	return {}
+
+
+func start_battle(enemy_id: int, terrain: String) -> void:
+	var e := find_map_party(enemy_id)
+	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg"),
+		"enemy_faction": e.get("faction", "bandy"), "enemy_units": e.get("units", {}).duplicate(), "terrain": terrain }
+
+
+## Szybkie rozstrzygnięcie starcia z oddziałem z mapy. Zwraca raport jak po bitwie.
+func auto_battle(enemy_id: int) -> Dictionary:
+	var e := find_map_party(enemy_id)
+	var bcfg := DataDB.battle
+	var fighters := BattleRules.pick_fighters(party, DataDB.units, int(bcfg.max_per_side))
+	var enemy := BattleRules.pick_fighters(e.get("units", {}), DataDB.units, int(bcfg.max_per_side))
+	var r := AutoResolve.resolve(fighters, enemy, DataDB.units, true, bcfg, rng)
+	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg") }
+	return finish_battle(r, fighters)
+
+
+## Stosuje wynik bitwy (z BattleSim.summary() albo AutoResolve) i aktualizuje bandę na mapie.
+func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
+	var st := { "party": party, "wounded": wounded, "unit_xp": unit_xp, "gold": gold, "morale": morale, "fame": fame }
+	var report := BattleOutcome.apply(st, result, participants, DataDB.units, DataDB.battle.result, rng)
+	gold = st.gold
+	morale = st.morale
+	fame = st.fame
+	report["enemy_name"] = pending_battle.get("enemy_name", "")
+	var eid := int(pending_battle.get("enemy_id", -1))
+	var e := find_map_party(eid)
+	if not e.is_empty():
+		if result.won:
+			map_parties.erase(e)
+		else:
+			var units_left: Dictionary = e.units
+			var fallen: Dictionary = result.get("enemy_fallen", result.get("enemy_defeated", {}))
+			for uid in fallen:
+				units_left[uid] = int(units_left.get(uid, 0)) - int(fallen[uid])
+				if int(units_left[uid]) <= 0:
+					units_left.erase(uid)
+			if units_left.is_empty():
+				map_parties.erase(e)
+	immune_until = now_hours() + float(DataDB.battle.map_parties.get("immunity_hours", 6))
+	pending_battle = {}
+	EventBus.gold_changed.emit(gold)
+	EventBus.morale_changed.emit(morale)
+	EventBus.party_changed.emit()
+	EventBus.battle_finished.emit(report)
+	return report
+
+
 # --- zapis ---
 
 func to_dict() -> Dictionary:
@@ -259,6 +350,13 @@ func to_dict() -> Dictionary:
 		"faction_relations": faction_relations.duplicate(),
 		"recruit_pools": recruit_pools.duplicate(true),
 		"last_tavern_day": last_tavern_day.duplicate(),
+		"wounded": wounded.duplicate(),
+		"unit_xp": unit_xp.duplicate(),
+		"map_parties": map_parties.duplicate(true),
+		"next_party_id": next_party_id,
+		"parties_seeded": parties_seeded,
+		"spawn_hours": spawn_hours,
+		"immune_until": immune_until,
 		"rng_seed": rng.seed,
 		"rng_state": str(rng.state),
 	}
@@ -282,6 +380,22 @@ func from_dict(d: Dictionary) -> void:
 	for lid in pools:
 		recruit_pools[lid] = { "week": int(pools[lid].get("week", -1)), "units": _int_dict(pools[lid].get("units", {})) }
 	last_tavern_day = _int_dict(d.get("last_tavern_day", {}))
+	wounded = _int_dict(d.get("wounded", {}))
+	unit_xp = {}
+	var xp: Dictionary = d.get("unit_xp", {})
+	for k in xp:
+		unit_xp[k] = float(xp[k])
+	map_parties = []
+	for mp in d.get("map_parties", []):
+		var q: Dictionary = mp.duplicate(true)
+		q.id = int(q.get("id", 0))
+		q.units = _int_dict(q.get("units", {}))
+		map_parties.append(q)
+	next_party_id = int(d.get("next_party_id", 1))
+	parties_seeded = bool(d.get("parties_seeded", false))
+	spawn_hours = float(d.get("spawn_hours", 0.0))
+	immune_until = float(d.get("immune_until", 0.0))
+	pending_battle = {}
 	rng.seed = int(d.get("rng_seed", 1648))
 	if d.has("rng_state"):
 		rng.state = str(d.rng_state).to_int()

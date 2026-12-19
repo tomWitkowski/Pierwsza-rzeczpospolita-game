@@ -76,9 +76,10 @@ func _ready() -> void:
 	_continue_btn.pressed.connect(_on_continue)
 	var new_btn := _menu_button(col, "Nowa gra", not has_save)
 	new_btn.pressed.connect(_on_new_game)
-	var settings := _menu_button(col, "Ustawienia", false)
-	settings.disabled = true  # M5
-	settings.subtitle = ""
+	var skirmish := _menu_button(col, "Potyczka próbna", false)
+	skirmish.pressed.connect(func():
+		GameState.pending_battle = {}
+		Router.go(Router.BATTLE))
 	var quit_btn := _menu_button(col, "Wyjdź", false)
 	quit_btn.pressed.connect(func(): get_tree().quit())
 

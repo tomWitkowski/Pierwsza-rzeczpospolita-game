@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "_comment": "Balans bitew. Odległości w metrach pola bitwy, czasy w sekundach.",
+  "field": { "width": 90, "depth": 70, "deploy_gap": 34, "row_spacing": 2.0, "col_spacing": 1.8 },
+  "max_per_side": 20,
+  "hero": {
+    "name": "Ty", "hp": 220, "attack": 17, "defense": 10, "speed": 9.0, "range": 2.0, "reload": 0.85,
+    "mounted": true,
+    "pistol_attack": 24, "pistol_range": 14.0, "pistol_reload": 7.0,
+    "charge_duration": 2.4, "charge_cooldown": 9.0, "charge_speed_mult": 1.45
+  },
+  "combat": {
+    "damage_mult": 2.0, "hit_base": 0.62, "hit_per_point": 0.03, "hit_min": 0.15, "hit_max": 0.95,
+    "damage_rand_min": 0.8, "damage_rand_max": 1.25, "defense_soak": 0.6, "min_damage": 2,
+    "charge_bonus_max": 1.3, "charge_min_speed_ratio": 0.55, "charge_slowdown": 0.35,
+    "ranged_acc_near": 0.75, "ranged_acc_far": 0.2, "ranged_defense_soak": 0.25,
+    "ranged_min_enemy_distance": 3.0, "ranged_melee_factor": 0.55, "ranged_melee_range": 1.3,
+    "engage_radius": 7.0, "retarget_interval": 0.5,
+    "cav_pref_ranged": 8.0, "cav_pref_isolated": 4.0, "isolation_radius": 4.0,
+    "radius_foot": 0.45, "radius_mounted": 0.8, "separation_strength": 6.0
+  },
+  "morale": {
+    "start_base": 45, "start_from_party_morale": 0.5, "enemy_start": 60,
+    "nearby_death": 9, "nearby_radius": 8.0, "leader_death": 35, "hit_taken": 1.5,
+    "recover_per_sec": 0.6, "flee_threshold": 0
+  },
+  "enemy_ai": { "advance_delay": 1.5 },
+  "result": {
+    "wounded_share": 0.5, "loot_gold_per_tier": 9, "loot_rand_min": 0.7, "loot_rand_max": 1.3,
+    "xp_per_enemy_tier": 8, "fame_per_enemy_tier": 0.5,
+    "defeat_gold_loss_share": 0.3, "defeat_morale_loss": 15,
+    "victory_morale_gain": 8, "wounded_heal_chance_per_day": 0.25
+  },
+  "auto_resolve": {
+    "round_damage_rand_min": 0.7, "round_damage_rand_max": 1.3,
+    "rout_strength_share": 0.25, "hero_target_weight": 3.0, "max_rounds": 40, "hp_per_strength": 70
+  },
+  "terrain": {
+    "steppe": { "ground": "#7d8a45", "ground_dark": "#5f6b33", "tree_clusters": 2, "hills": 2, "huts": 1 },
+    "forest": { "ground": "#56723a", "ground_dark": "#3e5629", "tree_clusters": 7, "hills": 1, "huts": 1 },
+    "village": { "ground": "#6f7c40", "ground_dark": "#545f2f", "tree_clusters": 3, "hills": 0, "huts": 4 }
+  },
+  "test_battle": {
+    "player": { "pancerny": 4, "pacholek": 4, "piechota_lanowa": 6, "muszkieter": 6 },
+    "enemy_faction": "kozacy",
+    "enemy": { "jezdziec_kozacki": 4, "molojec": 8, "czern": 4, "kozak_rejestrowy": 4 },
+    "enemy_name": "Zagon kozacki"
+  },
+  "map_parties": {
+    "max_parties": 5, "initial_parties": 3, "spawn_check_hours": 20, "spawn_chance": 0.55,
+    "spawn_min_player_distance": 14.0, "spawn_radius": [4.0, 10.0], "spawn_near_types": ["village", "town", "fort"],
+    "roam_radius": 9.0, "speed_units_per_hour": 2.3, "chase_speed_mult": 1.1, "flee_speed_mult": 1.0,
+    "aggro_radius": 8.0, "give_up_radius": 13.0, "flee_strength_ratio": 0.4, "hero_map_strength": 15.0,
+    "encounter_radius": 1.6, "safe_radius_around_towns": 3.0, "immunity_hours": 6,
+    "templates": [
+      { "name": "Rozbójnicy", "faction": "bandy", "units": { "rozbojnik": [4, 8] } },
+      { "name": "Banda hajdamaków", "faction": "bandy", "units": { "rozbojnik": [3, 6], "hajdamaka": [2, 5] } },
+      { "name": "Dezerterzy", "faction": "bandy", "units": { "czeladz": [2, 4], "rozbojnik": [2, 5], "pacholek": [0, 2] } }
+    ]
+  }
+}

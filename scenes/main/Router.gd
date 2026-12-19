@@ -4,6 +4,7 @@ extends RefCounted
 
 const MAIN_MENU := "res://scenes/main/MainMenu.tscn"
 const WORLD_MAP := "res://scenes/world_map/WorldMap.tscn"
+const BATTLE := "res://scenes/battle/Battle.tscn"
 const FADE_TIME := 0.35
 
 static var _layer: CanvasLayer

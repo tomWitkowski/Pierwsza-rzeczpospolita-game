@@ -1,0 +1,62 @@
+extends SceneTree
+## Test dymny bitwy: potyczka próbna 20 na 20. Bohater sam jedzie na najbliższego
+## wroga z wciśniętym atakiem, wojsko dostaje rozkaz szarży. Sprawdza, że bitwa
+## się kończy i pokazuje podsumowanie; mierzy średni FPS.
+## godot --path . -s tools/smoke_battle.gd [-- katalog_na_zrzuty]
+
+var battle: Node3D
+var shots := ""
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		shots = args[0]
+	root.theme = UiTheme.shared()
+	root.get_node("DataDB").load_all()
+	root.get_node("GameState").pending_battle = {}
+	battle = load("res://scenes/battle/Battle.tscn").instantiate()
+	root.add_child(battle)
+	_run.call_deferred()
+
+
+func _shot(name: String) -> void:
+	if shots != "":
+		await process_frame
+		root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
+
+
+func _run() -> void:
+	for i in 20:
+		await process_frame
+	await _shot("b_start")
+	var sim = battle.sim
+	sim.set_order("all", "charge")
+	var frames := 0
+	var shot_mid := false
+	while sim.result == "" and frames < 60 * 150:
+		var e = sim._nearest_enemy(sim.hero, 999.0)
+		if e:
+			var to: Vector2 = e.pos - sim.hero.pos
+			battle.hud.joystick = to.normalized() if to.length() > 1.8 else Vector2.ZERO
+		sim.hero_attack_held = true
+		if frames % 200 == 50:
+			sim.hero_shoot()
+		if frames == 300:
+			sim.hero_charge()
+		await process_frame
+		frames += 1
+		if not shot_mid and sim.counts(1).x <= 14:
+			shot_mid = true
+			await _shot("b_fight")
+	print("wynik: %s po %.1f s gry, klatek %d, średnio %.1f FPS" % [sim.result, sim.time, frames, battle.average_fps()])
+	print("gracz: %s, wróg: %s" % [sim.counts(0), sim.counts(1)])
+	for i in 200:
+		await process_frame
+	await _shot("b_summary")
+	if sim.result == "" or not battle.summary.visible:
+		printerr("BŁĄD: bitwa się nie zakończyła albo brak podsumowania")
+		quit(1)
+		return
+	print("SMOKE BITWA OK")
+	quit(0)

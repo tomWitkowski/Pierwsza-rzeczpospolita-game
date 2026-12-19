@@ -16,6 +16,11 @@ var party: Node3D
 var hud: MapHUD
 var town_menu: TownMenu
 var party_screen: PartyScreen
+var encounter: ModalLayer
+var battle_summary: BattleSummary
+var bandits: Array = []          # MapParty
+var _chase: MapParty = null      # banda, za którą jedziemy (tap na bandę)
+var _chase_repath := 0.0
 var nav_map: RID
 var follow_party := true
 var locations: Array[Node3D] = []
@@ -85,6 +90,22 @@ func _ready() -> void:
 		town_menu.refresh())
 	hud.party_pressed.connect(_open_party)
 	add_child(Toasts.new())
+	encounter = ModalLayer.new()
+	encounter.layer = 8
+	add_child(encounter)
+	battle_summary = BattleSummary.new()
+	add_child(battle_summary)
+	battle_summary.done.connect(func():
+		hud.refresh()
+		_update_status())
+
+	if not GameState.parties_seeded:
+		GameState.parties_seeded = true
+		for i in int(_mp_cfg().get("initial_parties", 0)):
+			_spawn_bandits(false)
+	for d in GameState.map_parties:
+		_add_bandit_node(d)
+	EventBus.time_advanced.connect(_on_time_advanced)
 
 	EventBus.day_passed.connect(func(_d): hud.refresh())
 	for sig in [EventBus.gold_changed, EventBus.food_changed, EventBus.morale_changed]:
@@ -108,6 +129,156 @@ func _process(_delta: float) -> void:
 func _on_zoom_changed(distance: float) -> void:
 	for l in locations:
 		l.update_label(distance)
+	for bnd in bandits:
+		bnd.update_label(distance)
+
+
+# --- bandy na mapie ---
+
+func _mp_cfg() -> Dictionary:
+	return DataDB.battle.get("map_parties", {})
+
+
+func _add_bandit_node(d: Dictionary) -> MapParty:
+	var n := MapParty.new()
+	add_child(n)
+	n.setup(d, field, nav_map)
+	if rig:
+		n.update_label(rig.distance)
+	bandits.append(n)
+	return n
+
+
+func _spawn_bandits(announce: bool) -> void:
+	var cfg := _mp_cfg()
+	if GameState.map_parties.size() >= int(cfg.get("max_parties", 0)):
+		return
+	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
+	var pos = MapAI.pick_spawn(DataDB.locations.values(), player, cfg, GameState.rng,
+		func(x, z): return geo.is_land(x, z) and field.is_dry(x, z))
+	if pos == null:
+		return
+	var templates: Array = cfg.templates
+	var t: Dictionary = templates[GameState.rng.randi_range(0, templates.size() - 1)]
+	var d := MapAI.make_party(t, GameState.next_party_id, pos, GameState.rng)
+	GameState.next_party_id += 1
+	GameState.map_parties.append(d)
+	_add_bandit_node(d)
+	if announce:
+		EventBus.notify.emit("Wieść niesie: %s grasują w okolicy, gdzie leży %s." % [d.name, _nearest_location_name(pos)], "warn")
+
+
+func _nearest_location_name(p: Vector2) -> String:
+	var best := ""
+	var bd := INF
+	for loc in DataDB.locations.values():
+		var d := p.distance_to(Vector2(loc.x, loc.z))
+		if d < bd:
+			bd = d
+			best = loc.name
+	return best
+
+
+func _player_strength() -> float:
+	return BattleRules.party_strength(GameState.party, DataDB.units) + float(_mp_cfg().get("hero_map_strength", 15.0))
+
+
+func _on_time_advanced(dh: float) -> void:
+	var cfg := _mp_cfg()
+	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
+	var safe := GameState.current_location != "" or MapAI.is_safe_spot(player, DataDB.locations.values(), cfg)
+	var strength := _player_strength()
+	for n in bandits:
+		n.advance(dh, player, strength, safe, cfg, GameState.rng)
+	_update_chase.call_deferred(dh)
+	GameState.spawn_hours += dh
+	var every := float(cfg.get("spawn_check_hours", 24.0))
+	while GameState.spawn_hours >= every:
+		GameState.spawn_hours -= every
+		if GameState.rng.randf() < float(cfg.get("spawn_chance", 0.0)):
+			_spawn_bandits(true)
+	if not safe and GameState.now_hours() >= GameState.immune_until:
+		_check_encounters.call_deferred()
+
+
+func _check_encounters() -> void:
+	if _modal_open() or GameState.current_location != "":
+		return
+	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
+	var r := float(_mp_cfg().get("encounter_radius", 1.0))
+	for n in bandits:
+		if is_instance_valid(n) and n.flat_pos().distance_to(player) < r:
+			_open_encounter(n)
+			return
+
+
+func _battle_terrain(p: Vector2) -> String:
+	for loc in DataDB.locations.values():
+		if loc.type == "village" and p.distance_to(Vector2(loc.x, loc.z)) < 6.0:
+			return "village"
+	return "forest" if p.y < 22.0 else "steppe"
+
+
+func _open_encounter(n: MapParty) -> void:
+	_chase = null
+	party.stop()
+	_ring.visible = false
+	_route.multimesh.visible_instance_count = 0
+	follow_party = true
+	rig.look_at_point(party.position)
+	var d := n.data
+	encounter.clear_body()
+	encounter.card.accent = DataDB.faction_color(d.get("faction", "bandy"))
+	encounter.header("Zasadzka na szlaku!", d.name, 54)
+	var parts := []
+	for uid in d.units:
+		parts.append("%d× %s" % [int(d.units[uid]), DataDB.get_unit(uid).get("name", uid)])
+	encounter.text("Drogę zastępuje wam banda: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
+	var ours := _player_strength()
+	var theirs := BattleRules.party_strength(d.units, DataDB.units)
+	var ratio := ours / maxf(theirs, 0.01)
+	var verdict := "Wróg ma wyraźną przewagę!"
+	var kind_col := Color("f08a7a")
+	if ratio > 1.6:
+		verdict = "Masz wyraźną przewagę."
+		kind_col = Color("b9dc8a")
+	elif ratio > 1.1:
+		verdict = "Masz lekką przewagę."
+		kind_col = Color("b9dc8a")
+	elif ratio > 0.8:
+		verdict = "Siły są wyrównane."
+		kind_col = Color("f2c15a")
+	encounter.text("Twoi: %d ludzi i ty · Wrogów: %d. %s" % [GameState.party_size(), MapAI.size_of(d), verdict], 23, kind_col)
+	var fight := UiTheme.make_button("Do boju!", 0, true)
+	fight.icon_name = "sword"
+	fight.pressed.connect(func():
+		var p := n.flat_pos()
+		GameState.start_battle(int(d.id), _battle_terrain(p))
+		SaveSystem.autosave()
+		Router.go(Router.BATTLE))
+	var auto := UiTheme.make_button("Rozstrzygnij szybko")
+	auto.icon_name = "scales"
+	auto.subtitle = "bez sterowania bitwą"
+	auto.pressed.connect(func():
+		var report := GameState.auto_battle(int(d.id))
+		report["button"] = "Dalej"
+		encounter.close()
+		_sync_bandit_nodes()
+		hud.refresh()
+		SaveSystem.autosave()
+		battle_summary.show_report(report))
+	encounter.button_row([fight, auto])
+	encounter.open_anim()
+
+
+## Usuwa z mapy bandy, których już nie ma w stanie gry, i odświeża podpisy.
+func _sync_bandit_nodes() -> void:
+	for n in bandits.duplicate():
+		if not GameState.map_parties.has(n.data):
+			bandits.erase(n)
+			n.queue_free()
+		else:
+			n.refresh_label()
 
 
 # --- trasa marszu ---
@@ -221,9 +392,14 @@ func _two_finger_distance() -> float:
 
 
 func _on_tap(screen_pos: Vector2) -> void:
-	var loc := _location_at(screen_pos)
+	var bnd := _bandit_at(screen_pos)
+	_chase = bnd
+	_chase_repath = 0.5
+	var loc: Node3D = null if bnd else _location_at(screen_pos)
 	var target: Vector3
-	if loc:
+	if bnd:
+		target = bnd.position
+	elif loc:
 		target = loc.position
 	else:
 		var hit = rig.ground_point(screen_pos)
@@ -241,6 +417,41 @@ func _on_tap(screen_pos: Vector2) -> void:
 	party.go(path, loc.location_id if loc else "")
 	follow_party = true
 	_update_status()
+
+
+func _bandit_at(screen_pos: Vector2) -> MapParty:
+	var best: MapParty = null
+	var best_d := LOCATION_TAP_PX
+	for b in bandits:
+		if not is_instance_valid(b) or rig.camera.is_position_behind(b.position):
+			continue
+		var d := rig.camera.unproject_position(b.position + Vector3(0, 0.5, 0)).distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = b
+	return best
+
+
+## Pościg: co pół godziny gry poprawiamy trasę do bieżącej pozycji ściganej bandy.
+func _update_chase(dh: float) -> void:
+	if _chase == null:
+		return
+	if not is_instance_valid(_chase) or not bandits.has(_chase) or not party.is_moving():
+		_chase = null
+		return
+	_chase_repath -= dh
+	if _chase_repath > 0.0:
+		return
+	# blisko celu poprawiamy trasę częściej
+	var gap := Vector2(party.position.x, party.position.z).distance_to(_chase.flat_pos())
+	_chase_repath = 0.5 if gap > 4.0 else 0.1
+	var t := _chase.position
+	var path := NavigationServer3D.map_get_path(nav_map, Vector3(party.position.x, 0, party.position.z), Vector3(t.x, 0, t.z), true)
+	if path.is_empty():
+		return
+	_ring.position = Vector3(t.x, t.y + 0.08, t.z)
+	_show_route(path)
+	party.go(path, "")
 
 
 func _location_at(screen_pos: Vector2) -> Node3D:
@@ -266,6 +477,8 @@ func _on_party_started() -> void:
 
 func _on_party_arrived(location_id: String) -> void:
 	_ring.visible = false
+	if location_id == "" and GameState.now_hours() >= GameState.immune_until:
+		_check_encounters.call_deferred()
 	_route.multimesh.visible_instance_count = 0
 	hud.refresh()
 	if location_id != "":
@@ -282,7 +495,9 @@ func _on_leave_town() -> void:
 
 
 func _update_status() -> void:
-	if party.is_moving():
+	if party.is_moving() and _chase != null and is_instance_valid(_chase):
+		hud.set_status("Pościg: " + String(_chase.data.get("name", "banda")))
+	elif party.is_moving():
 		var name: String = DataDB.get_location(party.target_location).get("name", "")
 		hud.set_status("W drodze" + (" do: " + name if name != "" else ""))
 	elif GameState.current_location != "":

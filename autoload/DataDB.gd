@@ -10,6 +10,7 @@ var quest_templates: Dictionary = {}
 var balance: Dictionary = {}
 var map: Dictionary = {}
 var tavern: Dictionary = {}
+var battle: Dictionary = {}
 
 var errors: PackedStringArray = []
 
@@ -27,6 +28,8 @@ func load_all() -> bool:
 	balance = _read_json("balance.json")
 	map = _read_json("map.json")
 	tavern = _read_json("tavern.json")
+	battle = _read_json("battle.json")
+	errors.append_array(DataValidator.validate_battle(battle, units, factions))
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
 	for e in errors:
 		push_error("DataDB: " + e)

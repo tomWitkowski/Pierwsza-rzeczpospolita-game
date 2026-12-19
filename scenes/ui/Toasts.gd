@@ -7,6 +7,7 @@ const SHOW_TIME := 2.6
 const MAX_VISIBLE := 3
 
 var _box: VBoxContainer
+var top_margin := 0.0
 
 
 func _ready() -> void:
@@ -23,7 +24,7 @@ func _ready() -> void:
 	_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	safe.add_child(_box)
 	var spacer := Control.new()
-	spacer.custom_minimum_size.y = 0
+	spacer.custom_minimum_size.y = top_margin
 	_box.add_child(spacer)
 	EventBus.notify.connect(show_toast)
 

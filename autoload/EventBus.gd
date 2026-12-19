@@ -7,6 +7,8 @@ signal game_loaded(slot: String)
 signal game_saved(slot: String)
 
 signal day_passed(day: int)
+## Upłynęło dh godzin gry (ruch oddziału, postój). Na tym chodzą bandy na mapie.
+signal time_advanced(dh: float)
 signal gold_changed(gold: int)
 signal food_changed(food: float)
 signal party_changed
@@ -17,3 +19,6 @@ signal notify(text: String, kind: String)
 
 signal location_entered(location_id: String)
 signal location_left(location_id: String)
+
+## Koniec bitwy (ręcznej lub rozstrzygniętej szybko); raport z BattleOutcome.
+signal battle_finished(report: Dictionary)
