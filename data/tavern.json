@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "_comment": "Plotki w karczmie. {loc} = losowe miejsce, {faction} = losowa frakcja. Nazwy wstawiane są w mianowniku, więc zdania muszą to znieść.",
+  "rumors": [
+    "Kupcy powiadają, że w okolicy, gdzie leży {loc}, grasują rozbójnicy i nikt nie jedzie tamtędy bez eskorty.",
+    "Słyszałem, że {faction} zbiera ludzi. Coś się szykuje, panie.",
+    "Czambuł tatarski widziano niedaleko. Podobno ciągnie w stronę, gdzie leży {loc}. Chłopi uciekają do lasów.",
+    "{loc}? Tamtejszy starosta płaci dobrze za każdą głowę hultaja.",
+    "Mówią, że tegoroczne żniwa udały się wybornie. Zboże tanieje, a najtaniej ma być w miejscu zwanym {loc}.",
+    "Na Siczy pełno nowych ludzi. Kozacy coś knują.",
+    "Szukają ludzi do eskorty kupieckich wozów. Ponoć płacą dobrze, wozy jadą na {loc}.",
+    "Dezerterzy z chorągwi kwarcianych zbijają się w bandy. Ostatnio widziano ich w okolicy, gdzie leży {loc}.",
+    "Podobno w stepie znaleziono zakopany skarb. Bajki, panie, bajki.",
+    "Ludzie gadają, że wiosną będzie wojna. Lepiej mieć szablę pod ręką."
+  ]
+}

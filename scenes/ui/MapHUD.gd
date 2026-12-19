@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal menu_pressed
 signal center_pressed
+signal party_pressed
 
 var _day: Label
 var _time: Label
@@ -12,6 +13,7 @@ var _time_icon: StatChip
 var _gold: StatChip
 var _food: StatChip
 var _men: StatChip
+var _morale: StatChip
 var _status: Label
 var _status_panel: PanelContainer
 var _last_status := ""
@@ -62,12 +64,18 @@ func _ready() -> void:
 	row.add_child(_food)
 	_men = StatChip.new("men", UiTheme.PARCHMENT)
 	row.add_child(_men)
+	_morale = StatChip.new("flag", UiTheme.PARCHMENT)
+	row.add_child(_morale)
 
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(fill)
 
+	var party_btn := IconButton.new()
+	party_btn.icon_name = "men"
+	party_btn.pressed.connect(func(): party_pressed.emit())
+	top.add_child(party_btn)
 	var center := IconButton.new()
 	center.icon_name = "target"
 	center.pressed.connect(func(): center_pressed.emit())
@@ -113,11 +121,17 @@ func _vsep() -> Control:
 func refresh() -> void:
 	_day.text = "Dzień %d" % GameState.day
 	var h := int(GameState.hours)
-	_time.text = "%02d:00 · %s" % [h, _part_of_day(h)]
+	var pay := GameState.days_to_payday()
+	_time.text = "%02d:00 · %s · żołd %s" % [h, _part_of_day(h), "jutro" if pay == 1 else "za %d dni" % pay]
 	_time_icon.set_icon("sun" if h >= 5 and h < 20 else "moon")
 	_gold.set_value(str(GameState.gold))
 	_food.set_value(str(int(GameState.food)))
-	_men.set_value(str(GameState.party_size()))
+	_men.set_value("%d/%d" % [GameState.party_size(), GameState.party_limit()])
+	_morale.set_value(str(GameState.morale))
+	var low := GameState.morale < int(DataDB.economy().get("desertion_morale_threshold", 30))
+	_morale.value.add_theme_color_override("font_color", Color("f08a7a") if low else UiTheme.PARCHMENT)
+	var hungry := GameState.days_of_food() <= 1
+	_food.value.add_theme_color_override("font_color", Color("f08a7a") if hungry else UiTheme.PARCHMENT)
 
 
 static func _part_of_day(h: int) -> String:

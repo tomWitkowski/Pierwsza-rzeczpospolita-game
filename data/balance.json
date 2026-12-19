@@ -10,12 +10,74 @@
       "czeladz": 6,
       "pacholek": 2
     },
-    "hour": 8
+    "hour": 8,
+    "morale": 70
   },
   "map": {
     "party_speed_units_per_hour": 1.2,
     "real_seconds_per_game_hour": 0.35,
     "arrive_radius": 0.6,
     "location_tap_radius": 3.0
+  },
+  "economy": {
+    "food_per_man_per_day": 1,
+    "hero_food_per_day": 1,
+    "wage_interval_days": 7,
+    "morale_max": 100,
+    "morale_paid": 4,
+    "morale_unpaid_max_drop": 25,
+    "morale_hunger_per_day": 12,
+    "morale_rest_per_day": 3,
+    "desertion_morale_threshold": 30,
+    "desertion_daily_chance_at_zero": 0.12,
+    "party_limit_base": 25,
+    "party_limit_per_fame": 0.2,
+    "recruit_min_relation": -30,
+    "recruit_price_relation_factor": 0.004,
+    "dismiss_morale_penalty": 1,
+    "pool": {
+      "village": {
+        "max_tier": 1,
+        "count": [
+          3,
+          7
+        ]
+      },
+      "town": {
+        "max_tier": 2,
+        "count": [
+          4,
+          9
+        ]
+      },
+      "city": {
+        "max_tier": 2,
+        "count": [
+          6,
+          12
+        ]
+      },
+      "fort": {
+        "max_tier": 2,
+        "count": [
+          6,
+          12
+        ]
+      }
+    },
+    "tier2_share": 0.3,
+    "food_bundle": 10,
+    "food_price_per_bundle": {
+      "village": 4,
+      "town": 5,
+      "city": 6,
+      "fort": 5
+    },
+    "tavern_round_cost_per_man": 2,
+    "tavern_round_morale": 8,
+    "tavern_round_cooldown_days": 3,
+    "guard_pay_per_tier": 1.5,
+    "guard_pay_max": { "village": 8, "town": 20, "city": 35, "fort": 25 },
+    "guard_morale_change": -1
   }
 }

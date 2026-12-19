@@ -19,6 +19,7 @@ static func draw(ci: CanvasItem, icon: String, c: Vector2, s: float, col: Color)
 		"tent": _tent(ci, c, s, col)
 		"march": _march(ci, c, s, col)
 		"star": _star(ci, c, s, col)
+		"flag": _flag(ci, c, s, col)
 
 
 static func _coin(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
@@ -134,4 +135,20 @@ static func _star(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
 	for i in 10:
 		var a := -PI / 2 + TAU * i / 10.0
 		pts.append(c + Vector2.from_angle(a) * s * (0.46 if i % 2 == 0 else 0.2))
+	ci.draw_colored_polygon(pts, col)
+
+
+## Chorągiew na drzewcu (morale).
+static func _flag(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var w := maxf(2.0, s * 0.07)
+	var pole_x := c.x - s * 0.3
+	ci.draw_line(Vector2(pole_x, c.y - s * 0.45), Vector2(pole_x, c.y + s * 0.45), col.darkened(0.2), w)
+	ci.draw_circle(Vector2(pole_x, c.y - s * 0.45), w * 0.9, col)
+	var pts := PackedVector2Array([
+		Vector2(pole_x + w * 0.5, c.y - s * 0.38),
+		Vector2(c.x + s * 0.4, c.y - s * 0.3),
+		Vector2(c.x + s * 0.18, c.y - s * 0.12),
+		Vector2(c.x + s * 0.4, c.y + s * 0.06),
+		Vector2(pole_x + w * 0.5, c.y + s * 0.04),
+	])
 	ci.draw_colored_polygon(pts, col)

@@ -9,6 +9,7 @@ var locations: Dictionary = {}  # id -> Dictionary
 var quest_templates: Dictionary = {}
 var balance: Dictionary = {}
 var map: Dictionary = {}
+var tavern: Dictionary = {}
 
 var errors: PackedStringArray = []
 
@@ -25,6 +26,7 @@ func load_all() -> bool:
 	quest_templates = _index(_read_json("quests.json").get("templates", []))
 	balance = _read_json("balance.json")
 	map = _read_json("map.json")
+	tavern = _read_json("tavern.json")
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
 	for e in errors:
 		push_error("DataDB: " + e)
@@ -45,6 +47,10 @@ func get_location(id: String) -> Dictionary:
 
 func map_setting(key: String, default_value = null):
 	return balance.get("map", {}).get(key, default_value)
+
+
+func economy() -> Dictionary:
+	return balance.get("economy", {})
 
 
 func faction_color(id: String) -> Color:

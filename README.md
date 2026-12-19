@@ -44,8 +44,27 @@ Test dymny mapy (oddział odwiedza po kolei wszystkie miejsca):
 godot --headless --path . -s tools/smoke_travel.gd
 ```
 
+Test dymny miasta i gospodarki (werbunek, wszystkie podstrony, ekran oddziału,
+30 dni postoju; opcjonalnie zapisuje zrzuty ekranu do podanego katalogu):
+
+```
+godot --path . -s tools/smoke_town.gd -- /tmp/zrzuty
+```
+
 Na desktopie mysz emuluje dotyk (`emulate_touch_from_mouse`), więc sterowanie
 dotykowe można sprawdzać bez telefonu.
+
+## Gospodarka (`data/balance.json` → `economy`)
+
+Każdego ranka oddział zjada `food_per_man_per_day` racji na człowieka (+ dowódca).
+Co `wage_interval_days` dni płaci się żołd (`weekly_wage` jednostek). Brak jedzenia
+lub złota obniża morale; poniżej `desertion_morale_threshold` ludzie zaczynają
+dezerterować. Werbunek korzysta z puli chętnych, odnawianej co tydzień, zależnej od
+typu miejsca (`pool`). Cena zależy od stosunków z frakcją miejsca. Targ sprzedaje
+paczki po `food_bundle` racji. Karczma podnosi morale za opłatą (z odstępem
+`tavern_round_cooldown_days`). Postój daje odpoczynek (+morale) albo dniówkę za
+straż miejską (`guard_pay_per_tier`, limit `guard_pay_max`). Straż to skromne
+źródło dochodu do czasu bitew i zadań. Wszystkie liczby są w JSON.
 
 ## Pola jednostek (`data/units.json`)
 

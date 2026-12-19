@@ -15,6 +15,7 @@ var rig: CameraRig
 var party: Node3D
 var hud: MapHUD
 var town_menu: TownMenu
+var party_screen: PartyScreen
 var nav_map: RID
 var follow_party := true
 var locations: Array[Node3D] = []
@@ -75,8 +76,20 @@ func _ready() -> void:
 	town_menu = TownMenu.new()
 	add_child(town_menu)
 	town_menu.leave_pressed.connect(_on_leave_town)
+	town_menu.party_pressed.connect(_open_party)
+	party_screen = PartyScreen.new()
+	add_child(party_screen)
+	party_screen.closed.connect(func():
+		get_tree().paused = false
+		hud.refresh()
+		town_menu.refresh())
+	hud.party_pressed.connect(_open_party)
+	add_child(Toasts.new())
 
 	EventBus.day_passed.connect(func(_d): hud.refresh())
+	for sig in [EventBus.gold_changed, EventBus.food_changed, EventBus.morale_changed]:
+		sig.connect(func(_v): hud.refresh())
+	EventBus.party_changed.connect(hud.refresh)
 	scenery.set_time_of_day(GameState.hours)
 	if GameState.current_location != "":
 		town_menu.open(GameState.current_location)
@@ -148,8 +161,22 @@ func _update_route_progress() -> void:
 
 # --- wejście dotykowe ---
 
+func _modal_open() -> bool:
+	for m in get_tree().get_nodes_in_group("modal"):
+		if m.visible:
+			return true
+	return false
+
+
+func _open_party() -> void:
+	# mapa staje na czas przeglądania oddziału (UI działa dalej: PROCESS_MODE_ALWAYS)
+	get_tree().paused = true
+	party_screen.open()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if town_menu.visible:
+	if _modal_open():
+		_touches.clear()
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
