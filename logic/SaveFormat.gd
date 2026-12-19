@@ -1,0 +1,29 @@
+class_name SaveFormat
+extends RefCounted
+## Koperta zapisu z numerem wersji i migracjami. Czysta logika.
+
+const VERSION := 1
+
+
+static func wrap(state: Dictionary, unix_time: float) -> Dictionary:
+	return { "format_version": VERSION, "saved_at": int(unix_time), "state": state }
+
+
+## Zwraca stan gry w bieżącej wersji formatu albo {} gdy zapis jest nieczytelny.
+static func unwrap(data) -> Dictionary:
+	if typeof(data) != TYPE_DICTIONARY or not data.has("state"):
+		return {}
+	var v := int(data.get("format_version", 0))
+	if v > VERSION:
+		return {}  # zapis z nowszej wersji gry
+	var state: Dictionary = data.state
+	while v < VERSION:
+		state = migrate(v, state)
+		v += 1
+	return state
+
+
+static func migrate(from_version: int, state: Dictionary) -> Dictionary:
+	match from_version:
+		_:
+			return state

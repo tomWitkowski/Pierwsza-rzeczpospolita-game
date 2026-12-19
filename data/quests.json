@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "_comment": "Szablony zadań; generator powstaje w M5.",
+  "templates": [
+    { "id": "deliver_letter", "name": "Dostarcz list", "reward_gold": [40, 120], "reward_relation": 3, "reward_fame": 2, "days": [5, 12] },
+    { "id": "destroy_band", "name": "Rozbij bandę", "reward_gold": [100, 300], "reward_relation": 6, "reward_fame": 6, "days": [8, 20] },
+    { "id": "escort_merchant", "name": "Eskortuj kupca", "reward_gold": [80, 200], "reward_relation": 4, "reward_fame": 3, "days": [6, 14] },
+    { "id": "recruit_men", "name": "Zwerbuj ludzi dla starosty", "reward_gold": [60, 160], "reward_relation": 5, "reward_fame": 2, "days": [7, 15], "men": [5, 15] }
+  ]
+}

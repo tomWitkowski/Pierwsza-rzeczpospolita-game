@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "start": {
+    "gold": 300,
+    "food": 40,
+    "day": 1,
+    "location": "lwow",
+    "faction": "rp",
+    "party": { "czeladz": 6, "pacholek": 2 }
+  }
+}

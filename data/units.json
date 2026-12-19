@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "units": [
+    { "id": "czeladz", "name": "Czeladź", "faction": "rp", "tier": 1, "hp": 60, "attack": 6, "defense": 3, "speed": 4.0, "range": 1.2, "reload": 1.4, "mounted": false, "recruit_cost": 20, "weekly_wage": 3, "xp_to_upgrade": 60, "upgrades_to": "piechota_lanowa" },
+    { "id": "piechota_lanowa", "name": "Piechota łanowa", "faction": "rp", "tier": 2, "hp": 80, "attack": 9, "defense": 6, "speed": 4.0, "range": 1.4, "reload": 1.3, "mounted": false, "recruit_cost": 45, "weekly_wage": 6, "xp_to_upgrade": 150, "upgrades_to": "muszkieter" },
+    { "id": "muszkieter", "name": "Muszkieter", "faction": "rp", "tier": 3, "hp": 90, "attack": 22, "defense": 6, "speed": 3.8, "range": 22.0, "reload": 6.0, "mounted": false, "recruit_cost": 110, "weekly_wage": 14, "xp_to_upgrade": 0, "upgrades_to": "" },
+    { "id": "pacholek", "name": "Pachołek", "faction": "rp", "tier": 1, "hp": 70, "attack": 8, "defense": 4, "speed": 8.5, "range": 1.6, "reload": 1.5, "mounted": true, "recruit_cost": 50, "weekly_wage": 7, "xp_to_upgrade": 120, "upgrades_to": "pancerny" },
+    { "id": "pancerny", "name": "Pancerny", "faction": "rp", "tier": 2, "hp": 110, "attack": 13, "defense": 10, "speed": 8.5, "range": 1.8, "reload": 1.4, "mounted": true, "recruit_cost": 140, "weekly_wage": 16, "xp_to_upgrade": 300, "upgrades_to": "husarz" },
+    { "id": "husarz", "name": "Husarz", "faction": "rp", "tier": 3, "hp": 150, "attack": 20, "defense": 15, "speed": 9.0, "range": 2.6, "reload": 1.5, "mounted": true, "recruit_cost": 400, "weekly_wage": 40, "xp_to_upgrade": 0, "upgrades_to": "" },
+
+    { "id": "czern", "name": "Czerń", "faction": "kozacy", "tier": 1, "hp": 55, "attack": 6, "defense": 2, "speed": 4.2, "range": 1.2, "reload": 1.3, "mounted": false, "recruit_cost": 12, "weekly_wage": 2, "xp_to_upgrade": 50, "upgrades_to": "molojec" },
+    { "id": "molojec", "name": "Mołojec", "faction": "kozacy", "tier": 2, "hp": 80, "attack": 10, "defense": 5, "speed": 4.3, "range": 1.4, "reload": 1.2, "mounted": false, "recruit_cost": 40, "weekly_wage": 5, "xp_to_upgrade": 140, "upgrades_to": "kozak_rejestrowy" },
+    { "id": "kozak_rejestrowy", "name": "Kozak rejestrowy", "faction": "kozacy", "tier": 3, "hp": 95, "attack": 21, "defense": 7, "speed": 4.2, "range": 22.0, "reload": 5.5, "mounted": false, "recruit_cost": 100, "weekly_wage": 12, "xp_to_upgrade": 0, "upgrades_to": "" },
+    { "id": "jezdziec_kozacki", "name": "Jeździec kozacki", "faction": "kozacy", "tier": 2, "hp": 90, "attack": 11, "defense": 6, "speed": 9.0, "range": 1.7, "reload": 1.3, "mounted": true, "recruit_cost": 90, "weekly_wage": 10, "xp_to_upgrade": 0, "upgrades_to": "" },
+
+    { "id": "ordyniec", "name": "Ordyniec", "faction": "tatarzy", "tier": 1, "hp": 60, "attack": 7, "defense": 3, "speed": 10.0, "range": 1.6, "reload": 1.3, "mounted": true, "recruit_cost": 35, "weekly_wage": 5, "xp_to_upgrade": 100, "upgrades_to": "lucznik_konny" },
+    { "id": "lucznik_konny", "name": "Łucznik konny", "faction": "tatarzy", "tier": 2, "hp": 75, "attack": 12, "defense": 4, "speed": 10.0, "range": 16.0, "reload": 2.2, "mounted": true, "recruit_cost": 80, "weekly_wage": 9, "xp_to_upgrade": 260, "upgrades_to": "mirza" },
+    { "id": "mirza", "name": "Mirza", "faction": "tatarzy", "tier": 3, "hp": 130, "attack": 17, "defense": 11, "speed": 9.5, "range": 2.0, "reload": 1.3, "mounted": true, "recruit_cost": 300, "weekly_wage": 30, "xp_to_upgrade": 0, "upgrades_to": "" },
+
+    { "id": "strzelec", "name": "Strzelec", "faction": "moskwa", "tier": 2, "hp": 85, "attack": 19, "defense": 5, "speed": 3.8, "range": 20.0, "reload": 6.0, "mounted": false, "recruit_cost": 70, "weekly_wage": 9, "xp_to_upgrade": 0, "upgrades_to": "" },
+    { "id": "bojar_konny", "name": "Bojar konny", "faction": "moskwa", "tier": 3, "hp": 130, "attack": 16, "defense": 12, "speed": 8.5, "range": 2.0, "reload": 1.4, "mounted": true, "recruit_cost": 260, "weekly_wage": 28, "xp_to_upgrade": 0, "upgrades_to": "" },
+
+    { "id": "rozbojnik", "name": "Rozbójnik", "faction": "bandy", "tier": 1, "hp": 55, "attack": 7, "defense": 2, "speed": 4.4, "range": 1.2, "reload": 1.3, "mounted": false, "recruit_cost": 15, "weekly_wage": 3, "xp_to_upgrade": 80, "upgrades_to": "hajdamaka" },
+    { "id": "hajdamaka", "name": "Hajdamaka", "faction": "bandy", "tier": 2, "hp": 80, "attack": 11, "defense": 4, "speed": 4.5, "range": 1.4, "reload": 1.2, "mounted": false, "recruit_cost": 40, "weekly_wage": 6, "xp_to_upgrade": 0, "upgrades_to": "" }
+  ]
+}

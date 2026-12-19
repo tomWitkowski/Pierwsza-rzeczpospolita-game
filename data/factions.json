@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "factions": [
+    {
+      "id": "rp",
+      "name": "Rzeczpospolita",
+      "color": "#b8202e",
+      "secondary_color": "#f2ece0",
+      "player_relation": 20,
+      "relations": { "kozacy": -40, "tatarzy": -60, "moskwa": -30, "bandy": -100 }
+    },
+    {
+      "id": "kozacy",
+      "name": "Kozacy Zaporoscy",
+      "color": "#2f5fa8",
+      "secondary_color": "#e8c547",
+      "player_relation": 0,
+      "relations": { "rp": -40, "tatarzy": 30, "moskwa": 0, "bandy": -60 }
+    },
+    {
+      "id": "tatarzy",
+      "name": "Chanat Krymski",
+      "color": "#3f8a3a",
+      "secondary_color": "#e9d9a6",
+      "player_relation": -20,
+      "relations": { "rp": -60, "kozacy": 30, "moskwa": -50, "bandy": -40 }
+    },
+    {
+      "id": "moskwa",
+      "name": "Carstwo Moskiewskie",
+      "color": "#d07a1e",
+      "secondary_color": "#3b2a1a",
+      "player_relation": -10,
+      "relations": { "rp": -30, "kozacy": 0, "tatarzy": -50, "bandy": -80 }
+    },
+    {
+      "id": "bandy",
+      "name": "Bandy",
+      "color": "#4a4a4a",
+      "secondary_color": "#8c6a3f",
+      "player_relation": -80,
+      "relations": { "rp": -100, "kozacy": -60, "tatarzy": -40, "moskwa": -80 }
+    }
+  ]
+}

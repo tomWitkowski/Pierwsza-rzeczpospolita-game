@@ -1,0 +1,69 @@
+extends Node
+## Ładuje dane gry z res://data/*.json i daje do nich dostęp tylko do odczytu.
+
+const DATA_DIR := "res://data/"
+
+var factions: Dictionary = {}   # id -> Dictionary
+var units: Dictionary = {}      # id -> Dictionary
+var locations: Dictionary = {}  # id -> Dictionary
+var quest_templates: Dictionary = {}
+var balance: Dictionary = {}
+
+var errors: PackedStringArray = []
+
+
+func _ready() -> void:
+	load_all()
+
+
+func load_all() -> bool:
+	errors.clear()
+	factions = _index(_read_json("factions.json").get("factions", []))
+	units = _index(_read_json("units.json").get("units", []))
+	locations = _index(_read_json("locations.json").get("locations", []))
+	quest_templates = _index(_read_json("quests.json").get("templates", []))
+	balance = _read_json("balance.json")
+	errors.append_array(DataValidator.validate(factions, units, locations, balance))
+	for e in errors:
+		push_error("DataDB: " + e)
+	return errors.is_empty()
+
+
+func get_unit(id: String) -> Dictionary:
+	return units.get(id, {})
+
+
+func get_faction(id: String) -> Dictionary:
+	return factions.get(id, {})
+
+
+func get_location(id: String) -> Dictionary:
+	return locations.get(id, {})
+
+
+func faction_color(id: String) -> Color:
+	return Color.from_string(get_faction(id).get("color", "#888888"), Color.GRAY)
+
+
+func units_of_faction(faction_id: String) -> Array:
+	return units.values().filter(func(u): return u.faction == faction_id)
+
+
+func _read_json(file_name: String) -> Dictionary:
+	var path := DATA_DIR + file_name
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		errors.append("nie można odczytać " + path)
+		return {}
+	var parsed = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		errors.append("błędny JSON w " + path)
+		return {}
+	return parsed
+
+
+static func _index(rows: Array) -> Dictionary:
+	var out := {}
+	for row in rows:
+		out[row.id] = row
+	return out

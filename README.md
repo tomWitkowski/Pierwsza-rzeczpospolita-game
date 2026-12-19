@@ -1,0 +1,53 @@
+# Pod Chorągwią (tytuł roboczy)
+
+Gra mobilna na Androida osadzona w Rzeczypospolitej ok. 1648 roku.
+Sandbox: mapa strategiczna i bitwy 3D widziane z góry.
+Godot 4.8, GDScript, renderer Compatibility (GLES3), orientacja pozioma.
+
+## Struktura
+
+```
+autoload/   EventBus, DataDB, GameState, SaveSystem (singletony)
+data/       *.json: jednostki, frakcje, miejsca, zadania, balans
+logic/      czysta logika bez scen (walidacja danych, format zapisu, ...)
+scenes/     main/ (Boot, MainMenu), world_map/, battle/, ui/
+tests/unit/ testy GUT
+tools/      build_apk.sh, run_tests.sh, install_gut.sh, screenshot.gd
+```
+
+Wszystkie liczby balansu są w `data/*.json`, nie w kodzie.
+
+## Wymagania do budowania APK
+
+- Godot 4.8 stable (w `PATH` jako `godot` albo zmienna `GODOT`)
+- Szablony eksportu Godota 4.8 (`~/.local/share/godot/export_templates/4.8.stable/`)
+- JDK 17 lub nowszy
+- Android SDK z `platform-tools` i `build-tools` (np. 35.0.1), ścieżka w `ANDROID_HOME`
+- Debug keystore `~/.android/debug.keystore`. Skrypt podaje polecenie `keytool`, jeśli go brakuje.
+
+```
+./tools/build_apk.sh      # -> build/pod_choragwia.apk
+adb install -r build/pod_choragwia.apk
+```
+
+Gdy czegoś brakuje, skrypt wypisuje listę zamiast próbować to obejść.
+
+## Testy
+
+```
+./tools/run_tests.sh      # przy pierwszym uruchomieniu instaluje GUT do addons/gut
+```
+
+Na desktopie mysz emuluje dotyk (`emulate_touch_from_mouse`), więc sterowanie
+dotykowe można sprawdzać bez telefonu.
+
+## Pola jednostek (`data/units.json`)
+
+| pole | znaczenie |
+|---|---|
+| `id`, `name`, `faction`, `tier` | identyfikator, nazwa, frakcja, poziom 1-3 |
+| `hp`, `attack`, `defense` | życie, atak, obrona |
+| `speed`, `range`, `reload` | prędkość (m/s w bitwie), zasięg (m), czas przeładowania (s) |
+| `mounted` | czy konny |
+| `recruit_cost`, `weekly_wage` | koszt werbunku, żołd tygodniowy |
+| `xp_to_upgrade`, `upgrades_to` | XP do awansu i jednostka po awansie (`""` = brak) |

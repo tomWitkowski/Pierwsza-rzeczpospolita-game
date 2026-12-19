@@ -1,0 +1,14 @@
+# Godot
+.godot/
+*.import.tmp
+/android/
+# Build
+/build/
+*.apk
+*.aab
+*.idsig
+# GUT is installed by tools/install_gut.sh
+/addons/gut/
+# Local
+export_credentials.cfg
+.DS_Store
