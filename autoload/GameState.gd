@@ -10,6 +10,7 @@ var food: int = 0               # racje
 var morale: int = 70            # 0..100
 var fame: int = 0
 var player_faction: String = "rp"
+const MAP_GEO := 2                      # wersja geografii mapy (2 = prawdziwe współrzędne, 0.8)
 var current_location: String = ""
 var party_position := Vector3.ZERO
 var party: Dictionary = {}      # unit_id -> liczba ludzi
@@ -1011,6 +1012,7 @@ func to_dict() -> Dictionary:
 		"player_faction": player_faction,
 		"current_location": current_location,
 		"party_position": [party_position.x, party_position.y, party_position.z],
+		"map_geo": MAP_GEO,
 		"party": party.duplicate(),
 		"faction_relations": faction_relations.duplicate(),
 		"recruit_pools": recruit_pools.duplicate(true),
@@ -1163,7 +1165,26 @@ func from_dict(d: Dictionary) -> void:
 	rng.seed = int(d.get("rng_seed", 1648))
 	if d.has("rng_state"):
 		rng.state = str(d.rng_state).to_int()
+	if int(d.get("map_geo", 1)) < MAP_GEO:
+		_relocate_after_new_map()
 	in_game = true
+
+
+## Zapis sprzed mapy na prawdziwej geografii: współrzędne nie pasują do nowej mapy.
+## Oddział staje w ostatnim mieście (albo w punkcie startowym), oddziały na mapie losują się od nowa.
+func _relocate_after_new_map() -> void:
+	var lid := current_location
+	if lid == "" or DataDB.get_location(lid).is_empty():
+		lid = String(DataDB.balance.start.get("location", "lwow"))
+		current_location = lid
+	var loc := DataDB.get_location(lid)
+	party_position = Vector3(float(loc.get("x", 0.0)), 0.0, float(loc.get("z", 0.0)))
+	map_parties = []
+	parties_seeded = false
+	sieges = {}
+	for dd in detachments:
+		dd["x"] = party_position.x
+		dd["z"] = party_position.z
 
 
 static func _int_dict(raw: Dictionary) -> Dictionary:

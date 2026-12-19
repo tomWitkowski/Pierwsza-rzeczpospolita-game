@@ -97,3 +97,18 @@ func test_every_location_has_a_road():
 	var roads := Roads.new(DataDB.map, DataDB.locations)
 	for l in DataDB.locations.values():
 		assert_lt(roads.distance(Vector2(l.x, l.z)), 2.0, "miejsce bez drogi: " + l.id)
+
+
+func test_old_save_relocates_to_new_map():
+	GameState.new_game()
+	var d: Dictionary = GameState.to_dict()
+	d.erase("map_geo")
+	d["current_location"] = "kijow"
+	d["party_position"] = [999.0, 0.0, 999.0]
+	d["map_parties"] = [{ "id": 1, "name": "Stara banda", "faction": "bandy", "units": {"rozbojnik": 3}, "x": 999.0, "z": 999.0 }]
+	GameState.from_dict(d)
+	var k: Dictionary = DataDB.get_location("kijow")
+	assert_true(is_equal_approx(GameState.party_position.x, float(k.x)))
+	assert_eq(GameState.map_parties.size(), 0)
+	var d2: Dictionary = GameState.to_dict()
+	assert_eq(int(d2.map_geo), GameState.MAP_GEO)

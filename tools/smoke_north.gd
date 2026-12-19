@@ -13,6 +13,11 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+func _ll(lat: float, lon: float) -> Vector3:
+	var p := MapGeo.latlon_to_map(lat, lon)
+	return Vector3(p.x, 0, p.y)
+
+
 func _run() -> void:
 	var dir := "user://"
 	var args := OS.get_cmdline_user_args()
@@ -22,16 +27,17 @@ func _run() -> void:
 	map.town_menu.hide()
 	map.hud.hide()
 	var shots := [
-		["denmark_far", Vector3(-25, 0, -55), 70.0],
-		["denmark_mid", Vector3(-25, 0, -52), 40.0],
-		["jutland_north", Vector3(-36, 0, -76), 28.0],
-		["zealand", Vector3(-4, 0, -52), 24.0],
-		["corridor", Vector3(-25, 0, -18), 60.0],
-		["whole", Vector3(-10, 0, -20), 75.0],
+		["denmark_far", _ll(56.0, 10.0), 90.0],
+		["denmark_mid", _ll(55.9, 10.4), 45.0],
+		["jutland_north", _ll(57.3, 10.1), 30.0],
+		["zealand", _ll(55.7, 12.0), 26.0],
+		["corridor", _ll(54.0, 14.0), 70.0],
+		["whole", _ll(53.0, 17.0), 135.0],
 	]
 	for s in shots:
 		map.follow_party = false
 		map.town_menu.hide()
+		map.rig.max_distance = 200.0
 		map.rig.look_at_point(s[1], true)
 		map.rig.set_distance(s[2], true)
 		for i in 6:

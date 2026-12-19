@@ -49,10 +49,10 @@ func _run(off: bool) -> void:
 	var gs = root.get_node("GameState")
 	gs.food = 100000
 	var target: Node3D = null
-	var best := 1.0e9
+	var best := 0.0
 	for l in map.locations:
 		var d: float = l.position.distance_to(map.party.position)
-		if d > 8.0 and d < best:
+		if d > best:
 			best = d
 			target = l
 	map.rig.look_at_point(target.position, true)
@@ -62,7 +62,9 @@ func _run(off: bool) -> void:
 	var moving := await _frames(10.0)
 	print("BENCH mapa w ruchu (marsz=%s): %d klatek / 10 s" % [str(map.party.is_moving()), moving])
 	map.queue_free()
+	current_scene = null
 	await process_frame
+	await _synthetic(off)
 	# bitwa
 	var b = load("res://scenes/battle/Battle.tscn").instantiate()
 	root.add_child(b)
@@ -71,3 +73,19 @@ func _run(off: bool) -> void:
 	var bf := await _frames(10.0)
 	print("BENCH bitwa: %d klatek / 10 s" % bf)
 	quit()
+
+
+## Pusta scena udająca mapę/bitwę: pokazuje sam limit klatek (renderowanie sprzętowe
+## nie jest wąskim gardłem, więc liczby oddają limit, a nie wydajność xvfb).
+func _synthetic(off: bool) -> void:
+	for kind in ["WorldMap", "Battle"]:
+		var n := Node3D.new()
+		n.scene_file_path = "res://scenes/%s.tscn" % kind
+		root.add_child(n)
+		current_scene = n
+		await _frames(1.0)
+		var f := await _frames(5.0)
+		print("BENCH syntetyczna scena %s: %d klatek / 5 s (%s)" % [kind, f, "Power wyłączony" if off else "Power włączony"])
+		n.queue_free()
+		current_scene = null
+		await process_frame
