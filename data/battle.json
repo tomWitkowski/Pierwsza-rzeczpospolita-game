@@ -198,6 +198,12 @@
     "safe_radius_around_towns": 3.0,
     "immunity_hours": 6,
     "templates": [
+      { "name": "Wielka banda hajdamacka", "faction": "bandy", "weight": 1, "min_day": 15, "big": true, "units": { "hajdamaka": [40, 60], "zbojnik": [20, 35], "banita_konny": [15, 25], "watazka": [6, 10], "rozbojnik": [15, 25] } },
+      { "name": "Ćma zbuntowanej czerni", "faction": "bandy", "weight": 1, "min_day": 20, "big": true, "units": { "chlop_buntownik": [80, 120], "hajdamaka": [20, 30], "przywodca_buntu": [3, 6], "watazka": [2, 4] } },
+      { "name": "Pułk kozacki w pełni", "faction": "kozacy", "spawn_faction": "kozacy", "weight": 1, "min_day": 10, "big": true, "units": { "molojec": [35, 50], "samopalnik": [25, 40], "kozak_rejestrowy": [15, 25], "jezdziec_kozacki": [15, 25], "serdiuk": [8, 14] } },
+      { "name": "Orda", "faction": "tatarzy", "spawn_faction": "tatarzy", "weight": 1, "min_day": 20, "big": true, "units": { "ordyniec": [60, 90], "nogaj": [30, 45], "lucznik_konny": [25, 40], "mirza": [8, 14], "bej_tatarski": [2, 4] } },
+      { "name": "Armia wojewody carskiego", "faction": "moskwa", "spawn_faction": "moskwa", "weight": 1, "min_day": 25, "big": true, "units": { "strzelec": [35, 50], "pikinier_moskiewski": [25, 35], "strzelec_carski": [15, 25], "bojar_konny": [15, 25], "rejtar_moskiewski": [10, 18] } },
+      { "name": "Wojsko kwarciane", "faction": "rp", "spawn_faction": "rp", "weight": 1, "min_day": 15, "big": true, "units": { "piechota_lanowa": [30, 45], "muszkieter": [15, 25], "pancerny": [20, 30], "dragon": [15, 25], "husarz": [10, 16], "towarzysz_husarski": [3, 6] } },
       {
         "name": "Rozbójnicy",
         "faction": "bandy",
@@ -655,7 +661,7 @@
 		"_comment": "Widok zza ramienia bohatera (scenes/battle/HeroCam.gd, AimHud.gd). Kąty w radianach, odległości w metrach.",
 		"dist": 4.8, "height": 2.6, "shoulder": 0.95, "look_down": 0.15, "min_dist": 1.3, "clearance": 0.45,
 		"pitch_start": 0.0, "pitch_min": -0.5, "pitch_max": 0.55, "sens": 0.0055, "aim_sens_mult": 0.6,
-		"follow": 14.0, "auto_align": 0.0, "stick_turn_rate": 2.2, "stick_dead": 0.18, "reverse_mult": 0.3, "auto_align_after": 1.5,
+		"follow": 14.0, "auto_align": 0.0, "stick_turn_rate": 2.2, "assist_deg": 16.0, "assist_range": 38.0, "assist_spread_mult": 0.45, "stick_dead": 0.18, "reverse_mult": 0.3, "auto_align_after": 1.5,
 		"fov": 62.0, "fov_kick": 9.0, "charge_kick_mult": 1.4, "aim_zoom": 10.0, "aim_dist_mult": 0.95, "aim_shoulder_mult": 1.5,
 		"aim_range": 40.0, "muzzle_height": 2.3, "pick_range": 80.0,
 		"shake_mult": 0.35, "kill_shake": 0.25, "hitstop_s": 0.06, "hitstop_scale": 0.08,

@@ -158,6 +158,7 @@ var hero_weapon_kind := "sabre"     # broń w ręku w słowniku modeli (sabre/la
 # walka bohatera z widoku 3D (logic/HeroCombat.gd, battle.json "hero_combat")
 var hero_aim_dir := Vector2(0, -1)   # kierunek patrzenia/celowania (ustawia widok w trybie 3D)
 var hero_aim_pitch := 0.0            # radiany, + = w górę (strzał łukiem/muszkietem z wyniesieniem)
+var hero_assist_spread_mult := 1.0  # strzał z pomocą w celowaniu (namierzony wróg): mniejszy rozrzut
 var hero_manual_aim := false         # tryb 3D: bez samoczynnego obracania i celowania
 var hc: Dictionary = {}              # battle.json "hero_combat"
 var _hc_loadout: Array = []          # bronie bohatera ("lance", "saber", "pistol", "musket", "bow")
@@ -883,9 +884,9 @@ func hero_fire_aimed() -> bool:
 		_hc_reload[w] = _hc_reload_time(w)
 	_hc_shot_cd = float(wc.get("shot_cd", 0.35))
 	var dir := hero_aim_dir.normalized() if hero_aim_dir.length() > 0.01 else Vector2(sin(hero.facing), cos(hero.facing))
-	dir = dir.rotated((rng.randf() + rng.randf() - 1.0) * _hc_spread)
+	dir = dir.rotated((rng.randf() + rng.randf() - 1.0) * _hc_spread * hero_assist_spread_mult)
 	var pmax := float(hc.get("pitch_max", 0.6))
-	var pitch := clampf(hero_aim_pitch, -pmax, pmax) + (rng.randf() + rng.randf() - 1.0) * _hc_spread * 0.5
+	var pitch := clampf(hero_aim_pitch, -pmax, pmax) + (rng.randf() + rng.randf() - 1.0) * _hc_spread * 0.5 * hero_assist_spread_mult
 	var h0 := float(hc.get("muzzle_height_mounted" if hero.mounted else "muzzle_height_foot", 2.0))
 	var max_r := float(wc.get("range", 30.0))
 	if w == "pistol":

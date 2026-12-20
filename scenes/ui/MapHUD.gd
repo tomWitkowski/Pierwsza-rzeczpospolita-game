@@ -81,10 +81,6 @@ func _ready() -> void:
 	party_btn.icon_name = "men"
 	party_btn.pressed.connect(func(): party_pressed.emit())
 	top.add_child(party_btn)
-	var center := IconButton.new()
-	center.icon_name = "target"
-	center.pressed.connect(func(): center_pressed.emit())
-	top.add_child(center)
 	var menu := IconButton.new()
 	menu.icon_name = "menu"
 	menu.pressed.connect(func(): menu_pressed.emit())
@@ -97,7 +93,6 @@ func _ready() -> void:
 
 	_status_panel = PanelContainer.new()
 	_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_status_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var pill := StyleBoxFlat.new()
 	pill.bg_color = Color(UiTheme.INK, 0.78)
 	pill.border_color = Color(UiTheme.GOLD, 0.6)
@@ -108,7 +103,24 @@ func _ready() -> void:
 	pill.content_margin_top = 8
 	pill.content_margin_bottom = 10
 	_status_panel.add_theme_stylebox_override("panel", pill)
-	root.add_child(_status_panel)
+	var bottom := HBoxContainer.new()
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom)
+	var bl := Control.new()
+	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(bl)
+	bottom.add_child(_status_panel)
+	# "wróć do oddziału" rzadko potrzebny: przycisk w prawym dolnym rogu
+	var br := HBoxContainer.new()
+	br.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	br.alignment = BoxContainer.ALIGNMENT_END
+	br.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(br)
+	var center := IconButton.new()
+	center.icon_name = "target"
+	center.pressed.connect(func(): center_pressed.emit())
+	br.add_child(center)
 	_status = UiTheme.label("", 26)
 	_status_panel.add_child(_status)
 	refresh()
@@ -127,7 +139,9 @@ func refresh() -> void:
 	_day.text = "Dzień %d" % GameState.day
 	var h := int(GameState.hours)
 	var pay := GameState.days_to_payday()
-	_time.text = "%02d:00 · %s · żołd %s" % [h, _part_of_day(h), "jutro" if pay == 1 else "za %d dni" % pay]
+	_time.text = "%02d:00 · %s" % [h, _part_of_day(h)]
+	if pay <= 3:
+		_time.text += " · żołd %s" % ("jutro" if pay <= 1 else "za %d dni" % pay)
 	_time_icon.set_icon("sun" if h >= 5 and h < 20 else "moon")
 	_gold.set_value(str(GameState.gold))
 	_food.set_value(str(int(GameState.food)))

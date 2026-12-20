@@ -251,6 +251,7 @@ func begin() -> void:
 
 
 var _hero_fell_noted := false
+var _lock: BattleSim.Unit = null   # wróg namierzony przez pomoc w celowaniu
 
 
 func _process(delta: float) -> void:
@@ -680,8 +681,9 @@ func _setup_third(hero_colors: Array) -> void:
 	aim_hud.hud = hud
 	add_child(aim_hud)
 	aim_hud.look.connect(func(d: Vector2): hero_cam.look_by(d, _look_mult))
-	aim_hud.aim_started.connect(func(): hero_cam.aiming = true)
-	aim_hud.aim_released.connect(_aimed_shot)
+	# STRZAŁ: dotknięcie = strzał od razu w namierzonego wroga (bez trzymania i celowania kciukiem)
+	aim_hud.aim_started.connect(_aimed_shot)
+	aim_hud.aim_released.connect(func(): hero_cam.aiming = false)
 	aim_hud.swing.connect(_hero_swing)
 	aim_hud.couch_pressed.connect(_hero_couch)
 	aim_hud.cycle_pressed.connect(_hero_cycle)
@@ -770,7 +772,15 @@ func _follow_third(delta: float) -> void:
 	_cam_target = hp3     # słuchacz dźwięku przy bohaterze
 	# cel pod celownikiem: odległość celowania i czerwony celownik
 	var pick = HeroCam.ray_pick(hero_cam.cam_pos, hero_cam.look, sim.units, BattleSim.PLAYER, float(_tp.get("pick_range", 80.0)), field.height_at)
+	_lock = _assist_target()
+	if pick == null:
+		pick = _lock
 	aim_hud.reticle_hot = pick != null
+	aim_hud.lock_pos = Vector2(-1, -1)
+	if _lock != null:
+		var lp3 := Vector3(_lock.pos.x, field.height_at(_lock.pos) + 1.3, _lock.pos.y)
+		if not camera.is_position_behind(lp3):
+			aim_hud.lock_pos = camera.unproject_position(lp3)
 	if pick != null:
 		_aim_dist = hero_cam.cam_pos.distance_to(Vector3(pick.pos.x, field.height_at(pick.pos) + 1.4, pick.pos.y))
 	else:
@@ -912,6 +922,32 @@ func _buzz(ms: int) -> void:
 
 
 ## Strzał zza ramienia: puszczenie przycisku strzela tam, gdzie celownik.
+## Pomoc w celowaniu: wróg najbliżej środka ekranu w stożku przed kamerą i w zasięgu strzału.
+func _assist_target() -> BattleSim.Unit:
+	if sim.hero == null or not sim.hero.alive():
+		return null
+	var cone := deg_to_rad(float(_tp.get("assist_deg", 16.0)))
+	var rng_max := float(_tp.get("assist_range", 38.0))
+	var fwd := Vector2(hero_cam.look.x, hero_cam.look.z).normalized()
+	var best: BattleSim.Unit = null
+	var best_s := INF
+	for u in sim.units:
+		if u.side == BattleSim.PLAYER or not u.alive():
+			continue
+		var to: Vector2 = u.pos - sim.hero.pos
+		var d := to.length()
+		if d > rng_max or d < 0.5:
+			continue
+		var ang := absf(fwd.angle_to(to))
+		if ang > cone:
+			continue
+		var score := ang * 30.0 + d     # bliżej środka i bliżej konia = lepiej
+		if score < best_s:
+			best_s = score
+			best = u
+	return best
+
+
 func _aimed_shot() -> void:
 	hero_cam.aiming = false
 	if not _fighting() or sim.hero == null or not sim.hero.alive():
@@ -919,7 +955,15 @@ func _aimed_shot() -> void:
 	var ok := false
 	if sim.has_method("hero_fire_aimed"):
 		_aim_to_sim()
+		if _lock != null and _lock.alive():
+			# strzał prosto w namierzonego wroga
+			var to: Vector2 = _lock.pos - sim.hero.pos
+			sim.hero_aim_dir = to.normalized()
+			if sim.has_method("hero_pitch_to"):
+				sim.hero_aim_pitch = float(sim.call("hero_pitch_to", Vector3(_lock.pos.x, field.height_at(_lock.pos) + 1.2 - field.height_at(sim.hero.pos), _lock.pos.y)))
+			sim.hero_assist_spread_mult = float(_tp.get("assist_spread_mult", 0.45))
 		ok = bool(sim.call("hero_fire_aimed"))
+		sim.hero_assist_spread_mult = 1.0
 		if not ok:
 			EventBus.notify.emit("Broń nienabita", "info")
 	else:

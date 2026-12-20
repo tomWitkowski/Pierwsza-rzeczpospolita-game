@@ -131,9 +131,11 @@ func _page_home() -> void:
 
 	var party := UiTheme.make_button("Oddział")
 	party.icon_name = "men"
+	party.size_flags_stretch_ratio = 0.55
 	party.pressed.connect(func(): party_pressed.emit())
 	var leave := UiTheme.make_button("Wyrusz w drogę", 0, true)
 	leave.icon_name = "march"
+	leave.size_flags_stretch_ratio = 1.45
 	leave.pressed.connect(func(): leave_pressed.emit())
 	button_row([party, leave])
 	_siege_buttons()

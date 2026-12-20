@@ -181,6 +181,17 @@ NEW_LOCATIONS = [
 	("luck", "Łuck", "town", "rp", 50.75, 25.33),
 	("pinsk", "Pińsk", "town", "rp", 52.12, 26.1),
 	("witebsk", "Witebsk", "town", "rp", 55.19, 30.2),
+	# Carstwo Moskiewskie (1648)
+	("moskwa", "Moskwa", "city", "moskwa", 55.75, 37.62),
+	("wiazma", "Wiaźma", "town", "moskwa", 55.21, 34.29),
+	("mozajsk", "Możajsk", "fort", "moskwa", 55.51, 36.02),
+	("rzew", "Rżew", "town", "moskwa", 56.26, 34.33),
+	("kaluga", "Kaługa", "town", "moskwa", 54.51, 36.26),
+	("tula", "Tuła", "fort", "moskwa", 54.19, 37.62),
+	("briansk", "Briańsk", "fort", "moskwa", 53.25, 34.37),
+	("orzel", "Orzeł", "fort", "moskwa", 52.97, 36.07),
+	("wielkie_luki", "Wielkie Łuki", "fort", "moskwa", 56.34, 30.52),
+	("rylsk", "Rylsk", "town", "moskwa", 51.57, 34.68),
 ]
 
 # Gościńce: elementy to id miejsc, (szer., dł.) punkty pośrednie albo ("cw", nazwa grobli)
@@ -211,6 +222,12 @@ ROADS = [
 	["grodno", (54.38, 24.05), "kowno"], ["kowno", "wilno"], ["wilno", (53.9, 25.3), "grodno"],
 	["grodno", (53.15, 24.45), "brzesc"], ["wilno", (54.31, 26.85), "minsk"], ["minsk", (54.23, 28.5), (54.5, 30.4), "smolensk"],
 	["wilno", (55.14, 27.7), "polock"], ["polock", "witebsk"], ["witebsk", "smolensk"],
+	# Carstwo Moskiewskie
+	["smolensk", (54.95, 33.2), "wiazma"], ["wiazma", "mozajsk"], ["mozajsk", "moskwa"], ["wiazma", "rzew"],
+	["rzew", (56.0, 36.0), "mozajsk"], ["witebsk", (55.8, 30.3), "wielkie_luki"], ["wielkie_luki", (56.3, 32.4), "rzew"],
+	["smolensk", (54.1, 33.3), "briansk"], ["siewsk", "briansk"], ["briansk", "orzel"], ["briansk", (53.9, 35.3), "kaluga"],
+	["kaluga", "moskwa"], ["orzel", (53.6, 36.8), "tula"], ["tula", "moskwa"], ["tula", "kaluga"],
+	["wiazma", (54.9, 35.2), "kaluga"], ["putywl", "rylsk"], ["rylsk", "siewsk"],
 	# Daleka północ: z Gdańska lądem przez Pomorze, Meklemburgię i Szlezwik do Jutlandii
 	["gdansk", (54.46, 17.03), (54.19, 16.18), (54.15, 15.6), (53.43, 14.6), (53.86, 13.69), (54.0, 12.1),
 		(53.85, 10.6), (54.3, 9.66), (54.78, 9.43), (54.95, 8.87), "ribe"],

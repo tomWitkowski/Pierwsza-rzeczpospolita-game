@@ -23,6 +23,7 @@ var hud: BattleHUD
 var active := false
 var spread_px := 12.0
 var reticle_hot := false        # celownik nad wrogiem
+var lock_pos := Vector2(-1, -1)  # namierzony cel na ekranie (pomoc w celowaniu); x < 0 = brak
 var hp_k := 1.0
 var weapon := "sabre"
 var weapon_name := ""
@@ -63,10 +64,11 @@ func _ready() -> void:
 	_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_layer.draw.connect(_draw_layer)
 	_root.add_child(_layer)
-	_swing = _btn("sword", "CIĘCIE", 74, Vector2(-112, -112))
-	_shoot = _btn("pistol", "STRZAŁ", 58, Vector2(-268, -86))
-	_couch = _btn("flag", "KOPIA", 50, Vector2(-104, -272))
-	_cycle = _btn("sword", "BROŃ", 42, Vector2(-238, -232))
+	# łuk pod prawy kciuk: STRZAŁ w rogu, reszta wokół niego (promień 150 px)
+	_shoot = _btn("pistol", "STRZAŁ", 84, Vector2(-104, -104))
+	_swing = _btn("sword", "CIĘCIE", 56, Vector2(-262, -74))
+	_couch = _btn("flag", "KOPIA", 46, Vector2(-206, -214))
+	_cycle = _btn("sword", "BROŃ", 40, Vector2(-82, -262))
 	set_active(false)
 
 
@@ -239,6 +241,13 @@ func _draw_layer() -> void:
 			_layer.draw_rect(Rect2(Vector2(i * 9, i * 9), sz - Vector2(i * 18, i * 18)), Color(0.75, 0.05, 0.05, ha * (1.0 - i / 6.0)), false, 10.0)
 	# celownik: koło rozrzutu i cztery kreski na jego obwodzie
 	var col := Color("ff5a3c") if reticle_hot else Color(UiTheme.PARCHMENT, 0.9)
+	if lock_pos.x >= 0.0:
+		# namierzony wróg: czerwony romb, w który trafi STRZAŁ
+		var lp := inv * lock_pos
+		var k := 16.0
+		var pts := PackedVector2Array([lp + Vector2(0, -k), lp + Vector2(k, 0), lp + Vector2(0, k), lp + Vector2(-k, 0), lp + Vector2(0, -k)])
+		_layer.draw_polyline(pts, Color(0, 0, 0, 0.45), 5.0, true)
+		_layer.draw_polyline(pts, Color("ff5a3c"), 2.5, true)
 	var r := clampf(spread_px, 6.0, minf(sz.x, sz.y) * 0.3)
 	_layer.draw_arc(c, r, 0, TAU, 40, Color(0, 0, 0, 0.35), 3.5, true)
 	_layer.draw_arc(c, r, 0, TAU, 40, Color(col, 0.55), 1.5, true)
@@ -263,12 +272,12 @@ func _draw_layer() -> void:
 		_layer.draw_colored_polygon(PackedVector2Array([tip, l, rr]), Color(m.color, 0.85))
 		_layer.draw_polyline(PackedVector2Array([tip, l, rr, tip]), Color(UiTheme.GOLD, 0.8), 1.5, true)
 	# zdrowie bohatera i broń (dół, środek)
-	var bw := 260.0
-	var bp := Vector2((sz.x - bw) * 0.5, sz.y - 34.0)
-	_layer.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(bw + 4, 14)), Color(0, 0, 0, 0.55))
+	var bw := 180.0
+	var bp := Vector2((sz.x - bw) * 0.5, sz.y - 24.0)
+	_layer.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(bw + 4, 14)), Color(0, 0, 0, 0.45))
 	_layer.draw_rect(Rect2(bp, Vector2(bw * clampf(hp_k, 0.0, 1.0), 10)), Color("6fcf5a").lerp(Color("e0503c"), 1.0 - hp_k))
 	if weapon_name != "":
 		var f := UiTheme.bold_font()
-		var tw := f.get_string_size(weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-		_layer.draw_string_outline(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.8))
-		_layer.draw_string(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiTheme.GOLD)
+		var tw := f.get_string_size(weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		_layer.draw_string_outline(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.8))
+		_layer.draw_string(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiTheme.GOLD)

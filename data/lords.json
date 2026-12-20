@@ -36,7 +36,7 @@
       "ostrog": "pod Ostrogiem", "winnica": "pod Winnicą", "czerkasy": "pod Czerkasami", "poltawa": "pod Połtawą", "putywl": "pod Putywlem",
       "oczakow": "pod Oczakowem", "kopenhaga": "pod Kopenhagą", "warszawa": "pod Warszawą", "lublin": "pod Lublinem", "zamosc": "pod Zamościem",
       "kudak": "pod Kudakiem", "krolewiec": "pod Królewcem", "malbork": "pod Malborkiem", "perekop": "pod Perekopem", "kaffa": "pod Kaffą",
-      "siewsk": "pod Siewskiem", "elsynor": "pod Elsynorem", "roskilde": "pod Roskilde", "gdansk": "pod Gdańskiem", "krakow": "pod Krakowem"
+      "siewsk": "pod Siewskiem", "moskwa": "pod Moskwą", "wiazma": "pod Wiaźmą", "mozajsk": "pod Możajskiem", "rzew": "pod Rżewem", "kaluga": "pod Kałużą", "tula": "pod Tułą", "briansk": "pod Briańskiem", "orzel": "pod Orłem", "wielkie_luki": "pod Wielkimi Łukami", "rylsk": "pod Rylskiem", "elsynor": "pod Elsynorem", "roskilde": "pod Roskilde", "gdansk": "pod Gdańskiem", "krakow": "pod Krakowem"
     }
   },
   "traits": {
@@ -182,6 +182,16 @@
       "bio": "Młody i zadłużony. Każda zdobycz to dla niego szansa na wyjście z długów." },
     { "id": "ozierow", "name": "Piotr Ozierow", "title": "sotnik jazdy", "faction": "moskwa", "home": "siewsk", "traits": ["wielkoduszny"], "renown": 18, "roam_weight": 1.2,
       "bio": "Stary rejtar, który nauczył się, że wojny kończą się szybciej, gdy się nie mści." },
+    { "id": "morozow", "name": "Borys Morozow", "title": "bojarin i wojewoda moskiewski", "faction": "moskwa", "home": "moskwa", "traits": ["ostrozny", "chciwy"], "renown": 62, "roam_weight": 0.3,
+      "bio": "Dworski bojarin z wielkim majątkiem. Rządzi stolicą, a wojnę prowadzi rejestrami i cudzymi rękami." },
+    { "id": "trubieckoj", "name": "Aleksiej Trubiecki", "title": "wojewoda Możajska", "faction": "moskwa", "home": "mozajsk", "traits": ["honorowy", "porywczy"], "renown": 38, "roam_weight": 0.9,
+      "bio": "Stary ród, stara duma. Pilnuje drogi smoleńskiej i nie zniesie, by ktoś ją sobie wybierał dowolnie." },
+    { "id": "szeremietiew", "name": "Wasyl Szeremietiew", "title": "wojewoda Briańska", "faction": "moskwa", "home": "briansk", "traits": ["okrutny", "chciwy"], "renown": 30, "roam_weight": 1.0,
+      "bio": "Surowy zarządca pogranicza. Jego sotnie pilnują traktu na Smoleńsk i Siewsk." },
+    { "id": "buturlin", "name": "Grigorij Buturlin", "title": "dowódca strzelców moskiewskich", "faction": "moskwa", "home": "moskwa", "traits": ["ostrozny", "honorowy"], "renown": 34, "roam_weight": 0.8,
+      "bio": "Weteran wojny smoleńskiej. Strzelców trzyma twardo, a swoim płaci w terminie." },
+    { "id": "kurakin", "name": "Piotr Kurakin", "title": "syn bojarski", "faction": "moskwa", "home": "wiazma", "traits": ["porywczy"], "renown": 19, "roam_weight": 1.2,
+      "bio": "Młody jazdy z Wiaźmy, głodny sławy. Chętnie wypada na każdy podjazd z zachodu." },
     { "id": "holmgaard", "name": "Christian Holmgaard", "title": "admirał i namiestnik", "faction": "dania", "home": "kopenhaga", "traits": ["ostrozny", "honorowy"], "renown": 60, "roam_weight": 0.4,
       "bio": "Dowodzi duńskim garnizonem na północy. Każdy rozkaz poprzedza raportem." },
     { "id": "rosenvinge", "name": "Jens Rosenvinge", "title": "kapitan piechoty", "faction": "dania", "home": "elsynor", "traits": ["honorowy"], "renown": 26, "roam_weight": 1.2,

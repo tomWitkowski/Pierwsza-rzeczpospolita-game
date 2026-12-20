@@ -68,6 +68,16 @@
     {"id": "rzeszow", "name": "Rzeszów", "type": "town", "faction": "rp", "x": -13.7, "z": 5.1},
     {"id": "luck", "name": "Łuck", "type": "town", "faction": "rp", "x": 9.1, "z": -2.8},
     {"id": "pinsk", "name": "Pińsk", "type": "town", "faction": "rp", "x": 14.4, "z": -18.1},
-    {"id": "witebsk", "name": "Witebsk", "type": "town", "faction": "rp", "x": 42.5, "z": -52.3}
+    {"id": "witebsk", "name": "Witebsk", "type": "town", "faction": "rp", "x": 42.5, "z": -52.3},
+    {"id": "moskwa", "name": "Moskwa", "type": "city", "faction": "moskwa", "x": 93.3, "z": -58.5},
+    {"id": "wiazma", "name": "Wiaźma", "type": "town", "faction": "moskwa", "x": 70.5, "z": -52.5},
+    {"id": "mozajsk", "name": "Możajsk", "type": "fort", "faction": "moskwa", "x": 82.4, "z": -55.8},
+    {"id": "rzew", "name": "Rżew", "type": "town", "faction": "moskwa", "x": 70.8, "z": -64.2},
+    {"id": "kaluga", "name": "Kaługa", "type": "town", "faction": "moskwa", "x": 84.0, "z": -44.7},
+    {"id": "tula", "name": "Tuła", "type": "fort", "faction": "moskwa", "x": 93.3, "z": -41.1},
+    {"id": "briansk", "name": "Briańsk", "type": "fort", "faction": "moskwa", "x": 71.1, "z": -30.7},
+    {"id": "orzel", "name": "Orzeł", "type": "fort", "faction": "moskwa", "x": 82.7, "z": -27.5},
+    {"id": "wielkie_luki", "name": "Wielkie Łuki", "type": "fort", "faction": "moskwa", "x": 44.7, "z": -65.1},
+    {"id": "rylsk", "name": "Rylsk", "type": "town", "faction": "moskwa", "x": 73.2, "z": -12.0}
   ]
 }

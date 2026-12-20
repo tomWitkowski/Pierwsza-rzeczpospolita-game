@@ -63,11 +63,32 @@ func _main() -> void:
 	header("Dzień %d · %s" % [GameState.day, Chronicle.date_text(GameState.day)], "Menu", 48)
 	var resume := UiTheme.make_button("Wróć do gry", 0, true)
 	resume.pressed.connect(close)
+	resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button_row([resume])
+	# przeglądy: kronika, kariera, dostojnicy, księga
+	var chron := UiTheme.make_button("Kronika wojny")
+	chron.pressed.connect(_open_chronicle)
+	var career := UiTheme.make_button("Kariera")
+	career.pressed.connect(_open_career)
+	var lords_btn := UiTheme.make_button("Dostojnicy")
+	lords_btn.pressed.connect(func():
+		var scr := LordsScreen.new()
+		add_child(scr)
+		scr.closed.connect(func(): scr.queue_free.call_deferred())
+		scr.open())
+	var codex := UiTheme.make_button("Księga")
+	codex.pressed.connect(func():
+		if _codex == null:
+			_codex = CodexScreen.new()
+			add_child(_codex)
+		_codex.open())
+	button_row([chron, career])
+	button_row([lords_btn, codex])
+	# system: zapis, wczytanie, ustawienia, wyjście
 	var save := UiTheme.make_button("Zapisz grę")
 	save.pressed.connect(_go.bind("save"))
 	var load := UiTheme.make_button("Wczytaj")
 	load.pressed.connect(_go.bind("load"))
-	button_row([resume, save, load])
 	var settings := UiTheme.make_button("Ustawienia")
 	settings.pressed.connect(_go.bind("settings"))
 	var quit := UiTheme.make_button("Menu główne")
@@ -75,25 +96,8 @@ func _main() -> void:
 		SaveSystem.autosave()
 		close()
 		Router.go(Router.MAIN_MENU))
-	var codex := UiTheme.make_button("Księga")
-	codex.pressed.connect(func():
-		if _codex == null:
-			_codex = CodexScreen.new()
-			add_child(_codex)
-		_codex.open())
-	button_row([settings, codex, quit])
-	var chron := UiTheme.make_button("Kronika wojny")
-	chron.pressed.connect(_open_chronicle)
-	var career := UiTheme.make_button("Kariera")
-	career.pressed.connect(_open_career)
-	button_row([chron, career])
-	var lords_btn := UiTheme.make_button("Dostojnicy")
-	lords_btn.pressed.connect(func():
-		var scr := LordsScreen.new()
-		add_child(scr)
-		scr.closed.connect(func(): scr.queue_free.call_deferred())
-		scr.open())
-	button_row([lords_btn])
+	button_row([save, load])
+	button_row([settings, quit])
 
 
 func _slot_label(slot: String) -> String:

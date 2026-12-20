@@ -54,6 +54,9 @@ var _charge: ActionButton
 var _begin: ActionButton
 var _view: ActionButton
 var _cards: VBoxContainer
+var _top_panel: PanelContainer
+var _cards_open := false       # widok zza ramienia: czy rozwinięta lista oddziałów
+var _cards_toggle: ActionButton
 var _card_nodes := {}           # id (int, -1 = wszyscy) -> SquadCard
 var _cmd_bar: HBoxContainer
 var _cmd_bar2: HBoxContainer
@@ -189,6 +192,7 @@ func _build_top() -> void:
 	_root.resized.connect(vplace)
 	vplace.call_deferred()
 	_buttons.append([_view, func(_i): view_pressed.emit()])
+	_top_panel = panel
 
 	_hint = UiTheme.label("", 18, UiTheme.PARCHMENT)
 	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
@@ -221,6 +225,14 @@ func _build_cards() -> void:
 	_cards.position = Vector2(8, 8)
 	_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cards)
+	# w widoku zza ramienia lista oddziałów jest zwinięta do jednej karty + przycisk
+	_cards_toggle = ActionButton.new("men", "", 26)
+	_cards_toggle.position = Vector2(8 + 196 + 6, 8)
+	_cards_toggle.visible = false
+	_root.add_child(_cards_toggle)
+	_buttons.append([_cards_toggle, func(_i):
+		_cards_open = not _cards_open
+		_cards_toggle.set_active(_cards_open)])
 
 
 ## Karty tworzymy po zbudowaniu symulacji (liczba oddziałów zależy od armii).
@@ -282,7 +294,7 @@ func _build_commands() -> void:
 			s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_cmd_bar.add_child(s)
 			continue
-		var b := ActionButton.new(d[2], d[3], 37)
+		var b := ActionButton.new(d[2], d[3], 34)
 		_cmd_bar.add_child(b)
 		var key: String = d[0] + ":" + d[1]
 		_cmd[key] = b
@@ -294,17 +306,17 @@ func _build_commands() -> void:
 	_cmd_bar2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cmd_bar2)
 	for d in [["split", "men", "Podziel"], ["commander", "star", "Dowódca"], ["auto", "flag", "Sam"], ["hill", "sun", "Wzgórze"], ["cover", "shield", "Osłona"]]:
-		var b := ActionButton.new(d[1], d[2], 37)
+		var b := ActionButton.new(d[1], d[2], 34)
 		_cmd_bar2.add_child(b)
 		_cmd["squad:" + d[0]] = b
 		var arg: String = d[0]
 		_buttons.append([b, func(_i): command.emit("squad", arg)])
 	var place := func():
 		var w := _cmd_bar.get_combined_minimum_size().x
-		var left := 214.0
+		var left := 270.0
 		var right := _root.size.x - 470.0
 		_cmd_bar.position = Vector2(clampf((_root.size.x - w) * 0.5, left, maxf(left, right - w)), 6)
-		_cmd_bar2.position = _cmd_bar.position + Vector2(0, 86)
+		_cmd_bar2.position = _cmd_bar.position + Vector2(0, 76)
 	_root.resized.connect(place)
 	_cmd_bar.resized.connect(place)
 	place.call_deferred()
@@ -350,6 +362,9 @@ func set_deploy(on: bool) -> void:
 ## prawa strona ekranu obraca kamerę. Karty, rozkazy i chorągwie zostają.
 func set_third(on: bool) -> void:
 	third = on
+	_cards_toggle.visible = on
+	if _top_panel != null:
+		_top_panel.modulate.a = 0.55 if on else 1.0
 	set_deploy(deploy)
 
 
@@ -402,7 +417,7 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 		if sq.commander != null:
 			note = String(sq.commander.name).get_slice(" ", 1) + (" · " + note if note != "" else "")
 		_card_nodes[id].set_data(title_s, KIND_ICON[sq.kind], str(n), sq.morale(), selected.has(id), sq.routed, note)
-		_card_nodes[id].visible = n > 0
+		_card_nodes[id].visible = n > 0 and (not third or _cards_open or selected.has(id))
 	var all_sel := selected.size() > 1
 	_card_nodes[-1].set_data("Wszyscy", "men", str(alive_all), 1.0, all_sel, false)
 	# pasek rozkazów
