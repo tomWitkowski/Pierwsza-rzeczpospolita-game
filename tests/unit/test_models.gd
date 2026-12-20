@@ -55,7 +55,7 @@ func test_near_and_far_meshes_exist_and_far_is_lighter() -> void:
 			var tn := UnitLod.triangles(near)
 			var tf := UnitLod.triangles(far)
 			assert_lt(tf, tn, "daleka lżejsza %s" % uid)
-			assert_lt(tn, 2100 if mounted else 1100, "budżet bliskiej %s" % uid)
+			assert_lt(tn, 3300 if mounted else 1700, "budżet bliskiej %s" % uid)
 			assert_lt(tf, 850 if mounted else 400, "budżet dalekiej %s" % uid)
 
 

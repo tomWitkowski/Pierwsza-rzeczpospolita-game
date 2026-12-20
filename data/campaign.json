@@ -1,0 +1,409 @@
+{
+  "version": 1,
+  "_comment": "Kampania 1648-1651 (logic/Campaign.gd): rozdziały, historyczne bitwy do dołączenia, łańcuchy zadań od wodzów, zakończenia i finał z Pomiotem. Dzień 1 = 1 kwietnia 1648. Postaci i wydarzenia historyczne, treść własna.",
+  "config": {
+    "site_radius": 1.6,
+    "ally_share": 0.55,
+    "enemy_share": 0.8,
+    "join_fame": 25,
+    "join_relation": 6,
+    "win_merit": 15,
+    "loss_merit": 4,
+    "rumor_every_days": 10,
+    "rumor_min_day": 60,
+    "chain_step_days": 40,
+    "fail_relation": -2,
+    "finale_day": 850,
+    "finale_min_day": 600,
+    "finale_pomiot_places": 6,
+    "finale_deadline_days": 150,
+    "upadek_pomiot_places": 14
+  },
+  "sides": {
+    "korona": {
+      "name": "Korona",
+      "desc": "Służysz Rzeczypospolitej: hetmanom, kanclerzowi i królowi. Kozacy staną się twoimi wrogami, a hetmani otworzą ci drogę do awansu.",
+      "relations": { "rp": 12, "kozacy": -8 },
+      "faction": "rp"
+    },
+    "kozacy": {
+      "name": "Kozacy",
+      "desc": "Idziesz pod buńczuk Chmielnickiego. Zaporoże i Tatarzy przyjmą cię chętniej, ale Korona będzie cię ścigać jak buntownika.",
+      "relations": { "kozacy": 14, "tatarzy": 6, "rp": -10 },
+      "faction": "kozacy"
+    },
+    "wlasna": {
+      "name": "Własna droga",
+      "desc": "Nie przysięgasz nikomu. Bierzesz zlecenia od obu stron, a o twojej wartości zadecyduje miecz.",
+      "relations": {},
+      "faction": ""
+    }
+  },
+  "chapters": [
+    {
+      "id": "ch1", "day": 1, "kicker": "Rozdział I",
+      "title": "Wiosna 1648",
+      "text": "Kwiecień 1648. Na Ukrainie od zimy gada się o buncie. Bohdan Chmielnicki zbiera ludzi na Siczy, a w Warszawie nikt nie bierze tego poważnie. Ty masz tylko konia, szablę i garstkę ludzi. Niedługo nie da się już stać z boku. Komu oddasz swój miecz?",
+      "goal": "Wybierz stronę i zbierz ludzi. Pierwsze starcie zbliża się nad Żółtymi Wodami.",
+      "choices": [
+        { "id": "korona", "text": "Pod chorągiew Korony", "sub": "hetmani, kanclerz, awans w wojsku" },
+        { "id": "kozacy", "text": "Pod buńczuk Chmielnickiego", "sub": "Zaporoże i Tatarzy" },
+        { "id": "wlasna", "text": "Własną drogą", "sub": "zlecenia od obu stron" }
+      ]
+    },
+    {
+      "id": "ch2", "day": 50, "kicker": "Rozdział II",
+      "title": "Rok bez króla",
+      "text": "W maju umiera król Władysław IV. Kraj zostaje bez głowy, kiedy najbardziej jej potrzebuje. Wojska koronne poniosły klęski, a kozackie chorągwie ciągną w głąb kraju. Każdy, kto potrafi utrzymać szablę, jest teraz na wagę złota.",
+      "goal": "Przetrwaj bezkrólewie. Weź udział w walkach o Korsuń i Piławce albo wykonaj zlecenia wodzów."
+    },
+    {
+      "id": "ch3", "day": 170, "kicker": "Rozdział III",
+      "title": "Jesień pod Piławcami",
+      "text": "Po wrześniowej klęsce regimentarze uciekają, a droga na Lwów i Zamość stoi otworem. Kozacy i Tatarzy palą wsie i biorą jasyr. Zbliża się zima, a sejm zbierze się na elekcję.",
+      "goal": "Obroń to, co się da: miasta, szlaki, ludzi. Piławce rozstrzygną, jak potoczy się zima."
+    },
+    {
+      "id": "ch4", "day": 270, "kicker": "Rozdział IV",
+      "title": "Zima w Kijowie",
+      "text": "Nowy król, Jan Kazimierz, wysyła posłów do hetmana. Chmielnicki wjeżdża do Kijowa jak zwycięzca, a w mieście dzwonią dzwony. Przy stole negocjacyjnym spiera się o rozejm, ale na stepie wciąż trwają potyczki.",
+      "goal": "Wykorzystaj rozejm: zdobądź sławę, zbierz złoto i wzmocnij oddział przed nową kampanią."
+    },
+    {
+      "id": "ch5", "day": 440, "kicker": "Rozdział V",
+      "title": "Lato 1649: Zbaraż i Zborów",
+      "text": "Wojna wraca z pełną siłą. Chmielnicki z chanem oblegają Zbaraż, gdzie broni się garstka wodzów Rzeczypospolitej. Król ciągnie na odsiecz, a pod Zborowem dojdzie do starcia, które zdecyduje, czy będzie pokój, czy wojna.",
+      "goal": "Stań pod Zbarażem albo Zborowem. Twoja decyzja może zmienić warunki ugody."
+    },
+    {
+      "id": "ch6", "day": 520, "kicker": "Rozdział VI",
+      "title": "Ugoda i niespokojny pokój",
+      "text": "Ugoda zborowska nikogo nie zadowala. Szlachta narzeka na ustępstwa, a Kozacy czują się oszukani. Rejestr, wojewódzkie granice i spory o dobra rozpalają nowe konflikty. Pokój trzyma się na słowo honoru.",
+      "goal": "Zyskaj zaufanie wodzów. Przygotuj się do wielkiej rozprawy, która nadejdzie za dwa lata."
+    },
+    {
+      "id": "ch7", "day": 780, "kicker": "Rozdział VII",
+      "title": "Rok Beresteczka",
+      "text": "Latem 1651 król i pospolite ruszenie ruszają na Wołyń. Naprzeciw staje hetman z Kozakami i chanem Islamem Girejem. Pod Beresteczkiem rozstrzygnie się wszystko. Choć dla wielu pod tym polem skończy się wojna, na północy coś zaczyna się budzić.",
+      "goal": "Weź udział w bitwie pod Beresteczkiem. Potem spójrz na północ."
+    }
+  ],
+  "parties": {
+    "podjazd_kozacki": { "name": "Podjazd kozacki", "faction": "kozacy", "units": { "czern": [8, 14], "jezdziec_kozacki": [4, 8] } },
+    "podjazd_koronny": { "name": "Podjazd koronny", "faction": "rp", "units": { "czeladz": [8, 12], "pancerny": [4, 8], "dragon": [2, 5] } },
+    "ordynski_podjazd": { "name": "Ordyński podjazd", "faction": "tatarzy", "units": { "ordyniec": [10, 16], "lucznik_konny": [5, 9] } },
+    "stepowi_rabusie": { "name": "Stepowi rabusie", "faction": "bandy", "units": { "hajdamaka": [6, 10], "banita_konny": [3, 6] } },
+    "rojowy_zwiad": { "name": "Rojowy zwiad", "faction": "pomiot", "units": { "larwa": [14, 22], "zebacz": [5, 9], "plwacz": [2, 4] } },
+    "rojowa_horda": { "name": "Rój pod miastem", "faction": "pomiot", "units": { "larwa": [24, 34], "zebacz": [10, 16], "plwacz": [4, 7], "mackowiec": [1, 3] } }
+  },
+  "battles": {
+    "zolte_wody": {
+      "name": "Żółte Wody", "loc": "zolte_wody", "open_day": 27, "close_day": 36, "terrain": "steppe", "default_winner": "kozacy",
+      "intro": "Nad Żółtymi Wodami stoją naprzeciw siebie dwa obozy. Oddział koronny pod synem hetmana jest za mały i odcięty od zaplecza. Po drugiej stronie Kozacy i Tatarzy Tuhaj-beja. Rejestrowi wahają się, do której strony przejść.",
+      "sides": {
+        "korona": { "faction": "rp", "name": "Oddział koronny", "lords": ["potocki"], "units": { "czeladz": 20, "pancerny": 14, "husarz": 4, "dragon": 12, "piechota_wegierska": 16, "muszkieter": 8 } },
+        "kozacy": { "faction": "kozacy", "name": "Kozacy i Tatarzy", "lords": ["krzywonos", "tuhaj_bej"], "units": { "czern": 40, "molojec": 20, "kozak_rejestrowy": 16, "jezdziec_kozacki": 20, "ordyniec": 30, "lucznik_konny": 20, "mirza": 3 } }
+      },
+      "outcomes": {
+        "kozacy": {
+          "title": "Zwycięstwo pod Żółtymi Wodami",
+          "text": "Kozacy z Tatarami zamknęli oddział koronny w obozie. Rejestrowi przeszli na stronę buntowników, a resztki wojska poszły w rozsypkę. Ukraina staje w ogniu, a hetman zyskuje armaty i konie.",
+          "effects": { "relations": { "kozacy": -4 }, "flags": { "panika": { "days": 40 } }, "armies": [ { "template": "kozacy_wojsko", "from": "zolte_wody", "goal": "" } ] },
+          "flags": { "zolte_wody": "kozacy" }
+        },
+        "korona": {
+          "title": "Obrona nad Żółtymi Wodami",
+          "text": "Oddział koronny wyrwał się z okrążenia i odparł pierwszy napór. Rejestrowi się wahają, a Tuhaj-bej cofa czambuły. Wojna będzie dłuższa niż zakładał hetman. Hetmani zyskali tydzień na zbiórkę wojska.",
+          "effects": { "relations": { "rp": 4, "kozacy": -6 }, "flags": { "ruszenie": { "days": 40 } }, "armies": [ { "template": "rp_odsiecz", "from": "lwow", "goal": "" } ] },
+          "flags": { "zolte_wody": "korona" }
+        }
+      }
+    },
+    "korsun": {
+      "name": "Korsuń", "loc": "korsun", "open_day": 48, "close_day": 57, "terrain": "forest", "default_winner": "kozacy",
+      "intro": "Hetmani prowadzą wojsko przez lasy i jary ku Korsuniowi. Chmielnicki z Tatarami zagrodził im drogę nasypem i czeka w zasadzce. W głębokich wąwozach husaria nie rozwinie skrzydeł.",
+      "sides": {
+        "korona": { "faction": "rp", "name": "Wojsko hetmańskie", "lords": ["potocki", "kalinowski"], "units": { "czeladz": 14, "pancerny": 22, "husarz": 8, "rajtar": 12, "dragon": 10, "piechota_lanowa": 24, "muszkieter": 14 } },
+        "kozacy": { "faction": "kozacy", "name": "Wojsko zaporoskie", "lords": ["chmielnicki", "tuhaj_bej"], "units": { "czern": 45, "molojec": 24, "kozak_zaporoski": 14, "jezdziec_kozacki": 22, "samopalnik": 16, "ordyniec": 28, "lucznik_konny": 16, "mirza": 4 } }
+      },
+      "outcomes": {
+        "kozacy": {
+          "title": "Klęska pod Korsuniem",
+          "text": "Zasadzka zamknęła się jak sidła. Hetman wielki i polny trafili do niewoli, a wojsko koronne przestało istnieć jako siła w polu. Droga w głąb kraju jest otwarta, a po wsiach wybucha panika.",
+          "effects": { "relations": { "kozacy": -3 }, "flags": { "panika": { "days": 60 } }, "armies": [ { "template": "kozacy_wojsko", "from": "korsun", "goal": "bialocerkiew" } ] },
+          "flags": { "korsun": "kozacy" }
+        },
+        "korona": {
+          "title": "Przełamanie pod Korsuniem",
+          "text": "Wojsko hetmańskie wyrwało się z pułapki, rozbiło zagon kozacki i wyszło na otwarte pole. Obaj hetmani zachowali wolność, a Tatarzy cofają się w step. Wojna jeszcze nie jest przegrana.",
+          "effects": { "relations": { "rp": 6, "kozacy": -8, "tatarzy": -4 }, "flags": { "ruszenie": { "days": 60 } }, "armies": [ { "template": "rp_choragwie", "from": "bialocerkiew", "goal": "" } ] },
+          "flags": { "korsun": "korona" }
+        }
+      }
+    },
+    "pilawce": {
+      "name": "Piławce", "loc": "pilawce", "open_day": 168, "close_day": 177, "terrain": "village", "default_winner": "kozacy",
+      "intro": "Pod Piławcami stoi liczny, ale podzielony obóz regimentarzy. Pospolite ruszenie jest rozbite sporami, a z wałów ledwie widać, ilu ich jest. Po drugiej stronie cała siła Chmielnickiego i chana.",
+      "sides": {
+        "korona": { "faction": "rp", "name": "Obóz regimentarzy", "lords": ["wisniowiecki"], "units": { "czeladz": 20, "pancerny": 26, "husarz": 12, "towarzysz_husarski": 3, "rajtar": 14, "dragon": 10, "piechota_lanowa": 30, "muszkieter": 16, "arkebuzer": 8 } },
+        "kozacy": { "faction": "kozacy", "name": "Kozacy i Tatarzy", "lords": ["chmielnicki", "krzywonos"], "units": { "czern": 50, "molojec": 26, "kozak_zaporoski": 16, "samopalnik": 16, "jezdziec_kozacki": 24, "ordyniec": 32, "lucznik_konny": 20, "mirza": 4, "bej_tatarski": 1 } }
+      },
+      "outcomes": {
+        "kozacy": {
+          "title": "Ucieczka spod Piławiec",
+          "text": "Pod osłoną nocy w obozie wybucha panika i wojsko rzuca wozy. Chmielnicki bierze armaty i tabor, a za nim ciągną Tatarzy. Lwów i Zamość stają w obliczu najazdu, a sejm w pośpiechu szuka nowego króla.",
+          "effects": { "relations": { "kozacy": -3 }, "flags": { "panika": { "days": 60 } }, "armies": [ { "template": "kozacy_wojsko", "from": "pilawce", "goal": "lwow" } ] },
+          "flags": { "pilawce": "kozacy" }
+        },
+        "korona": {
+          "title": "Piławce utrzymane",
+          "text": "Obóz stanął twardo. Wozy zwarto w czworobok, piechota odparła szturm, a jazda uderzyła w bok kozackiego szyku. Hetman cofnął się pod osłoną nocy. Zima przyniesie rozmowy, a nie oblężenie Lwowa.",
+          "effects": { "relations": { "rp": 8, "kozacy": -8 }, "flags": { "ruszenie": { "days": 60 } }, "armies": [ { "template": "rp_odsiecz", "from": "lwow", "goal": "" } ] },
+          "flags": { "pilawce": "korona" }
+        }
+      }
+    },
+    "zbaraz": {
+      "name": "Oblężenie Zbaraża", "loc": "zbaraz", "open_day": 462, "close_day": 490, "terrain": "village", "default_winner": "korona",
+      "intro": "Zbaraż jest ostatnim bastionem Korony na tych ziemiach. Wokół zamku wzniesiono szańce, w których garstka żołnierzy przez tygodnie wytrzymuje szturmy. Chmielnicki z Tatarami zagarnął okolicę, a obrońcy liczą już tylko zapasy.",
+      "sides": {
+        "korona": { "faction": "rp", "name": "Obrońcy Zbaraża", "lords": ["wisniowiecki", "lanckoronski", "firlej"], "units": { "czeladz": 20, "piechota_lanowa": 30, "muszkieter": 18, "arkebuzer": 10, "dragon": 14, "pancerny": 16, "husarz": 6, "piechota_wegierska": 14 } },
+        "kozacy": { "faction": "kozacy", "name": "Oblegający", "lords": ["chmielnicki", "islam_girej"], "units": { "czern": 60, "molojec": 30, "kozak_zaporoski": 18, "samopalnik": 22, "jezdziec_kozacki": 20, "ordyniec": 24, "lucznik_konny": 16, "mirza": 3 } }
+      },
+      "outcomes": {
+        "korona": {
+          "title": "Zbaraż się utrzymał",
+          "text": "Szturm za szturmem rozbijał się o szańce. Obrońcy dotrwali do nadejścia króla, a oblężenie zdjęto. Chan zaczyna wątpić w sens wojny, a Kozacy słabną.",
+          "effects": { "relations": { "rp": 8, "kozacy": -6 }, "flags": { "zaciag": { "days": 40 } } },
+          "flags": { "zbaraz": "korona" }
+        },
+        "kozacy": {
+          "title": "Zbaraż pada",
+          "text": "Po tygodniach głodu i szturmów szańce nie wytrzymały. Zbaraż upadł, a droga na Lwów stoi otworem. Król będzie musiał negocjować z pozycji słabszego.",
+          "effects": { "relations": { "kozacy": -3 }, "owners": { "zbaraz": "kozacy" }, "flags": { "panika": { "days": 40 } } },
+          "flags": { "zbaraz": "kozacy" }
+        }
+      }
+    },
+    "zborow": {
+      "name": "Zborów", "x": 6.8, "z": 9.3, "open_day": 498, "close_day": 506, "terrain": "steppe", "default_winner": "draw",
+      "intro": "Król Jan Kazimierz stanął pod Zborowem z wojskiem, które przyszło odsiecz. Ale i Chmielnicki ma tu pełnię sił. Obie strony są wyczerpane, a chan już rozmawia o rozejmie. Jedno silne uderzenie może przechylić szalę.",
+      "sides": {
+        "korona": { "faction": "rp", "name": "Wojsko królewskie", "lords": ["firlej", "lanckoronski"], "units": { "czeladz": 12, "pancerny": 26, "husarz": 14, "towarzysz_husarski": 4, "rajtar": 14, "dragon": 12, "piechota_lanowa": 24, "muszkieter": 18, "arkebuzer": 10 } },
+        "kozacy": { "faction": "kozacy", "name": "Kozacy i Tatarzy", "lords": ["chmielnicki", "islam_girej", "tuhaj_bej"], "units": { "czern": 50, "molojec": 28, "kozak_zaporoski": 18, "samopalnik": 20, "jezdziec_kozacki": 22, "ordyniec": 30, "lucznik_konny": 18, "mirza": 4 } }
+      },
+      "outcomes": {
+        "draw": {
+          "title": "Ugoda zborowska",
+          "text": "Dwa dni walki nie dały rozstrzygnięcia. Chan, który nie chciał wzmocnienia ani jednej, ani drugiej strony, nakłonił obie do rokowań. Rejestr kozacki zostaje powiększony, a Kozacy uzyskują ziemię pod Kijowem.",
+          "effects": { "relations": { "rp": 2, "kozacy": 4, "tatarzy": 4 }, "flags": { "zaciag": { "days": 30 } } },
+          "flags": { "zborow": "draw" }
+        },
+        "korona": {
+          "title": "Zwycięstwo pod Zborowem",
+          "text": "Uderzenie husarii rozbiło szyki i nawet chan zaczął się wahać. Ugoda zostaje zawarta na warunkach, które bardziej odpowiadają Koronie, niż ktokolwiek się spodziewał. Rejestr maleje, a hetman jest upokorzony.",
+          "effects": { "relations": { "rp": 8, "kozacy": -8, "tatarzy": 2 }, "flags": { "ruszenie": { "days": 40 } } },
+          "flags": { "zborow": "korona" }
+        },
+        "kozacy": {
+          "title": "Klęska pod Zborowem",
+          "text": "Wojsko królewskie zostało odcięte i zdało się na łaskę chana. Układ, który podpisano, jest korzystny dla Kozaków. Król musi przyznać hetmanowi przywileje, których nikt się nie spodziewał.",
+          "effects": { "relations": { "kozacy": 6, "rp": -6, "tatarzy": 4 }, "flags": { "panika": { "days": 25 } } },
+          "flags": { "zborow": "kozacy" }
+        }
+      }
+    },
+    "beresteczko": {
+      "name": "Beresteczko", "x": 7.6, "z": 1.5, "open_day": 812, "close_day": 832, "terrain": "forest", "default_winner": "korona",
+      "intro": "Na Wołyniu zeszły się największe siły tej wojny. Po jednej stronie król z pospolitym ruszeniem, po drugiej Chmielnicki z Kozakami. Za nimi bagna rzeki Plaszówki. Tatarzy czekają, nie wiadomo, po której stronie staną.",
+      "sides": {
+        "korona": { "faction": "rp", "name": "Armia królewska", "lords": ["lanckoronski", "kalinowski"], "units": { "czeladz": 10, "pancerny": 30, "husarz": 20, "towarzysz_husarski": 6, "rajtar": 16, "dragon": 14, "piechota_lanowa": 28, "muszkieter": 24, "arkebuzer": 12, "piechota_wegierska": 14 } },
+        "kozacy": { "faction": "kozacy", "name": "Wojsko zaporoskie", "lords": ["chmielnicki", "nieczaj", "dzedzalij"], "units": { "czern": 55, "molojec": 28, "kozak_zaporoski": 20, "samopalnik": 20, "serdiuk": 6, "jezdziec_kozacki": 20, "nogaj": 20 } }
+      },
+      "outcomes": {
+        "korona": {
+          "title": "Zwycięstwo pod Beresteczkiem",
+          "text": "Chan odjechał z hetmanem w niewolę, a wojsko kozackie zostało bez wodza i uciekało przez bagna. Wiele chorągwi poległo na grobli. Rejestr zostaje zredukowany, a Korona znów trzyma Ukrainę.",
+          "effects": { "relations": { "rp": 10, "kozacy": -10 }, "flags": { "ruszenie": { "days": 60 } } },
+          "flags": { "beresteczko": "korona" }
+        },
+        "kozacy": {
+          "title": "Beresteczko wygrane przez Kozaków",
+          "text": "Uderzenie Kozaków rozbiło szyk królewski, a Tatarzy przeszli na stronę silniejszego. Król ucieka z pola. Zaporoże zyskuje zupełnie nową pozycję w państwie.",
+          "effects": { "relations": { "kozacy": 8, "rp": -8 }, "flags": { "panika": { "days": 60 } }, "armies": [ { "template": "kozacy_wojsko", "from": "korsun", "goal": "" } ] },
+          "flags": { "beresteczko": "kozacy" }
+        }
+      }
+    }
+  },
+  "timeline": [
+    { "id": "t_smierc_krola", "day": 50, "kicker": "Wieści z kraju", "title": "Umiera król Władysław IV",
+      "text": "W Mereczu umarł król Władysław IV. Pozostawił wojsko bez wodza i kraj bez przyszłości. Sejm nie zbierze się przed jesienią, a Kozacy wiedzą, że nikt ich teraz nie powstrzyma." },
+    { "id": "t_po_korsuniu", "day": 62, "kicker": "Wieści z kraju", "title": "Wieści spod Korsunia", "branch_flag": "korsun",
+      "text": "Z pola dochodzą sprzeczne wieści, a w gospodach mówi się szeptem o losie hetmanów.",
+      "variants": {
+        "kozacy": { "title": "Hetmani w niewoli", "text": "Potocki i Kalinowski trafili do tatarskiej niewoli. Warszawa nie ma już wojska w polu, a regimentarze mają je odtworzyć z niczego. Szlachta ucieka z majątków na zachód." },
+        "korona": { "title": "Hetmani wolni", "text": "Hetmani wyprowadzili wojsko z zasadzki i cofają się ku Białej Cerkwi. Choć straty są ciężkie, Korona nadal ma wojsko w polu." }
+      } },
+    { "id": "t_elekcja", "day": 231, "kicker": "Wieści z kraju", "title": "Elekcja nowego króla",
+      "text": "Na polu pod Warszawą szlachta wybrała Jana Kazimierza. Nowy król obiecuje ugodę z Kozakami, ale hetman stawia warunki. Kanclerz Ossoliński ma pełne ręce roboty." },
+    { "id": "t_po_pilawcach", "day": 190, "kicker": "Wieści z kraju", "title": "Zima za pasem", "branch_flag": "pilawce",
+      "text": "Wojska zajmują leża zimowe.",
+      "variants": {
+        "kozacy": { "title": "Lwów w obliczu najazdu", "text": "Kozacy z Tatarami stanęli pod Lwowem. Mieszczanie szykują okup, a ludzie z okolicznych wsi chronią się w zamku." },
+        "korona": { "title": "Wojsko w leżach", "text": "Po wrześniowym zwycięstwie hetman cofnął się za Dniepr. Lwów jest bezpieczny, a pospolite ruszenie rozjeżdża się do domów." }
+      } },
+    { "id": "t_zborow_ugoda", "day": 520, "kicker": "Wieści z kraju", "title": "Rozejm w obozie", "branch_flag": "zborow",
+      "text": "Rokowania zakończono i rozesłano wieści po kraju.",
+      "variants": {
+        "draw": { "title": "Ugoda zborowska w mocy", "text": "Rejestr liczy teraz czterdzieści tysięcy, a hetman ma władzę nad trzema województwami. Szlachta jest wściekła, a Kozacy ostrożnie dziękują chanowi." },
+        "korona": { "title": "Ugoda na korzyść Korony", "text": "Rejestr zredukowano, a hetman musi odesłać część wojska do domów. Spokój jest kruchy, bo upokorzony przywódca nie zapomni tej lekcji." },
+        "kozacy": { "title": "Ugoda na korzyść hetmana", "text": "Rejestr jest szerszy niż ktokolwiek chciał, a hetman otrzymuje przywileje. Szlachta kipi z gniewu i szuka sposobu na zemstę." }
+      } },
+    { "id": "t_pospolite_1651", "day": 790, "kicker": "Wieści z kraju", "title": "Sejm zwołuje pospolite ruszenie",
+      "text": "Latem szlachta jedzie na wojnę. Król zbiera pospolite ruszenie, a wozy z żywnością ciągną na Wołyń. Wojna będzie wielka i nie ma już odwrotu." },
+    { "id": "t_po_beresteczku", "day": 836, "kicker": "Wieści z kraju", "title": "Po Beresteczku", "branch_flag": "beresteczko",
+      "text": "Bitwa dobiegła końca, a obie strony liczą straty.",
+      "variants": {
+        "korona": { "title": "Wielka wiktoria", "text": "Król wygrał, ale odciął się od zwycięstwa, bo żołnierze nie dostali żołdu. Hetman podpisze ugodę w Białej Cerkwi, a rejestr zmaleje do dwudziestu tysięcy." },
+        "kozacy": { "title": "Klęska królewska", "text": "Armia królewska rozpierzchła się po lasach. Hetman dyktuje warunki, a Warszawa szuka pomocy u sąsiadów." }
+      } }
+  ],
+  "rumors": [
+    { "title": "Podjazdy po traktach", "text": "Kupcy mówią, że po traktach krążą podjazdy obu stron. Lepiej jechać w kupie i nie zbaczać z gościńców." },
+    { "title": "Nowe zaciągi", "text": "Starosta werbuje ochotników. Obiecuje żołd co miesiąc i zwolnienie z robocizny, ale nikt nie wie, czy zdąży z wypłatą." },
+    { "title": "Plotki o hetmanie", "text": "W karczmach mówi się, że hetman zbiera wojsko pod Białą Cerkwią. Jedni życzą mu zwycięstwa, inni przepowiadają klęskę." },
+    { "title": "Zimny wiatr z północy", "text": "Podróżni z północy opowiadają o dziwnych kopcach, z których nocą wychodzą cienie. Nikt nie wie, czy to bajki, czy zapowiedź czegoś gorszego." },
+    { "title": "Ceny zboża rosną", "text": "Wojna zabrała chłopów z pól. Zboże drożeje, a magnaci wstrzymują eksport do Gdańska." },
+    { "title": "Uchodźcy na drogach", "text": "Na gościńcach tłoczą się wozy uciekających mieszkańców. Opowiadają o spalonych dworach i rozproszonych wsiach." },
+    { "title": "Tatarski jasyr", "text": "Ordyńcy biorą ludzi do niewoli. W Kaffie targi niewolników kwitną, a rodziny zbierają okup w całym kraju." },
+    { "title": "Posłańcy kanclerza", "text": "Od Warszawy do Kijowa jeżdżą posłowie z listami. Kanclerz Ossoliński próbuje jeszcze zapobiec największemu rozlewowi krwi." },
+    { "title": "Kozacy dzielą łupy", "text": "W obozach zaporoskich dzieli się zdobyte konie i broń. Czerń garnie się pod chorągwie, bo słyszy, że hetman wypłaca żołd w srebrze." },
+    { "title": "Klasztory pełne rannych", "text": "Zakonnicy opatrują rannych z obu stron. Zapasy ziół i płótna na bandaże kończą się szybciej niż nadzieja na pokój." },
+    { "title": "Wieści z Moskwy", "text": "Car obserwuje wojnę z ostrożnością. Jego posłowie krążą po obu obozach, a stepowe szlaki obsadzają straże." },
+    { "title": "Dezercje z obozu", "text": "Dragoni i piechota uciekają z obozów, kiedy żołd się opóźnia. Dowódcy zaciskają pasa i szukają nowych ludzi." },
+    { "title": "Rozbici ludzie na szlaku", "text": "Pojedyncze oddziały, odcięte od swoich, grabią okolicę. Kupcy narzekają, że drogi nigdy nie były tak niebezpieczne." },
+    { "title": "Dzwony w mieście", "text": "Mieszczanie dziękują za ocalenie w czasie ostatniego najazdu. W kościołach i cerkwiach dzwony biją codziennie rano." },
+    { "title": "Zima bez opału", "text": "Wsie wokół miasta wyludniają się, a drewno na opał drożeje. Ludzie palą stare ławy i płoty." },
+    { "title": "Mgła nad północą", "text": "Z Jutlandii dochodzą niepokojące wieści. Mówią o znikających wsiach i o czymś, co wypełza z ziemi. Duńscy kupcy zamykają porty." }
+  ],
+  "chains": {
+    "list_hetmana": {
+      "name": "List do Kudaku", "giver": "potocki", "giver_name": "hetman Potocki", "sides": ["korona", "wlasna"], "start_day": 2, "until_day": 40,
+      "intro": "Hetman wielki Mikołaj Potocki szuka człowieka, który zawiezie list komendantowi Kudaku. Po stepie jeżdżą już cudze podjazdy, więc trzeba być ostrożnym. Zapłata jest przyzwoita, a hetman zapamięta tego, komu zaufał.",
+      "steps": [
+        { "type": "visit", "loc": "kudak", "days": 30, "text": "Zawieź list do komendanta w Kudaku.", "reward": { "gold": 60, "merit": 3 } },
+        { "type": "fight", "template": "podjazd_kozacki", "near": "kudak", "days": 12, "text": "Rozbij podjazd kozacki, który czeka koło Kudaku.", "reward": { "gold": 50, "merit": 4, "fame": 8 } },
+        { "type": "visit", "loc": "bialocerkiew", "days": 30, "text": "Zanieś odpowiedź komendanta do obozu hetmana w Białej Cerkwi.", "reward": { "gold": 40, "merit": 3 } }
+      ],
+      "done": { "title": "Hetman jest wdzięczny", "text": "Hetman przeczytał odpowiedź i kazał wypłacić ci nagrodę. Zapamięta cię, a to w tych czasach cenniejsze niż srebro.", "reward": { "gold": 150, "fame": 20, "merit": 8, "relations": { "rp": 8 } } }
+    },
+    "poselstwo_kanclerza": {
+      "name": "Poselstwo kanclerza", "giver": "ossolinski", "giver_name": "kanclerz Ossoliński", "sides": ["korona", "wlasna"], "start_day": 60, "until_day": 220,
+      "intro": "Kanclerz Jerzy Ossoliński wierzy, że wojnę da się jeszcze zażegnać rozmowami. Szuka człowieka, który zawiezie tajne listy i odprowadzi posła w bezpieczne miejsce. Trzeba będzie jechać przez kraj pełen podjazdów.",
+      "steps": [
+        { "type": "visit", "loc": "warszawa", "days": 40, "text": "Odbierz listy kanclerza w Warszawie.", "reward": { "gold": 40, "merit": 2 } },
+        { "type": "visit", "loc": "lwow", "days": 40, "text": "Doprowadź posła do Lwowa.", "reward": { "gold": 60, "merit": 4 } },
+        { "type": "fight", "template": "ordynski_podjazd", "near": "lwow", "days": 14, "text": "Rozprosz ordyński podjazd, który krąży pod Lwowem.", "reward": { "gold": 60, "merit": 5, "fame": 10 } },
+        { "type": "visit", "loc": "bialocerkiew", "days": 40, "text": "Dostarcz poselstwo do Białej Cerkwi.", "reward": { "gold": 60, "merit": 4 } }
+      ],
+      "done": { "title": "Poselstwo dotarło", "text": "Kanclerz otrzymał odpowiedź hetmana. Rozmowy nie zakończą wojny, ale kupiły czas, a twoje imię trafiło do kancelarii.", "reward": { "gold": 220, "fame": 30, "merit": 12, "relations": { "rp": 10, "kozacy": 4 }, "flags": { "poselstwo": "tak" } } }
+    },
+    "poslaniec_hetmana": {
+      "name": "Posłaniec hetmana", "giver": "chmielnicki", "giver_name": "hetman Chmielnicki", "sides": ["kozacy", "wlasna"], "start_day": 3, "until_day": 60,
+      "intro": "Bohdan Chmielnicki szuka kogoś, kto przeniesie list do Czehrynia i przetrze szlak przez koronne podjazdy. Hetman płaci srebrem i dobrze pamięta lojalnych ludzi.",
+      "steps": [
+        { "type": "visit", "loc": "czehryn", "days": 30, "text": "Zanieś list hetmana do Czehrynia.", "reward": { "gold": 50, "merit": 3 } },
+        { "type": "fight", "template": "podjazd_koronny", "near": "czehryn", "days": 15, "text": "Rozbij koronny podjazd, który węszy koło Czehrynia.", "reward": { "gold": 50, "merit": 4, "fame": 8 } },
+        { "type": "visit", "loc": "korsun", "days": 30, "text": "Przekaż odpowiedź pułkownikom w Korsuniu.", "reward": { "gold": 40, "merit": 3 } }
+      ],
+      "done": { "title": "Hetman cię pamięta", "text": "Chmielnicki wysłuchał raportu i kazał wypłacić ci należność. Zyskałeś zaufanie człowieka, który niedługo będzie rozdawał buławy.", "reward": { "gold": 150, "fame": 20, "merit": 8, "relations": { "kozacy": 8 } } }
+    },
+    "czambul_tuhaj_beja": {
+      "name": "Konie dla Tuhaj-beja", "giver": "tuhaj_bej", "giver_name": "Tuhaj-bej", "sides": ["kozacy", "wlasna"], "start_day": 15, "until_day": 120,
+      "intro": "Tuhaj-bej potrzebuje świeżych koni i zaufanego człowieka, który przeprowadzi je z Perekopu do obozu pod Korsuniem. Po drodze kręcą się stepowi rabusie. Ordyńcy nie zapominają o tych, którzy dotrzymali słowa.",
+      "steps": [
+        { "type": "visit", "loc": "perekop", "days": 40, "text": "Odbierz stado koni w Perekopie.", "reward": { "gold": 50, "merit": 3 } },
+        { "type": "fight", "template": "stepowi_rabusie", "near": "ulus", "days": 15, "text": "Rozbij stepowych rabusiów, którzy łakomią się na konie.", "reward": { "gold": 60, "merit": 4, "fame": 8 } },
+        { "type": "visit", "loc": "korsun", "days": 40, "text": "Doprowadź konie do obozu w Korsuniu.", "reward": { "gold": 60, "merit": 4 } }
+      ],
+      "done": { "title": "Chan jest zadowolony", "text": "Tuhaj-bej obejrzał konie i uśmiechnął się, co zdarza mu się rzadko. W podzięce przekazał ci kilka dobrych rumaków i sakiewkę.", "reward": { "gold": 180, "fame": 18, "merit": 8, "relations": { "tatarzy": 12 } } }
+    },
+    "pod_zbarazem": {
+      "name": "Odsiecz dla Zbaraża", "giver": "lanckoronski", "giver_name": "Stanisław Lanckoroński", "sides": ["korona", "wlasna"], "start_day": 430, "until_day": 500,
+      "requires": { "zolte_wody": "any" },
+      "intro": "Stanisław Lanckoroński wysyła wezwanie do wszystkich, którzy potrafią utrzymać broń. Zbaraż jest oblegany, a załoga potrzebuje każdego żołnierza. Zbierz ludzi i przebij się do zamku.",
+      "steps": [
+        { "type": "visit", "loc": "lwow", "days": 25, "text": "Zgłoś się w obozie koronnym we Lwowie.", "reward": { "gold": 60, "merit": 3 } },
+        { "type": "visit", "loc": "tarnopol", "days": 25, "text": "Przejedź do Tarnopola, skąd rusza odsiecz.", "reward": { "gold": 60, "merit": 3 } },
+        { "type": "battle", "site": "zbaraz", "need_win": false, "days": 40, "text": "Stań w obronie Zbaraża: dołącz do bitwy.", "reward": { "gold": 120, "merit": 12, "fame": 25 } }
+      ],
+      "done": { "title": "Zbaraż pamięta", "text": "Obrońcy wyszli z szańców, aby uścisnąć ci dłoń. Dla tych, którzy byli w zamku, już zawsze będziesz kimś więcej niż najemnikiem.", "reward": { "gold": 200, "fame": 40, "merit": 15, "relations": { "rp": 10 } } }
+    },
+    "przed_beresteczkiem": {
+      "name": "Pospolite ruszenie", "giver": "kalinowski", "giver_name": "hetman Kalinowski", "sides": ["korona", "wlasna"], "start_day": 780, "until_day": 832,
+      "intro": "Hetman polny Marcin Kalinowski zbiera wszystkich, którzy chcą zasłużyć się królowi. Potrzebuje ludzi, którzy zawiozą rozkazy i dojadą na pole Beresteczka. Jeśli się sprawisz, hetman zapamięta twoją chorągiew.",
+      "steps": [
+        { "type": "visit", "loc": "lublin", "days": 25, "text": "Odbierz rozkazy w Lublinie.", "reward": { "gold": 50, "merit": 3 } },
+        { "type": "visit", "loc": "luck", "days": 25, "text": "Zawieź rozkazy do obozu pod Łuckiem.", "reward": { "gold": 60, "merit": 4 } },
+        { "type": "battle", "site": "beresteczko", "need_win": false, "days": 25, "text": "Stań pod Beresteczkiem: dołącz do bitwy.", "reward": { "gold": 150, "merit": 15, "fame": 30 } }
+      ],
+      "done": { "title": "Chorągiew królewska", "text": "Po bitwie hetman wywołał twoje imię wśród tych, którzy się wyróżnili. Ten dzień na długo zostanie w pamięci.", "reward": { "gold": 220, "fame": 40, "merit": 15, "relations": { "rp": 10 } } }
+    },
+    "odprawa_hetmanska": {
+      "name": "Odprawa pod Beresteczkiem", "giver": "dzedzalij", "giver_name": "pułkownik Dżedżalij", "sides": ["kozacy", "wlasna"], "start_day": 780, "until_day": 832,
+      "intro": "Pułkownik Filon Dżedżalij zbiera ludzi na wielką odprawę przed bitwą na Wołyniu. Szuka kogoś, kto dostarczy rozkazy, nim ruszy cały obóz.",
+      "steps": [
+        { "type": "visit", "loc": "bialocerkiew", "days": 25, "text": "Odbierz rozkazy w Białej Cerkwi.", "reward": { "gold": 50, "merit": 3 } },
+        { "type": "visit", "loc": "winnica", "days": 25, "text": "Zawieź je pułkownikom do Winnicy.", "reward": { "gold": 60, "merit": 4 } },
+        { "type": "battle", "site": "beresteczko", "need_win": false, "days": 25, "text": "Stań pod Beresteczkiem: dołącz do bitwy.", "reward": { "gold": 150, "merit": 15, "fame": 30 } }
+      ],
+      "done": { "title": "Dobra służba", "text": "Pułkownik wspomniał twoje imię przed starszyzną. Wiesz już, że cię znają, i to nie tylko na stepie.", "reward": { "gold": 220, "fame": 40, "merit": 15, "relations": { "kozacy": 10 } } }
+    },
+    "konfederacja": {
+      "name": "Konfederacja przeciw Pomiotowi", "giver": "lanckoronski", "giver_name": "Stanisław Lanckoroński", "sides": ["korona", "kozacy", "wlasna"], "start_day": 0, "until_day": 0, "finale": true,
+      "intro": "Po latach wojny wszyscy leżą wykrwawieni, a z północy nadciąga coś, przy czym tamte spory wydają się drobne. Stanisław Lanckoroński prosi cię o rzecz niemożliwą: zawiezienie listów do dawnych wrogów i połączenie sił przeciw Pomiotowi.",
+      "steps": [
+        { "type": "visit", "loc": "warszawa", "days": 30, "text": "Odbierz list od hetmana i stan w Warszawie.", "reward": { "gold": 80, "merit": 5 } },
+        { "type": "visit", "loc": "czehryn", "days": 40, "text": "Przekaż propozycję hetmanowi Chmielnickiemu w Czehryniu.", "reward": { "gold": 80, "merit": 6, "relations": { "kozacy": 15 } } },
+        { "type": "visit", "loc": "bakczysaraj", "days": 50, "text": "Przekonaj chana Islama Gireja w Bakczysaraju.", "reward": { "gold": 100, "merit": 8, "relations": { "tatarzy": 15, "rp": 10 } } },
+        { "type": "fight", "template": "rojowa_horda", "near": "torun", "days": 40, "text": "Rozbij rój, który stanął pod Toruniem.", "reward": { "gold": 150, "merit": 12, "fame": 40 } },
+        { "type": "nest", "days": 60, "text": "Zniszcz Matkę Roju w gnieździe na północy.", "reward": { "gold": 300, "merit": 20, "fame": 100 } }
+      ],
+      "done": { "title": "Konfederacja zwycięża", "text": "Dawni wrogowie szli ramię w ramię przeciw wspólnej zarazie. Matka Roju padła, a rój tracił rozum, wlokąc się z powrotem na północ. W Warszawie spisano konfederację, w której podpisały się ręce, które nigdy nie miały się spotkać.", "reward": { "gold": 500, "fame": 150, "merit": 30, "relations": { "rp": 15, "kozacy": 15, "tatarzy": 15 } } },
+      "fail_text": "Czas minął, a rój wciąż pożera kraj. Konfederacja rozpadła się, zanim zdążyła przynieść zwycięstwo."
+    }
+  },
+  "finale": {
+    "title": "Cień z północy",
+    "kicker": "Rozdział VIII",
+    "text": "Wojna wyssała z kraju siłę. W wypalonych wsiach nie ma już komu orać, a na północy coś się budzi. Rój wychodzi z gniazda wielką falą i ciągnie na południe, nie licząc się z granicami. Dawne spory stają się bez znaczenia. Zostaje jedno pytanie: czy dawni wrogowie potrafią stanąć razem?",
+    "goal": "Połącz siły przeciw Pomiotowi i zniszcz Matkę Roju, zanim rój wyniszczy kraj.",
+    "surge": {
+      "days": 150,
+      "template": "pomiot_roj",
+      "origin": "gniazdo",
+      "targets": ["malbork", "elblag", "gdansk", "torun", "poznan", "krolewiec"],
+      "initial_armies": 2,
+      "max_armies": 5,
+      "daily_chance": 0.2,
+      "infection_boost": 0.05,
+      "relations_boost": { "rp": 5, "kozacy": 5, "tatarzy": 5 },
+      "flags": { "zaciag": { "days": 90 } }
+    }
+  },
+  "endings": [
+    { "id": "konfederacja_korona", "priority": 1, "when": { "chain_done": "konfederacja", "min_korona_wins": 3 },
+      "title": "Triumf Korony",
+      "text": "Rój został pokonany, a nad Rzeczpospolitą znów łopocze chorągiew z orłem. Ty, który wiele razy stawałeś w pierwszym szeregu pod buńczukiem Korony, zostajesz zapamiętany jako jeden z tych, którzy ocalili ojczyznę. Król ofiarował ci starostwo, a hetman wzniósł toast na twoją cześć." },
+    { "id": "konfederacja_kozacy", "priority": 2, "when": { "chain_done": "konfederacja", "min_kozacy_wins": 3 },
+      "title": "Nowy ład Zaporoża",
+      "text": "Rój został pokonany, a Zaporoże wychodzi z wojny silniejsze niż kiedykolwiek. Hetman i Korona podpisali układ równych, a ty, który stawałeś pod buńczukiem Chmielnickiego, odbierasz pułkownikowską buławę. Nad Dnieprem wiele lat będą opowiadać o twoich czynach." },
+    { "id": "pokoj_konfederacki", "priority": 3, "when": { "chain_done": "konfederacja" },
+      "title": "Wspólna sprawa",
+      "text": "Rój został pokonany, a wrogowie z wczorajszych pól bitewnych zasiedli przy jednym stole. Nikt tu nie wygrał, bo wszyscy stracili wiele. Ale kraj stoi, a ty zostajesz człowiekiem, który połączył tych, których nikt nie umiał pogodzić." },
+    { "id": "upadek", "priority": 4, "when": { "fail": true },
+      "title": "Upadek pod Pomiotem",
+      "text": "Rój wylał się na południe. Nad miastami zawisła mgła, a ludzie w murach przestali być sobą. Konfederacja rozpadła się, zanim zdążyła powstać. Gdzieś w oddali ktoś jeszcze dzwoni na trwogę. Dla ciebie zostaje tylko ucieczka na wschód i opowieść o kraju, który nie doczekał końca wojny." }
+  ]
+}

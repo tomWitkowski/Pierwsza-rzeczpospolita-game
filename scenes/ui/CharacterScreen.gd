@@ -188,6 +188,8 @@ func _companions() -> void:
 		name.add_theme_font_override("font", UiTheme.bold_font())
 		col.add_child(name)
 		var where: String = "w polu z oddziałem" if GameState.is_detached(cid) else "w bitwie " + ROLE_NAMES[GameState.companion_roles.get(cid, "hero")]
+		if GameState.companion_injury.has(cid):
+			where = "ranny do dnia %d" % int(GameState.companion_injury[cid])
 		col.add_child(UiTheme.label("%s · atak %d · obrona %d · żołd %d zł" % [where, int(cd.attack), int(cd.defense), int(cd.wage)], 18, UiTheme.PARCHMENT_DIM))
 		row.add_child(col)
 		var id: String = cid

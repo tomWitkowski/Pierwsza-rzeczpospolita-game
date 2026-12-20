@@ -37,6 +37,14 @@ func _open_chronicle() -> void:
 	scr.open_log()
 
 
+func _open_career() -> void:
+	close()
+	var scr := CareerScreen.new()
+	get_parent().add_child(scr)
+	scr.closed.connect(func(): scr.queue_free.call_deferred())
+	scr.open()
+
+
 func _go(p: String) -> void:
 	page = p
 	call_deferred("_build")
@@ -76,7 +84,16 @@ func _main() -> void:
 	button_row([settings, codex, quit])
 	var chron := UiTheme.make_button("Kronika wojny")
 	chron.pressed.connect(_open_chronicle)
-	button_row([chron])
+	var career := UiTheme.make_button("Kariera")
+	career.pressed.connect(_open_career)
+	button_row([chron, career])
+	var lords_btn := UiTheme.make_button("Dostojnicy")
+	lords_btn.pressed.connect(func():
+		var scr := LordsScreen.new()
+		add_child(scr)
+		scr.closed.connect(func(): scr.queue_free.call_deferred())
+		scr.open())
+	button_row([lords_btn])
 
 
 func _slot_label(slot: String) -> String:
@@ -147,6 +164,12 @@ func _settings() -> void:
 		Settings.set_value("volume", clampf(vol + 0.2, 0.0, 1.0))
 		_go("settings"))
 	button_row([b1])
+	var cdeath: bool = Settings.get_value("companion_death", false)
+	var bd := UiTheme.make_button("Śmierć towarzyszy: " + ("wł." if cdeath else "wył."))
+	bd.pressed.connect(func():
+		Settings.set_value("companion_death", not cdeath)
+		_go("settings"))
+	button_row([bd])
 	var row := button_row([minus, plus])
 	row.add_child(vl)
 	row.move_child(vl, 1)
@@ -179,6 +202,22 @@ func _settings() -> void:
 		Hints.reset()
 		EventBus.notify.emit("Podpowiedzi pojawią się ponownie.", "info"))
 	button_row([hb, hr])
+	# widok zza ramienia w bitwie: wibracje i czułość obracania kamery
+	var vib_on: bool = bool(Settings.get_value("vibration", true))
+	var vb := UiTheme.make_button("Wibracje w bitwie: " + ("wł." if vib_on else "wył."))
+	vb.pressed.connect(func():
+		Settings.set_value("vibration", not vib_on)
+		_go("settings"))
+	var sens := float(Settings.get_value("look_sens", 1.0))
+	var sb := UiTheme.make_button("Czułość kamery: %.2f×" % sens)
+	sb.pressed.connect(func():
+		var steps := [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+		var i := 0
+		while i < steps.size() and steps[i] <= sens + 0.01:
+			i += 1
+		Settings.set_value("look_sens", steps[i % steps.size()])
+		_go("settings"))
+	button_row([vb, sb])
 	var back := UiTheme.make_button("Wróć", 0, true)
 	back.pressed.connect(func():
 		if in_game:

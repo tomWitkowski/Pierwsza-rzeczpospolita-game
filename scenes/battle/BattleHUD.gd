@@ -33,6 +33,7 @@ var joystick := Vector2.ZERO
 var slow_left := 0.0            # >0: trwa spowolnienie (plakietka + winieta)
 var blocked := false
 var deploy := false
+var third := false              # widok zza ramienia (AimHud ma przyciski bohatera)
 var selected: Array = []        # id oddziałów gracza
 var side_colors := [Color("b8202e"), Color("2f5fa8")]
 var banners: Array = []         # [{ id, side, pos: Vector2 (ekran), kind, morale, routed, visible }]
@@ -292,7 +293,7 @@ func _build_commands() -> void:
 	_cmd_bar2.add_theme_constant_override("separation", 6)
 	_cmd_bar2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cmd_bar2)
-	for d in [["split", "men", "Podziel"], ["commander", "star", "Dowódca"], ["auto", "flag", "Sam"]]:
+	for d in [["split", "men", "Podziel"], ["commander", "star", "Dowódca"], ["auto", "flag", "Sam"], ["hill", "sun", "Wzgórze"], ["cover", "shield", "Osłona"]]:
 		var b := ActionButton.new(d[1], d[2], 37)
 		_cmd_bar2.add_child(b)
 		_cmd["squad:" + d[0]] = b
@@ -340,9 +341,28 @@ func _place_br(b: Control, center_offset: Vector2) -> void:
 func set_deploy(on: bool) -> void:
 	deploy = on
 	_begin.visible = on
-	_power.visible = not on
-	_shoot.visible = not on
-	_charge.visible = not on
+	_power.visible = not on and not third
+	_shoot.visible = not on and not third
+	_charge.visible = not on and not third
+
+
+## Tryb zza ramienia (HeroCam/AimHud): własne przyciski bohatera ma AimHud,
+## prawa strona ekranu obraca kamerę. Karty, rozkazy i chorągwie zostają.
+func set_third(on: bool) -> void:
+	third = on
+	set_deploy(deploy)
+
+
+## Czy dotyk w tym miejscu trafia w przycisk, kartę albo chorągiew HUD
+## (AimHud wtedy nie zabiera palca do obracania kamery).
+func claims_touch(pos: Vector2) -> bool:
+	for entry in _buttons:
+		if _hits(entry[0], pos):
+			return true
+	for b in banners:
+		if b.visible and (b.pos as Vector2).distance_to(pos) < 44.0:
+			return true
+	return false
 
 
 ## Odświeżenie co klatkę.

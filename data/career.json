@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "_comment": "Kariera: od wolnego miecza do magnata. Wszystkie liczby tutaj. Tablice rang indeksowane numerem rangi 0..6.",
+  "enlist": {
+    "factions": ["rp", "kozacy", "tatarzy", "moskwa", "dania", "prusy"],
+    "min_faction_relation": 10,
+    "min_lord_relation": -10,
+    "min_party": 6,
+    "min_fame": 0,
+    "start_rank": 1,
+    "signing_bonus": 60,
+    "allowed_location_types": ["village", "town", "city", "fort"]
+  },
+  "ranks": [
+    { "id": 0, "name": "Wolny najemnik", "merit": 0, "min_days": 0, "pay": 0, "party_bonus": 0, "max_fiefs": 0, "unit_tier": 2, "muster_discount": 0.0, "muster_per_week": 0,
+      "text": "Sam sobie panem. Miecz idzie temu, kto zapłaci." },
+    { "id": 1, "name": "Towarzysz", "merit": 0, "min_days": 0, "pay": 25, "party_bonus": 3, "max_fiefs": 1, "unit_tier": 2, "muster_discount": 0.10, "muster_per_week": 6,
+      "text": "Jeździsz w czyjejś chorągwi i bierzesz żołd. Imię jeszcze nic nie znaczy." },
+    { "id": 2, "name": "Porucznik", "merit": 100, "min_days": 20, "pay": 60, "party_bonus": 8, "max_fiefs": 1, "unit_tier": 2, "muster_discount": 0.15, "muster_per_week": 10,
+      "text": "Dowodzisz pocztem i wydajesz rozkazy w imieniu rotmistrza." },
+    { "id": 3, "name": "Rotmistrz", "merit": 300, "min_days": 60, "pay": 120, "party_bonus": 15, "max_fiefs": 2, "unit_tier": 3, "muster_discount": 0.20, "muster_per_week": 16,
+      "text": "Własna chorągiew. Ludzie idą za tobą, bo wiedzą, że wracasz z łupem." },
+    { "id": 4, "name": "Pułkownik", "merit": 700, "min_days": 120, "pay": 220, "party_bonus": 25, "max_fiefs": 2, "unit_tier": 3, "muster_discount": 0.25, "muster_per_week": 24,
+      "text": "Dowodzisz pułkiem. Hetman pyta cię o radę, zanim ruszy w pole." },
+    { "id": 5, "name": "Starosta", "merit": 1400, "min_days": 200, "pay": 380, "party_bonus": 40, "max_fiefs": 4, "unit_tier": 4, "muster_discount": 0.30, "muster_per_week": 36,
+      "text": "Trzymasz urząd i starostwo. Możesz prosić o nadanie dóbr." },
+    { "id": 6, "name": "Wojewoda", "merit": 2800, "min_days": 300, "pay": 600, "party_bonus": 60, "max_fiefs": 7, "unit_tier": 4, "muster_discount": 0.40, "muster_per_week": 50,
+      "text": "Magnat. W twoich dobrach nie zachodzi słońce, a król liczy się z twoim zdaniem." }
+  ],
+  "pay_interval_days": 30,
+  "merit": {
+    "battle_win": 12,
+    "per_enemy_tier": 0.5,
+    "battle_loss": -6,
+    "quest_base": 15,
+    "quest_per_fame": 2,
+    "capture_town": 60,
+    "capture_city": 120,
+    "capture_fort": 90,
+    "summons_done": 40,
+    "summons_ignored": -40,
+    "hostile_relation_below": 0
+  },
+  "summons": {
+    "min_rank": 1,
+    "cooldown_days": 14,
+    "chance_per_day": 0.2,
+    "deadline_days": 10,
+    "min_party": 6,
+    "reward_gold_per_rank": 90,
+    "ignored_relation": -8,
+    "ignored_lord_relation": -6,
+    "kinds": {
+      "muster": "Zbiórka wojska",
+      "relief": "Odsiecz dla oblężonego miasta"
+    },
+    "texts": {
+      "muster": "%s wzywa cię na zbiórkę wojska w miejscu: %s. Stawić się trzeba najpóźniej do dnia %d.",
+      "relief": "Wróg oblega %s! %s żąda, byś przybył z oddziałem do dnia %d."
+    }
+  },
+  "fiefs": {
+    "types": {
+      "village": { "gold": 5, "food": 3, "recruits_per_week": 2, "recruit_cap": 16 },
+      "town": { "gold": 12, "food": 2, "recruits_per_week": 3, "recruit_cap": 24 },
+      "fort": { "gold": 8, "food": 1, "recruits_per_week": 4, "recruit_cap": 30 },
+      "city": { "gold": 22, "food": 3, "recruits_per_week": 4, "recruit_cap": 30 }
+    },
+    "recruit_unit_tier": 1,
+    "request_min_rank": 5,
+    "request_cooldown_days": 20,
+    "request_types": ["village", "town"],
+    "raid_chance_per_day": 0.12,
+    "raid_radius": 6.0,
+    "raid_income_pause_days": 7,
+    "raid_recruit_loss": 0.5,
+    "raid_gold_loss": 40,
+    "upgrades": {
+      "karczma": { "name": "Karczma", "levels": [120, 260, 480], "effect": "gold_pct", "per_level": 0.25, "text": "Dochód ze złota rośnie." },
+      "mlyn": { "name": "Młyn", "levels": [100, 220, 400], "effect": "food_pct", "per_level": 0.5, "text": "Więcej prowiantu z dóbr." },
+      "zbrojownia": { "name": "Zbrojownia", "levels": [150, 320, 560], "effect": "recruits_pct", "per_level": 0.5, "text": "Więcej rekrutów tygodniowo." },
+      "palisada": { "name": "Palisada", "levels": [140, 300, 520], "effect": "raid_cut", "per_level": 0.3, "text": "Mniejsza szansa napadu." }
+    }
+  },
+  "leave": {
+    "relation": -12,
+    "ban_days": 15,
+    "merit_kept": 0.0,
+    "forfeit_fiefs": true
+  },
+  "treason": {
+    "relation": -45,
+    "fame": 15,
+    "gold_pct": 0.1,
+    "ban_days": 120,
+    "forfeit_fiefs": true
+  },
+  "fallback_lords": {
+    "rp": "Hetman koronny",
+    "kozacy": "Pułkownik kozacki",
+    "tatarzy": "Murza chana",
+    "moskwa": "Wojewoda carski",
+    "dania": "Rotmistrz duński",
+    "prusy": "Komtur pruski"
+  }
+}

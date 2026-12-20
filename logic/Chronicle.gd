@@ -170,6 +170,7 @@ static func war_step(gs, dh: float) -> Array:
 				shown.append(entry)
 				gs.recruit_pools.erase(e.loc)
 				Infection.on_captured(gs, String(e.loc), String(e.get("from", "")), String(e.army.faction))
+				EventBus.town_captured.emit(String(e.loc), false)
 				if e.army.faction != gs.player_faction and DataDB.get_location(e.loc).get("faction", "") == gs.player_faction:
 					gs.faction_relations[e.army.faction] = clampi(gs.relation(e.army.faction) + int(WarSim.cfg().get("capture_relation_penalty", -4)), -100, 100)
 				gs.parties_dirty = true

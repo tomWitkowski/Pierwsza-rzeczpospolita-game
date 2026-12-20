@@ -72,6 +72,10 @@ func setup(d: Dictionary, p_field: TerrainField, p_nav: RID) -> void:
 
 func refresh_label() -> void:
 	label.text = "%s · %d" % [data.get("name", "Banda"), MapAI.size_of(data)]
+	var lord_name := Lords.label_for(data)
+	if lord_name != "":
+		label.text = "%s%s\n%s" % ["! " if bool(data.get("nemesis", false)) else "", lord_name, label.text]
+		label.position.y = maxf(label.position.y, 2.0)
 	if WarSim.is_army(data):
 		label.text += _army_line()
 		_label_state = String(data.get("state", ""))

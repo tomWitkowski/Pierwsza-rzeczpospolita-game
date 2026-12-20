@@ -36,6 +36,17 @@ var _slow_enabled := true         # ustawienie: spowolnienie przy rozkazach
 var _slow_left := 0.0             # pozostałe rzeczywiste sekundy spowolnienia
 var _bt := 0.0                    # czas rzeczywisty trwania bitwy (do pomiaru FPS)
 var _fps_checked := false
+# widok zza ramienia (tryb "third"): HeroCam liczy kamerę, AimHud celownik i przyciski
+var hero_cam: HeroCam
+var aim_hud: AimHud
+var hero_model: Node3D            # HeroModel (bliski model bohatera), jeśli jest
+var _tp: Dictionary = {}          # battle.json "third_person"
+var _vibrate := true              # ustawienie: wibracje przy trafieniach
+var _look_mult := 1.0             # ustawienie: czułość obracania kamery
+var _model_weapon := ""
+var siege_rules: SiegeRules        # bitwa pod murami (ctx.siege), inaczej null
+var siege_deco: SiegeLayout
+var siege_layout: Dictionary = {}
 
 
 func _ready() -> void:
@@ -54,6 +65,8 @@ func _ready() -> void:
 	else:
 		weather = BattleWeather.pick(-1.0, 1, ctx.get("terrain", "steppe"), rng, b)
 	b = BattleWeather.apply(b, weather)
+	if ctx.has("siege"):
+		b = _siege_cfg(b)
 	var player_units: Dictionary
 	var enemy_units: Dictionary = ctx.get("enemy_units", {})
 	var hero_stats := {}
@@ -66,6 +79,11 @@ func _ready() -> void:
 				companions.append(DataDB.companions[cid])
 	else:
 		player_units = GameState.party
+		if ctx.has("ally_units"):
+			# bitwa historyczna (logic/Campaign.gd): do twoich ludzi dołącza wojsko strony, którą wybrałeś
+			player_units = GameState.party.duplicate()
+			for uid in ctx.ally_units:
+				player_units[uid] = int(player_units.get(uid, 0)) + int(ctx.ally_units[uid])
 		hero_stats = GameState.hero_battle_stats()
 		companions = GameState.battle_companions()
 	title = ctx.get("enemy_name", "Bitwa")
@@ -74,7 +92,9 @@ func _ready() -> void:
 	_apply_weather_look()
 	field = BattleField.new()
 	add_child(field)
-	field.build(b, ctx.get("terrain", "steppe"), rng)
+	field.build(b, "siege" if ctx.has("siege") else ctx.get("terrain", "steppe"), rng)
+	if ctx.has("siege"):
+		_siege_prepare()
 
 	sim = BattleSim.new()
 	var enemy_form := "loose" if ctx.get("enemy_faction", "") == "bandy" else "line"
@@ -83,6 +103,10 @@ func _ready() -> void:
 	Perks.apply_battle(sim, hero_stats)
 	sim.phase = "deploy"
 	sim.apply_faction(ctx.get("enemy_faction", ""))
+	field.attach_sim(sim, ctx.get("enemy_faction", ""), rng)   # rzeźba, mury, tabor kozacki
+	sim.prepare_duel(ctx.get("enemy_lord", {}), DataDB.units, ctx.get("enemy_faction", ""))   # wyzwanie dowódcy (HeroCombat)
+	if ctx.has("siege"):
+		_siege_start()
 
 	var pf := DataDB.get_faction(GameState.player_faction if ctx.source == "map" else "rp")
 	var ef := DataDB.get_faction(ctx.get("enemy_faction", "bandy"))
@@ -119,6 +143,8 @@ func _ready() -> void:
 	add_child(hint_banner)
 	EventBus.hint_trigger.emit.call_deferred("deploy")
 	hud.power_pressed.connect(sim.hero_power_strike)
+	if sim.duel_pending():
+		DuelPrompt.attach(self)
 	hud.shoot_pressed.connect(func():
 		if not sim.hero_shoot():
 			EventBus.notify.emit("Brak celu w zasięgu pistoletu", "info"))
@@ -127,6 +153,7 @@ func _ready() -> void:
 	hud.view_pressed.connect(_toggle_view)
 	hud.begin_pressed.connect(begin)
 	hud.zoom_by.connect(_zoom)
+	_setup_third(colors[0])
 	hud.command.connect(_on_command)
 	hud.selection_changed.connect(_on_selection_changed)
 	hud.ground_tapped.connect(_on_ground_tap)
@@ -218,7 +245,7 @@ func begin() -> void:
 	hud.set_deploy(false)
 	EventBus.hint_trigger.emit("battle")
 	hud.select([])
-	cam_mode = "hero"
+	_set_cam_mode(str(Settings.get_value("battle_view", "third")))
 	audio.play("shout", sim.hero.pos if sim.hero else Vector2.ZERO)
 	EventBus.notify.emit("Do boju! Zaznacz chorągiew, by wydać jej rozkaz.", "good")
 
@@ -227,27 +254,35 @@ func _process(delta: float) -> void:
 	fps_samples.append(delta)
 	if fps_samples.size() > 240:
 		fps_samples.pop_front()
-	if not pause_menu.visible and sim.phase == "battle":
+	if not pause_menu.visible and (sim.phase == "battle" or sim.phase == "duel"):
 		var input := hud.joystick
 		var k := Vector2(
 			float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 			float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 		if k.length() > 0.0:
 			input = k.normalized()
-		sim.hero_input = input     # ekran: w górę = -z świata (kamera patrzy na północ)
+		if cam_mode == "third":
+			sim.hero_input = HeroCam.stick_to_world(input, hero_cam.yaw)     # względem kamery
+			_aim_to_sim()
+		else:
+			sim.hero_input = input     # ekran: w górę = -z świata (kamera patrzy na północ)
 		var bc: Dictionary = DataDB.battle
 		var scale := BattleTiming.slow_scale(_slow_enabled, _slow_left, float(bc.get("slowmo", 0.5)))
 		_slow_left = BattleTiming.tick_slow(_slow_left, delta)
 		if sim.result != "":
 			scale = 0.35
+		scale *= hero_cam.time_mult()     # hit-stop po zabiciu (tylko w widoku zza ramienia)
 		# prędkość gry niezależna od FPS: klatka dzielona na równe kroki symulacji
 		var pl := BattleTiming.plan(delta, scale, float(bc.get("sim_max_step", 0.05)),
 			int(bc.get("sim_max_substeps", 4)), float(bc.get("sim_max_frame", 0.2)))
 		for i in int(pl.steps):
 			sim.step(float(pl.dt))
+			if siege_rules != null:
+				siege_rules.tick(sim, float(pl.dt))
 		hud.set_slowmo(_slow_enabled and _slow_left > 0.0 and scale < 1.0, _slow_left)
 		_check_low_fps(delta)
 	view.update(delta)
+	_third_feedback(delta)
 	audio.listener = Vector2(_cam_target.x, _cam_target.z)
 	audio.on_events(view.frame_events)
 	for e in view.frame_events:
@@ -258,11 +293,17 @@ func _process(delta: float) -> void:
 	_follow_camera(delta)
 	_update_markers()
 	hud.refresh(sim, title, _banner_screen())
+	if siege_rules != null:
+		_siege_update()
 	if sim.result != "" and not _done:
 		if _end_t < 0.0:
 			_end_t = 0.0
 			hud.select([])
-			EventBus.notify.emit("Wróg rozbity!" if sim.result == "win" else "Padłeś! Bitwa przegrana.", "good" if sim.result == "win" else "bad")
+			if siege_rules != null and siege_rules.reason != "":
+				var sm := { "flag": "Plac zajęty, chorągiew zmieniła pana!", "rout": "Obrońcy rozbici!", "repelled": "Szturm odparty!", "time": "Napastnicy odstąpili od murów." }
+				EventBus.notify.emit(String(sm.get(siege_rules.reason, "")), "good" if sim.result == "win" else "bad")
+			else:
+				EventBus.notify.emit("Wróg rozbity!" if sim.result == "win" else "Padłeś! Bitwa przegrana.", "good" if sim.result == "win" else "bad")
 		_end_t += delta
 		if _end_t > 2.2:
 			_finish()
@@ -327,11 +368,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _toggle_view() -> void:
-	cam_mode = "overview" if cam_mode == "hero" else "hero"
-	EventBus.notify.emit("Widok dowódcy" if cam_mode == "overview" else "Widok za bohaterem", "info")
+	if sim.phase == "deploy":
+		return
+	# za bohaterem -> zza ramienia -> dowódcy -> za bohaterem
+	var next: String = { "hero": "third", "third": "overview", "overview": "hero" }.get(cam_mode, "hero")
+	_set_cam_mode(next)
+	Settings.set_value("battle_view", next)
+	EventBus.notify.emit({ "overview": "Widok dowódcy", "hero": "Widok za bohaterem", "third": "Zza ramienia: prawa strona ekranu – rozglądanie i celowanie" }[next], "info")
 
 
 func _zoom(f: float) -> void:
+	if cam_mode == "third" and _fighting():
+		return
 	if cam_mode == "overview" or sim.phase == "deploy":
 		overview_dist = clampf(overview_dist / f, 30.0, MAX_DIST)
 	else:
@@ -339,6 +387,11 @@ func _zoom(f: float) -> void:
 
 
 func _follow_camera(delta: float) -> void:
+	if cam_mode == "third" and _fighting() and sim.hero:
+		_follow_third(delta)
+		return
+	if camera.fov != 50.0:
+		camera.fov = 50.0
 	var want := _cam_target
 	if sim.phase == "deploy":
 		want = _deploy_center()
@@ -361,7 +414,7 @@ func _follow_camera(delta: float) -> void:
 
 
 func _apply_camera() -> void:
-	var dist := cam_dist if (cam_mode == "hero" and sim.phase == "battle") else overview_dist
+	var dist := cam_dist if (cam_mode == "hero" and _fighting()) else overview_dist
 	# im dalej, tym bardziej z góry: blisko widok zza pleców, daleko mapa dowódcy
 	var pitch := lerpf(PITCH, deg_to_rad(58.0), clampf((dist - MIN_DIST) / 40.0, 0.0, 1.0))
 	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
@@ -382,6 +435,8 @@ func _banner_screen() -> Array:
 		var c: Vector2 = sq.center()
 		var w := Vector3(c.x, field.height_at(c) + 4.6, c.y)
 		var vis: bool = n > 0 and not camera.is_position_behind(w)
+		if cam_mode == "third" and sq.side != BattleSim.PLAYER and sim.hero:
+			vis = vis and c.distance_to(sim.hero.pos) < float(_tp.get("enemy_banner_dist", 70.0))   # widok zza ramienia: bez dalekich znaczników
 		var p := camera.unproject_position(w)
 		out.append({ "id": sq.id, "side": sq.side, "pos": p, "kind": sq.kind, "morale": sq.morale(),
 			"routed": sq.routed, "visible": vis and (not sq.routed or sq.side == BattleSim.PLAYER) })
@@ -512,6 +567,12 @@ func _squad_command(sq: BattleSim.Squad, arg: String) -> void:
 				return
 			sq.auto = not sq.auto
 			EventBus.notify.emit(("%s dowodzi sam: wybiera cel i atakuje." if sq.auto else "%s czeka na twoje rozkazy.") % sq.commander.name, "info")
+		"hill":   # teren (BattleTerrain): najbliższe wzgórze
+			if not sim.order_take_high_ground(sq):
+				EventBus.notify.emit("W pobliżu nie ma wzgórza.", "warn")
+		"cover":   # za mur, płot albo wóz od strony wroga
+			if not sim.order_take_cover(sq):
+				EventBus.notify.emit("W pobliżu nie ma osłony.", "warn")
 
 
 func _build_pause() -> void:
@@ -526,7 +587,7 @@ func _open_pause() -> void:
 	hud.blocked = true
 	pause_menu.clear_body()
 	pause_menu.header("Pauza", "Narada", 48)
-	pause_menu.text("Lewa strona ekranu: jazda bohaterem. Bohater sam tnie wrogów przed sobą.\nKarta lub chorągiew: zaznacz oddział (czas zwalnia), potem dotknij ziemi albo wrogiej chorągwi.\nSzyk klin: silna szarża. Linia: trzyma przed jazdą. Luźny: mniej strat od kul.\nPogoda: " + BattleWeather.label(weather, DataDB.battle), 18)
+	pause_menu.text("Lewa strona ekranu: jazda bohaterem. Bohater sam tnie wrogów przed sobą.\nKarta lub chorągiew: zaznacz oddział (czas zwalnia), potem dotknij ziemi albo wrogiej chorągwi.\nSzyk klin: silna szarża. Linia: trzyma przed jazdą. Luźny: mniej strat od kul.\nChorągiewka u góry zmienia widok: za bohaterem → zza ramienia (prawa strona ekranu: rozglądanie i celowanie, STRZAŁ: trzymaj i puść) → dowódcy.\nPogoda: " + BattleWeather.label(weather, DataDB.battle), 18)
 	var resume := UiTheme.make_button("Wznów bitwę", 0, true)
 	resume.pressed.connect(func():
 		pause_menu.close()
@@ -537,6 +598,7 @@ func _open_pause() -> void:
 		Settings.set_value("hp_bars", view.show_hp_bars)
 		bars.text = "Paski zdrowia: " + ("wł." if view.show_hp_bars else "wył."))
 	pause_menu.button_row([resume, bars])
+	pause_menu.button_row(_third_settings_buttons())
 	var retreat := UiTheme.make_button("Odwrót (przegrana)")
 	retreat.pressed.connect(func():
 		pause_menu.close()
@@ -579,3 +641,361 @@ func average_fps() -> float:
 	for d in fps_samples:
 		s += d
 	return fps_samples.size() / maxf(s, 0.0001)
+
+
+# --- widok zza ramienia (HeroCam, AimHud, HeroModel) ---
+
+const WEAPON_NAMES := { "lance": "Kopia", "saber": "Szabla", "sabre": "Szabla", "pistol": "Pistolet",
+	"musket": "Bandolet", "bow": "Łuk" }
+
+var _aim_dist := 40.0
+var _swing_alt := false
+var _next_swing := "swing_right"
+var _last_swing_t := 9.0
+var _model_couched := false
+var _last_phase := ""
+
+
+## Bohater walczy: bitwa albo pojedynek przed nią.
+func _fighting() -> bool:
+	return sim.phase == "battle" or sim.phase == "duel"
+
+
+## Widok zza ramienia: kamera, nakładka celownika, bliski model bohatera.
+func _setup_third(hero_colors: Array) -> void:
+	_tp = DataDB.battle.get("third_person", {})
+	_vibrate = bool(Settings.get_value("vibration", true))
+	_look_mult = float(Settings.get_value("look_sens", 1.0))
+	_aim_dist = float(_tp.get("aim_range", 40.0))
+	hero_cam = HeroCam.new(_tp)
+	aim_hud = AimHud.new()
+	aim_hud.hud = hud
+	add_child(aim_hud)
+	aim_hud.look.connect(func(d: Vector2): hero_cam.look_by(d, _look_mult))
+	aim_hud.aim_started.connect(func(): hero_cam.aiming = true)
+	aim_hud.aim_released.connect(_aimed_shot)
+	aim_hud.swing.connect(_hero_swing)
+	aim_hud.couch_pressed.connect(_hero_couch)
+	aim_hud.cycle_pressed.connect(_hero_cycle)
+	aim_hud.has_combat_api = sim.has_method("hero_fire_aimed")
+	if sim.hero and ResourceLoader.exists("res://scenes/battle/HeroModel.gd"):
+		var hm_script: Script = load("res://scenes/battle/HeroModel.gd")
+		hero_model = hm_script.new(hero_colors[0], hero_colors[1])
+		add_child(hero_model)
+		var hmm = view.get("_hero_mm")
+		if hmm is MultiMesh:
+			(hmm as MultiMesh).visible_instance_count = 0     # bohatera rysuje HeroModel
+
+
+## Przełącza tryb kamery: "hero" / "third" / "overview".
+func _set_cam_mode(m: String) -> void:
+	if not (m in ["hero", "third", "overview"]):
+		m = "hero"
+	if m == "third" and (sim.hero == null or not sim.hero.alive()):
+		m = "hero"
+	var was_third := cam_mode == "third"
+	cam_mode = m
+	var third := m == "third" and _fighting()
+	if third and not was_third:
+		hero_cam.enter(sim.hero.facing)
+	aim_hud.set_active(third)
+	hud.set_third(third)
+	if "hero_manual_aim" in sim:
+		sim.hero_manual_aim = third
+	hero_cam.aiming = false
+	view.show_hp_bars = bool(Settings.get_value("hp_bars", true)) and not (third and bool(_tp.get("hide_hp_bars", true)))
+
+
+func _hero_weapon() -> String:
+	if sim.has_method("hero_weapon"):
+		return str(sim.call("hero_weapon"))
+	return str(sim.get("hero_weapon_kind")) if "hero_weapon_kind" in sim else "sabre"
+
+
+## Kierunek i wzniesienie celowania z promienia kamery (środek ekranu) do symulacji.
+func _aim_to_sim() -> void:
+	if sim.hero == null or not ("hero_aim_dir" in sim):
+		return
+	var h := sim.hero
+	var muzzle := Vector3(h.pos.x, field.height_at(h.pos) + float(_tp.get("muzzle_height", 2.3)), h.pos.y)
+	var a := HeroCam.aim_from_ray(hero_cam.cam_pos, hero_cam.look, muzzle, _aim_dist)
+	sim.hero_aim_dir = a.dir
+	sim.hero_aim_pitch = a.pitch
+	if sim.has_method("hero_pitch_to"):
+		# punkt pod celownikiem; wysokość względem gruntu pod bohaterem (jak lufa w symulacji)
+		var pt := hero_cam.cam_pos + hero_cam.look * _aim_dist
+		pt.y -= field.height_at(h.pos)
+		sim.hero_aim_pitch = float(sim.call("hero_pitch_to", pt))
+	sim.hero_manual_aim = true
+
+
+func _follow_third(delta: float) -> void:
+	var h := sim.hero
+	var hp3 := Vector3(h.pos.x, field.height_at(h.pos), h.pos.y)
+	var spd_k := h.vel.length() / maxf(h.speed, 0.1)
+	hero_cam.shake = maxf(hero_cam.shake, _shake)
+	_shake = 0.0
+	var walls: Array = []
+	var fw = field.get("walls")
+	if fw is Array:
+		walls = fw
+	hero_cam.update(delta, camera, hp3, h.facing, spd_k, field.height_at, walls, hud.joystick, sim.hero_charge_t > 0.0)
+	_cam_target = hp3     # słuchacz dźwięku przy bohaterze
+	# cel pod celownikiem: odległość celowania i czerwony celownik
+	var pick = HeroCam.ray_pick(hero_cam.cam_pos, hero_cam.look, sim.units, BattleSim.PLAYER, float(_tp.get("pick_range", 80.0)), field.height_at)
+	aim_hud.reticle_hot = pick != null
+	if pick != null:
+		_aim_dist = hero_cam.cam_pos.distance_to(Vector3(pick.pos.x, field.height_at(pick.pos) + 1.4, pick.pos.y))
+	else:
+		_aim_dist = float(_tp.get("aim_range", 40.0))
+
+
+## Zdarzenia z klatki -> odczucia (hit-stop, wstrząs, wibracje, znaczniki) i stan nakładki.
+func _third_feedback(_delta: float) -> void:
+	_update_hero_model()
+	if sim.phase != _last_phase:
+		_last_phase = sim.phase
+		if sim.phase == "duel":     # pojedynek: zawsze z bliska, za bohaterem
+			_set_cam_mode(str(Settings.get_value("battle_view", "third")))
+		elif sim.phase == "deploy":
+			_set_cam_mode(cam_mode)
+	if cam_mode != "third" or not _fighting() or sim.hero == null:
+		return
+	var vib: Dictionary = _tp.get("vibrate_ms", {})
+	for e in view.frame_events:
+		match e.type:
+			"death":
+				var by = e.get("by")
+				if by != null and by.is_hero:
+					hero_cam.on_kill()
+					aim_hud.flash_hit(true)
+					_buzz(int(vib.get("kill", 40)))
+			"hit":
+				var by = e.get("by")
+				if by != null and by.is_hero:
+					aim_hud.flash_hit(false)
+					_buzz(int(vib.get("hit", 18)))
+				elif e.unit.is_hero:
+					aim_hud.flash_hurt()
+					hero_cam.shake = maxf(hero_cam.shake, 0.3)
+					_buzz(int(vib.get("hurt", 60)))
+	var h := sim.hero
+	var ring = view.get("_hero_ring")
+	if ring is Node3D:
+		(ring as Node3D).visible = false     # zza pleców pierścień pod koniem tylko zasłania
+	var alive := h.alive()
+	var w := _hero_weapon()
+	aim_hud.hp_k = h.hp / maxf(h.max_hp, 1.0)
+	aim_hud.weapon = w
+	aim_hud.weapon_name = WEAPON_NAMES.get(w, "")
+	aim_hud.speed_k = h.vel.length() / maxf(h.speed, 0.1) * (1.25 if sim.hero_charge_t > 0.0 else 1.0)
+	var spread := 0.02 + 0.07 * clampf(aim_hud.speed_k, 0.0, 1.0)
+	if sim.has_method("hero_aim_spread"):
+		spread = float(sim.call("hero_aim_spread"))
+	aim_hud.spread_px = HeroCam.spread_px(spread, camera.fov, get_viewport().get_visible_rect().size.y)
+	aim_hud.couched = _sim_couched()
+	var shoot_cd := sim.hero_pistol_cd / maxf(float(sim.hero_cfg.get("pistol_reload", 7.0)), 0.1)
+	var shoot_off := false
+	if sim.has_method("hero_ammo"):
+		var am: Dictionary = sim.call("hero_ammo")
+		shoot_off = am.is_empty()     # brak broni palnej i łuku
+		shoot_cd = 0.0 if am.is_empty() or int(am.get("ready", 0)) > 0 else 1.0 - float(am.get("reload", 1.0))
+		if not am.is_empty():
+			aim_hud.weapon_name += "  %d/%d" % [int(am.get("ready", 0)), int(am.get("max", 1))] if w in ["pistol", "musket", "bow"] else ""
+	var swing_cd := sim.hero_power_cd / 3.5
+	if sim.has_method("hero_swing"):
+		swing_cd = float(sim.get("_hc_swing_cd")) / maxf(float(((sim.get("hc") as Dictionary).get("saber", {}) as Dictionary).get("cooldown", 0.55)), 0.05) if "_hc_swing_cd" in sim else 0.0
+	var mounted: bool = bool(sim.call("hero_mounted")) if sim.has_method("hero_mounted") else true
+	var can_couch := mounted and (w == "lance" if sim.has_method("hero_couch_lance") else true)
+	aim_hud.set_buttons(clampf(shoot_cd, 0.0, 1.0), shoot_off, clampf(swing_cd, 0.0, 1.0), alive, can_couch, sim.has_method("hero_cycle_weapon"))
+	aim_hud.edge_marks = _edge_marks()
+
+
+func _sim_couched() -> bool:
+	if sim.has_method("hero_lance_couched"):
+		return bool(sim.call("hero_lance_couched"))
+	if "hero_couched" in sim:
+		return bool(sim.get("hero_couched"))
+	if "_hc_couched" in sim:
+		return bool(sim.get("_hc_couched"))
+	return false
+
+
+## Strzałki na brzegu ekranu do własnych chorągwi, których nie widać.
+func _edge_marks() -> Array:
+	var out := []
+	var vs := get_viewport().get_visible_rect().size
+	var inner := Rect2(Vector2(70, 90), vs - Vector2(140, 200))
+	var inv := camera.global_transform.affine_inverse()
+	for sq in sim.squads:
+		if sq.kind == "hero" or sq.side != BattleSim.PLAYER or not sq.is_active():
+			continue
+		var c: Vector2 = sq.center()
+		var w := Vector3(c.x, field.height_at(c) + 3.0, c.y)
+		if not camera.is_position_behind(w) and Rect2(Vector2.ZERO, vs).has_point(camera.unproject_position(w)):
+			continue
+		var loc := inv * w
+		var d := Vector2(loc.x, -loc.y)
+		if loc.z > 0.0:
+			d = Vector2(loc.x, maxf(absf(loc.y), 1.0))   # za plecami: strzałka u dołu ekranu
+		if d.length() < 0.01:
+			d = Vector2(0, 1)
+		d = d.normalized()
+		var half := inner.size * 0.5
+		var k := minf(half.x / maxf(absf(d.x), 0.001), half.y / maxf(absf(d.y), 0.001))
+		out.append({ "pos": inner.get_center() + d * k, "ang": d.angle(), "color": hud.side_colors[0] })
+	return out
+
+
+## Bliski model bohatera: pozycja, chód, broń w ręku i animacje.
+func _update_hero_model() -> void:
+	if hero_model == null or sim.hero == null:
+		return
+	var h := sim.hero
+	hero_model.transform = Transform3D(Basis(Vector3.UP, h.facing), Vector3(h.pos.x, field.height_at(h.pos), h.pos.y))
+	hero_model.call("set_speed", h.vel.length() / maxf(h.speed, 0.1))
+	var w := _hero_weapon()
+	if w != _model_weapon:
+		_model_weapon = w
+		hero_model.call("set_weapon", w)
+	if sim.has_method("hero_mounted") and bool(hero_model.get("mounted")) != bool(sim.call("hero_mounted")):
+		hero_model.call("set_mounted", bool(sim.call("hero_mounted")))
+	if not h.alive():
+		if str(hero_model.get("anim")) != "fall":
+			hero_model.call("play", "fall")
+		return
+	var couched := _sim_couched()
+	if couched != _model_couched:
+		_model_couched = couched
+		hero_model.call("play", "couch" if couched else "release")
+	if h.swing_t < _last_swing_t and h.swing_t < 0.1 and not couched:
+		hero_model.call("play", _next_swing)
+		_next_swing = "swing_left" if _next_swing == "swing_right" else "swing_right"
+	_last_swing_t = h.swing_t
+	for e in view.frame_events:
+		if e.type == "shot" and e.unit == h:
+			hero_model.call("play", "shoot")
+		elif e.type == "hit" and e.unit == h and bool(hero_model.call("anim_done")):
+			hero_model.call("play", "hit")
+
+
+func _buzz(ms: int) -> void:
+	if _vibrate and ms > 0:
+		Input.vibrate_handheld(ms)
+
+
+## Strzał zza ramienia: puszczenie przycisku strzela tam, gdzie celownik.
+func _aimed_shot() -> void:
+	hero_cam.aiming = false
+	if not _fighting() or sim.hero == null or not sim.hero.alive():
+		return
+	var ok := false
+	if sim.has_method("hero_fire_aimed"):
+		_aim_to_sim()
+		ok = bool(sim.call("hero_fire_aimed"))
+		if not ok:
+			EventBus.notify.emit("Broń nienabita", "info")
+	else:
+		ok = sim.hero_shoot()
+		if not ok:
+			EventBus.notify.emit("Brak celu w zasięgu pistoletu", "info")
+	if ok:
+		hero_cam.shake = maxf(hero_cam.shake, 0.2)
+		_buzz(int((_tp.get("vibrate_ms", {}) as Dictionary).get("shot", 25)))
+
+
+## Cięcie: kierunek machnięcia z przycisku ("auto" = na przemian lewo/prawo).
+func _hero_swing(side: String) -> void:
+	if not sim.has_method("hero_swing"):
+		sim.hero_power_strike()
+		return
+	if side == "auto":
+		side = "left" if _swing_alt else "right"
+		_swing_alt = not _swing_alt
+	_next_swing = { "left": "swing_left", "right": "swing_right", "thrust": "thrust" }[side]
+	sim.call("hero_swing", side)
+
+
+func _hero_couch() -> void:
+	if sim.has_method("hero_couch_lance"):
+		sim.call("hero_couch_lance", not _sim_couched())
+	else:
+		sim.hero_charge()
+
+
+func _hero_cycle() -> void:
+	if sim.has_method("hero_cycle_weapon"):
+		var w := str(sim.call("hero_cycle_weapon"))
+		EventBus.notify.emit("W ręku: " + str(WEAPON_NAMES.get(w, w)).to_lower(), "info")
+
+
+## Przyciski ustawień widoku zza ramienia (menu pauzy).
+func _third_settings_buttons() -> Array:
+	var vb := UiTheme.make_button("Wibracje: " + ("wł." if _vibrate else "wył."))
+	vb.pressed.connect(func():
+		_vibrate = not _vibrate
+		Settings.set_value("vibration", _vibrate)
+		vb.text = "Wibracje: " + ("wł." if _vibrate else "wył."))
+	var sb := UiTheme.make_button("Czułość kamery: %.2f×" % _look_mult)
+	sb.pressed.connect(func():
+		var steps := [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+		var i := 0
+		while i < steps.size() and steps[i] <= _look_mult + 0.01:
+			i += 1
+		_look_mult = steps[i % steps.size()]
+		Settings.set_value("look_sens", _look_mult)
+		sb.text = "Czułość kamery: %.2f×" % _look_mult)
+	return [vb, sb]
+
+
+# --- oblężenie (logic/SiegeRules.gd, scenes/battle/SiegeLayout.gd) ---
+
+## Konfiguracja bitwy pod murami: osobny wariant terenu (gładkie pole), wróg nie rusza sam
+## (atakiem lub obroną kieruje SiegeRules).
+func _siege_cfg(b: Dictionary) -> Dictionary:
+	var out := b.duplicate(true)
+	out.terrain["siege"] = DataDB.sieges.get("terrain", out.terrain.steppe)
+	out.enemy_ai.advance_delay = 1.0e9
+	return out
+
+
+## Plan murów, domy jako przeszkody, mury do pola (albo własny prosty renderer) i wystrój.
+func _siege_prepare() -> void:
+	siege_layout = SiegeLayout.build(ctx.siege, DataDB.sieges, rng)
+	for h in siege_layout.houses:
+		field.obstacles.append(h)
+	var own_render := not field.has_method("add_walls")
+	if not own_render:
+		field.add_walls(siege_layout.walls)
+	siege_deco = SiegeLayout.new()
+	add_child(siege_deco)
+	siege_deco.decorate(field, siege_layout, own_render)
+	add_child(siege_deco.make_hud())
+
+
+func _siege_start() -> void:
+	if sim.has_method("set_walls"):
+		var all: Array = []
+		if "walls" in field:
+			for w in field.walls:
+				if not siege_layout.walls.has(w):
+					all.append(w)
+		all.append_array(siege_layout.walls)
+		sim.set_walls(all)
+	siege_rules = SiegeRules.new()
+	siege_rules.setup(sim, siege_layout, ctx.siege, DataDB.sieges)
+	var attack := String(ctx.siege.get("attacker", "player")) == "player"
+	EventBus.notify.emit("Wyważcie bramę albo wejdźcie po drabinach i utrzymajcie plac z chorągwią!" if attack
+		else "Wróg idzie na mury! Brońcie bramy, drabin i placu z chorągwią.", "warn")
+
+
+func _siege_update() -> void:
+	var attack := String(ctx.siege.get("attacker", "player")) == "player"
+	for e in siege_rules.events:
+		if e.type == "gate_broken":
+			EventBus.notify.emit("Brama wyważona! Droga do miasta stoi otworem." if attack else "Wróg wyważył bramę!", "good" if attack else "bad")
+			_shake = maxf(_shake, 0.8)
+	siege_rules.events.clear()
+	var pf := DataDB.get_faction(GameState.player_faction if ctx.source == "map" else "rp")
+	var ef := DataDB.get_faction(ctx.get("enemy_faction", "bandy"))
+	siege_deco.update_state(siege_rules, attack, [[Color(pf.get("color", "#b8202e"))], [Color(ef.get("color", "#4a4a4a"))]])

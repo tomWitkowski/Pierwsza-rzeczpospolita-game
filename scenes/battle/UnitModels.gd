@@ -290,6 +290,8 @@ static func _foot_legs(b: MeshBuilder, style: String, trousers: Color, near: boo
 		_tbox(b, Vector3(0.125, 0.085, 0.27), bt, Vector3(bx, 0.045, 0.06))
 		if near:
 			_tbox(b, Vector3(0.12, 0.03, 0.06), _ct(Color("160e0a"), tag), Vector3(bx, 0.015, -0.03))  # obcas
+			_tube(b, Vector3(bx, 0.43, 0.01), 0.095, 0.088, 0.09, bt, lseg)  # cholewa
+			_ball(b, Vector3(bx, 0.48, 0.05), Vector3(0.07, 0.065, 0.06), tr, 5, 2)  # kolano
 
 
 static func _rider_legs(b: MeshBuilder, style: String, trousers: Color, y0: float, tt: float, near: bool) -> void:
@@ -304,6 +306,7 @@ static func _rider_legs(b: MeshBuilder, style: String, trousers: Color, y0: floa
 		_limb(b, Vector3(sx * 0.16, y0 + 0.88, -0.02), Vector3(sx * 0.3, y0 + 0.56, 0.2), 0.12 if wide else 0.098, 0.095 if wide else 0.075, _ct(trousers, tt), lseg)
 		_limb(b, Vector3(sx * 0.3, y0 + 0.58, 0.2), Vector3(sx * 0.33, y0 + 0.2, 0.12), 0.078, 0.06, _ct(BOOT, tt), lseg)
 		_tbox(b, Vector3(0.12, 0.08, 0.26), _ct(BOOT, tt), Vector3(sx * 0.33, y0 + 0.13, 0.19))
+		_tube(b, Vector3(sx * 0.31, y0 + 0.48, 0.15), 0.095, 0.09, 0.1, _ct(BOOT, tt), lseg)  # cholewa
 
 
 static func _torso(b: MeshBuilder, style: String, coat: Color, torso: Color, second: Color, y0: float, tt: float, near: bool, seg: int, mounted: bool) -> void:
@@ -351,6 +354,8 @@ static func _left_arm(b: MeshBuilder, style: String, torso: Color, y0: float, ne
 	if style == "kontusz" and near:
 		_tbox(b, Vector3(0.09, 0.5, 0.1), _ct(torso.lightened(0.05), tag), Vector3(-0.34, y0 + 1.0, -0.04))  # wiszący rękaw kontusza
 	_ball(b, wr + Vector3(0, -0.05, 0.02), Vector3(0.05, 0.055, 0.05), _ct(SKIN, tag), 5, 2)
+	_tube(b, wr + Vector3(0, 0.0, 0.0), 0.056, 0.052, 0.05, _ct(torso.lightened(0.2), tag), 6)  # mankiet
+	_ball(b, wr + Vector3(0.02, -0.09, 0.05), Vector3(0.024, 0.03, 0.03), _ct(SKIN, tag), 4, 2)  # kciuk
 
 
 static func _head(b: MeshBuilder, style: String, y0: float, tt: float, near: bool) -> void:
@@ -377,6 +382,16 @@ static func _head(b: MeshBuilder, style: String, y0: float, tt: float, near: boo
 		_tbox(b, Vector3(0.026, 0.02, 0.014), _ct(DARK, tt), Vector3(sx * 0.047, hy + 0.025, 0.122))  # oczy
 		_tbox(b, Vector3(0.045, 0.012, 0.014), _ct(hair, tt), Vector3(sx * 0.047, hy + 0.05, 0.12))  # brwi
 		_ball(b, Vector3(sx * 0.12, hy - 0.005, 0.0), Vector3(0.018, 0.034, 0.026), _ct(skin, tt), 4, 2)  # uszy
+	# szczęka, białka z źrenicami, usta, kości policzkowe
+	_ball(b, Vector3(0, hy - 0.075, 0.07), Vector3(0.085, 0.06, 0.08), _ct(skin, tt), 6, 2)
+	for sx in [-1.0, 1.0]:
+		_tbox(b, Vector3(0.034, 0.024, 0.01), _ct(CREAM, tt), Vector3(sx * 0.047, hy + 0.025, 0.128))
+		_tbox(b, Vector3(0.014, 0.02, 0.01), _ct(Color("2a1c14"), tt), Vector3(sx * 0.047, hy + 0.025, 0.133))
+		_ball(b, Vector3(sx * 0.07, hy - 0.03, 0.09), Vector3(0.03, 0.025, 0.03), _ct(skin.lightened(0.04), tt), 4, 2)
+	_tbox(b, Vector3(0.05, 0.012, 0.012), _ct(skin.darkened(0.35), tt), Vector3(0, hy - 0.078, 0.128))
+	if style == "kontusz" or style == "bandolier" or style == "hero":
+		for sx in [-1.0, 1.0]:  # bakenbardy
+			_tbox(b, Vector3(0.016, 0.06, 0.03), _ct(hair, tt), Vector3(sx * 0.115, hy - 0.04, 0.05))
 	# wąsy: poziomy pas i opadające końce
 	var mc := hair if style != "sharo" else Color("12100e")
 	_tbox(b, Vector3(0.1, 0.022, 0.03), _ct(mc, tt), Vector3(0, hy - 0.052, 0.122))
@@ -524,6 +539,10 @@ static func _dress(b: MeshBuilder, style: String, mounted: bool, coat: Color, se
 		"kontusz":
 			if near:
 				_tube(b, Vector3(0, y0 + 1.46, 0), 0.26, 0.24, 0.07, _ct(second, tt), 8, 1.14, 0.85)
+			# delia przerzucona przez lewe ramię, z futrzanym kołnierzem
+			_ball(b, Vector3(-0.28, y0 + 1.44, -0.02), Vector3(0.12, 0.09, 0.15), _ct(FUR, tt), 6, 3)
+			_tbox(b, Vector3(0.1, 0.5, 0.2), _ct(second.darkened(0.15), CLOTH), Vector3(-0.31, y0 + 1.2, -0.12), Basis(Vector3.BACK, 0.1))
+			_tbox(b, Vector3(0.12, 0.04, 0.22), _ct(GOLD, CLOTH), Vector3(-0.32, y0 + 0.95, -0.12), Basis(Vector3.BACK, 0.1))
 		"hero":
 			# peleryna, złote lamowanie, buzdygan za pasem
 			_tbox(b, Vector3(0.62, 0.95, 0.05), _ct(second.darkened(0.1), CLOTH), Vector3(0, y0 + 1.0, -0.27), Basis(Vector3.RIGHT, 0.06))
@@ -564,6 +583,8 @@ static func _weapon_arm(b: MeshBuilder, kind: String, sleeve: Color, mounted: bo
 		_limb(b, s, el, 0.07, 0.058, _ct(sleeve, tag), 6)
 		_limb(b, el, h + Vector3(0, 0.03, 0), 0.058, 0.046, _ct(sleeve, tag), 6)
 		_ball(b, h, Vector3(0.05, 0.055, 0.05), _ct(SKIN, tag), 5, 2)
+		_tube(b, h + Vector3(0, 0.055, 0.01), 0.056, 0.052, 0.05, _ct(second.lightened(0.05), tag), 6)  # mankiet
+		_ball(b, h + Vector3(0.0, -0.045, 0.02), Vector3(0.024, 0.03, 0.03), _ct(SKIN, tag), 4, 2)  # kciuk
 	else:
 		_limb(b, s, h, 0.065, 0.05, _ct(sleeve, tag), 4)
 	_wpn(b, kind, h, tag, near)
@@ -705,6 +726,18 @@ static func _horse(b: MeshBuilder, small: bool, barded: bool, main: Color, secon
 		for sx in [-1.0, 1.0]:
 			_limb(b, Vector3(sx * 0.3, 1.4, 0.05), Vector3(sx * 0.34, 0.97, 0.12), 0.012, 0.012, _ct(LEATHER, 1.0), 3)
 		_limb(b, Vector3(0, 1.52, hl * 0.3), Vector3(0, 1.58, hl * 0.5 + 0.38), 0.008, 0.008, _ct(LEATHER, 1.0), 3)  # wodze
+	if near:
+		for sx in [-1.0, 1.0]:
+			_ball(b, Vector3(sx * 0.085, 1.74, hl * 0.5 + 0.1), Vector3(0.05, 0.075, 0.1), col, 5, 2)  # policzki
+			_limb(b, Vector3(sx * 0.098, 1.7, hl * 0.5 + 0.12), Vector3(sx * 0.06, 1.58, hl * 0.5 + 0.36), 0.01, 0.01, _ct(LEATHER, 1.0), 3)  # nagłówek
+			_tbox(b, Vector3(0.012, 0.018, 0.012), _ct(GOLD, 1.0), Vector3(sx * 0.07, 1.6, hl * 0.5 + 0.33))  # wędzidło
+			_tbox(b, Vector3(0.026, 0.03, 0.01), _ct(Color("f4f0e8"), 1.0), Vector3(sx * 0.108, 1.762, hl * 0.5 + 0.12))  # białko oka
+			_ball(b, Vector3(sx * 0.03, 1.55, hl * 0.5 + 0.47), Vector3(0.012, 0.012, 0.008), _ct(DARK, 1.0), 4, 2)  # chrapy
+			_tube(b, Vector3(sx * 0.17, 0.12, -hl * 0.34 + 0.01), 0.07, 0.066, 0.04, Color(0.86, 0.86, 0.86, HORSE_A), 5)  # kosmyk pęcinowy
+		for i in 4:
+			_limb(b, Vector3(0, 1.88 - i * 0.12, hl * 0.46 - i * 0.04), Vector3(0.02 * (i % 2) - 0.01, 1.7 - i * 0.12, hl * 0.4 - i * 0.07), 0.035, 0.012, _ct(hair, CLOTH), 4)  # kępy grzywy
+		_limb(b, Vector3(0, 1.97, hl * 0.52), Vector3(0, 1.8, hl * 0.5 + 0.2), 0.018, 0.008, _ct(hair, CLOTH), 3)  # czoło (grzywka)
+		_tbox(b, Vector3(0.5, 0.025, 0.04), _ct(GOLD if hero else second, 1.0), Vector3(0, 1.17, hl * 0.5 + 0.0))  # napierśnik
 	if barded and near:
 		_ball(b, Vector3(0, 1.12, hl * 0.3), Vector3(0.29, 0.33, 0.22), _ct(STEEL.darkened(0.15), 1.0), 7, 3)
 		_limb(b, Vector3(0, 1.25, hl * 0.32), Vector3(0, 1.76, hl * 0.5), 0.2, 0.12, _ct(STEEL.darkened(0.1), 1.0), lseg)

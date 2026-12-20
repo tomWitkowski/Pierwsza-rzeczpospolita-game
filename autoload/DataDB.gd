@@ -19,11 +19,16 @@ var items_cfg: Dictionary = {}
 var companions: Dictionary = {}  # id -> Dictionary
 var companions_cfg: Dictionary = {}
 var map_events: Dictionary = {}  # data/map_events.json: { config, events }
+var lords_data: Dictionary = {}  # data/lords.json: wodzowie z imienia (config, traits, lines, lords)
+var lords: Dictionary = {}       # id -> Dictionary
 
 var goods_cfg: Dictionary = {}   # kupiectwo: config, goods, rules
 var world_events: Dictionary = {}  # data/world_events.json: zdarzenia świata (bunt, jarmark, pożar...)
 
+var career: Dictionary = {}      # data/career.json: rangi, żołd, zasługi, wezwania, lenna
+var sieges: Dictionary = {}       # data/sieges.json: oblężenia (załogi, obóz, bitwa pod murami)
 var chronicle: Dictionary = {}   # kronika 1648-49 i wojna armii
+var campaign: Dictionary = {}    # kampania 1648-51 (data/campaign.json): rozdziały, bitwy historyczne, łańcuchy zadań
 var infection_cfg: Dictionary = {}   # Pomiot: zakażenie, wyprawy roju, odbijanie grodów
 
 var errors: PackedStringArray = []
@@ -50,15 +55,21 @@ func load_all() -> bool:
 	items = _index(items_cfg.get("items", []))
 	companions_cfg = _read_json("companions.json")
 	chronicle = _read_json("chronicle.json")
+	campaign = _read_json("campaign.json")
+	sieges = _read_json("sieges.json")
 	infection_cfg = _read_json("infection.json")
 	companions = _index(companions_cfg.get("companions", []))
+	lords_data = _read_json("lords.json")
+	lords = _index(lords_data.get("lords", []))
 	map_events = _read_json("map_events.json")
 	goods_cfg = _read_json("goods.json")
 	world_events = _read_json("world_events.json")
+	career = _read_json("career.json")
 	errors.append_array(DataValidator.validate_hero(hero, items, companions, locations))
 	errors.append_array(DataValidator.validate_battle(battle, units, factions))
 	errors.append_array(MapEvents.validate(map_events, units, factions, items))
 	errors.append_array(WorldEvents.validate(world_events, units, factions))
+	errors.append_array(Lords.validate(lords_data, factions, locations))
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
 	for e in errors:
 		push_error("DataDB: " + e)

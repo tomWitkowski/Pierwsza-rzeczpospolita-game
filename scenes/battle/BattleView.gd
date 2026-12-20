@@ -91,7 +91,7 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 			g["buf_far"].resize(g.units.size() * FLOATS)
 	if sim.hero:
 		var hc: Array = colors[0]
-		_hero_mm = _single(UnitModels.hero_body(hc[0], hc[1], sim.hero_weapon))
+		_hero_mm = _single(UnitModels.hero_body(hc[0], hc[1], sim.hero_weapon_kind))
 		_hero_ring = Decor.target_ring(1.6)
 		add_child(_hero_ring)
 		_target_ring = Decor.target_ring(1.2)
@@ -279,7 +279,7 @@ func update(delta: float) -> void:
 	if sim.hero:
 		var h := sim.hero
 		var hb := _body_xform(h)
-		var hp := _weapon_pose(h, sim.hero_weapon)
+		var hp := _weapon_pose(h, sim.hero_weapon_kind)
 		_hero_mm.set_instance_transform(0, hb)
 		_hero_mm.set_instance_color(0, _tint(h))
 		_hero_mm.set_instance_custom_data(0, _custom(h, hp, 1.0, false))

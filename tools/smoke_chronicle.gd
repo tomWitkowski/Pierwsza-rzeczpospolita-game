@@ -28,6 +28,22 @@ func _shot(name: String) -> void:
 		root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
 
 
+## Karty kampanii (logic/Campaign.gd) zatrzymują czas do odpowiedzi: zamykamy je jak gracz.
+func _drain_campaign_cards(map) -> void:
+	var gs = root.get_node("GameState")
+	for g in 20:
+		for i in 25:
+			await process_frame
+		if map.chronicle_screen.visible:
+			map.chronicle_screen._show_next()
+		elif map.chapter_card.visible:
+			map.chapter_card._choose("")
+		elif not gs.campaign.pending.is_empty():
+			map.chapter_card._pump()
+		else:
+			return
+
+
 func _fail(msg: String) -> void:
 	printerr("BŁĄD: " + msg)
 	quit(1)
@@ -49,6 +65,7 @@ func _run(map) -> void:
 	map.chronicle_screen._show_next()
 	for i in 20:
 		await process_frame
+	await _drain_campaign_cards(map)
 	if get_root().get_tree().paused:
 		return _fail("czas nadal zatrzymany po zamknięciu okna")
 	# armia pod Zbarażem

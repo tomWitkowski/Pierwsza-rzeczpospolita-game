@@ -1,0 +1,274 @@
+class_name AimHud
+extends CanvasLayer
+## Nakładka trybu zza ramienia ("third"): celownik z kołem rozrzutu, przyciski
+## bohatera (Strzał: trzymaj = celuj, puść = ognia; Cięcie: machnięcie w lewo,
+## w prawo albo w górę = pchnięcie; Kopia: opuść / podnieś; Broń: zmiana),
+## pasek zdrowia bohatera, znacznik trafienia, czerwona winieta przy ranie,
+## smugi pędu w galopie i strzałki do własnych chorągwi poza ekranem.
+## Dotyk: prawa strona ekranu (poza przyciskami) obraca kamerę; lewa strona
+## zostaje dla gałki BattleHUD. Kilka palców naraz (śledzenie po indeksie).
+
+signal look(drag: Vector2)
+signal aim_started
+signal aim_released
+signal swing(side: String)
+signal couch_pressed
+signal cycle_pressed
+
+const TAP_MOVE := 22.0
+const TAP_TIME := 0.3
+const SWIPE := 30.0
+
+var hud: BattleHUD
+var active := false
+var spread_px := 12.0
+var reticle_hot := false        # celownik nad wrogiem
+var hp_k := 1.0
+var weapon := "sabre"
+var weapon_name := ""
+var couched := false
+var speed_k := 0.0
+var edge_marks: Array = []      # [{ pos: Vector2, ang: float, color: Color }]
+var has_combat_api := false     # czy symulacja ma nowe API walki bohatera
+
+var _root: Control
+var _layer: Control
+var _shoot: ActionButton
+var _swing: ActionButton
+var _couch: ActionButton
+var _cycle: ActionButton
+var _look_index := -1
+var _look_last := Vector2.ZERO
+var _look_start := Vector2.ZERO
+var _look_t := 0.0
+var _look_moved := false
+var _btn_touch := {}            # index -> [nazwa, pozycja startu]
+var _hit_t := 9.0
+var _kill := false
+var _hurt_t := 9.0
+var _clock := 0.0
+
+
+func _ready() -> void:
+	layer = 3
+	var safe := SafeAreaContainer.new()
+	safe.theme = UiTheme.shared()
+	safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(safe)
+	_root = Control.new()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe.add_child(_root)
+	_layer = Control.new()
+	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layer.draw.connect(_draw_layer)
+	_root.add_child(_layer)
+	_swing = _btn("sword", "CIĘCIE", 74, Vector2(-112, -112))
+	_shoot = _btn("pistol", "STRZAŁ", 58, Vector2(-268, -86))
+	_couch = _btn("flag", "KOPIA", 50, Vector2(-104, -272))
+	_cycle = _btn("sword", "BROŃ", 42, Vector2(-238, -232))
+	set_active(false)
+
+
+func _btn(icon: String, cap: String, r: float, off: Vector2) -> ActionButton:
+	var b := ActionButton.new(icon, cap, r)
+	_root.add_child(b)
+	var place := func(): b.position = _root.size + off - b.size * 0.5
+	_root.resized.connect(place)
+	place.call_deferred()
+	return b
+
+
+func set_active(on: bool) -> void:
+	active = on
+	visible = on
+	if not on:
+		_release_all()
+
+
+## Stan przycisków co klatkę (odliczanie 0..1, wyłączenie).
+func set_buttons(shoot_cd: float, shoot_off: bool, swing_cd: float, alive: bool, can_couch: bool, can_cycle: bool) -> void:
+	_shoot.set_state(shoot_cd, _shoot.held, shoot_off or not alive)
+	_swing.set_state(swing_cd, _swing.held, not alive)
+	_couch.set_state(0.0, false, not alive or not can_couch)
+	_couch.set_active(couched)
+	_couch.set_caption("PODNIEŚ" if couched else "KOPIA")
+	_cycle.visible = can_cycle
+	_cycle.set_state(0.0, false, not alive)
+	_cycle.icon_name = { "lance": "flag", "pistol": "pistol", "musket": "pistol", "bow": "target" }.get(weapon, "sword")
+	_cycle.set_caption(weapon_name if weapon_name != "" else "BROŃ")
+	_shoot.icon_name = "target" if weapon == "bow" else "pistol"
+
+
+## Trafienie zadane przez bohatera (kill = zabity).
+func flash_hit(kill: bool) -> void:
+	_hit_t = 0.0
+	_kill = kill
+
+
+## Bohater ranny: czerwona winieta.
+func flash_hurt() -> void:
+	_hurt_t = 0.0
+
+
+func _process(delta: float) -> void:
+	if not active:
+		return
+	_clock += delta
+	_hit_t += delta
+	_hurt_t += delta
+	_layer.queue_redraw()
+
+
+# --- dotyk ---
+
+func _input(event: InputEvent) -> void:
+	if not active:
+		return
+	if hud != null and hud.blocked:
+		_release_all()
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_press(event.index, event.position)
+		else:
+			_release(event.index, event.position)
+	elif event is InputEventScreenDrag:
+		if event.index == _look_index:
+			var d: Vector2 = event.position - _look_last
+			_look_last = event.position
+			if event.position.distance_to(_look_start) > TAP_MOVE:
+				_look_moved = true
+			look.emit(d)
+			get_viewport().set_input_as_handled()
+		elif _btn_touch.has(event.index):
+			get_viewport().set_input_as_handled()
+
+
+func _press(index: int, pos: Vector2) -> void:
+	for pair in [["shoot", _shoot], ["swing", _swing], ["couch", _couch], ["cycle", _cycle]]:
+		var b: ActionButton = pair[1]
+		if b.hit(pos):
+			_btn_touch[index] = [pair[0], pos]
+			b.set_state(b.cooldown, true, b.disabled)
+			match pair[0]:
+				"shoot": aim_started.emit()
+				"couch": couch_pressed.emit()
+				"cycle": cycle_pressed.emit()
+			get_viewport().set_input_as_handled()
+			return
+	# przyciski i chorągwie BattleHUD mają pierwszeństwo
+	if hud != null and hud.claims_touch(pos):
+		return
+	if pos.x < _root.get_global_rect().size.x * 0.45 + _root.get_global_rect().position.x:
+		return     # lewa strona: gałka w BattleHUD
+	if _look_index >= 0:
+		return
+	_look_index = index
+	_look_start = pos
+	_look_last = pos
+	_look_t = _clock
+	_look_moved = false
+	get_viewport().set_input_as_handled()
+
+
+func _release(index: int, pos: Vector2) -> void:
+	if index == _look_index:
+		_look_index = -1
+		# krótkie dotknięcie z zaznaczonym oddziałem: marsz w to miejsce
+		if not _look_moved and _clock - _look_t < TAP_TIME and hud != null and not hud.selected.is_empty():
+			hud.ground_tapped.emit(pos)
+		get_viewport().set_input_as_handled()
+		return
+	if _btn_touch.has(index):
+		var e: Array = _btn_touch[index]
+		_btn_touch.erase(index)
+		match e[0]:
+			"shoot":
+				_shoot.set_state(_shoot.cooldown, false, _shoot.disabled)
+				aim_released.emit()
+			"swing":
+				_swing.set_state(_swing.cooldown, false, _swing.disabled)
+				swing.emit(swipe_side(pos - (e[1] as Vector2)))
+			"couch":
+				_couch.set_state(0.0, false, _couch.disabled)
+			"cycle":
+				_cycle.set_state(0.0, false, _cycle.disabled)
+		get_viewport().set_input_as_handled()
+
+
+## Kierunek machnięcia z przycisku cięcia: w lewo / w prawo, w górę albo dotknięcie = pchnięcie.
+static func swipe_side(d: Vector2) -> String:
+	if d.length() < SWIPE or -d.y > absf(d.x):
+		return "thrust" if d.length() >= SWIPE else "auto"
+	return "left" if d.x < 0.0 else "right"
+
+
+func _release_all() -> void:
+	_look_index = -1
+	for idx in _btn_touch:
+		if _btn_touch[idx][0] == "shoot":
+			aim_released.emit()
+	_btn_touch.clear()
+
+
+## Czy palec obraca teraz kamerę (do testów i dociągania kamery).
+func looking() -> bool:
+	return _look_index >= 0
+
+
+# --- rysowanie ---
+
+func _draw_layer() -> void:
+	var sz := _layer.size
+	var c := sz * 0.5
+	var inv := _layer.get_global_transform().affine_inverse()
+	c = inv * (get_viewport().get_visible_rect().size * 0.5)
+	# smugi pędu w galopie
+	if speed_k > 0.75:
+		var a := clampf((speed_k - 0.75) / 0.35, 0.0, 1.0) * 0.28
+		for i in 22:
+			var ang := float(i) / 22.0 * TAU + sin(_clock * 3.0 + i) * 0.05
+			var dir := Vector2(cos(ang), sin(ang))
+			var r0 := sz.length() * (0.34 + 0.05 * sin(_clock * 17.0 + i * 2.3))
+			_layer.draw_line(c + dir * r0, c + dir * (r0 + 70.0), Color(1, 1, 1, a), 2.0, true)
+	# winieta rany
+	if _hurt_t < 0.6:
+		var ha := (1.0 - _hurt_t / 0.6) * 0.45
+		for i in 6:
+			_layer.draw_rect(Rect2(Vector2(i * 9, i * 9), sz - Vector2(i * 18, i * 18)), Color(0.75, 0.05, 0.05, ha * (1.0 - i / 6.0)), false, 10.0)
+	# celownik: koło rozrzutu i cztery kreski na jego obwodzie
+	var col := Color("ff5a3c") if reticle_hot else Color(UiTheme.PARCHMENT, 0.9)
+	var r := clampf(spread_px, 6.0, minf(sz.x, sz.y) * 0.3)
+	_layer.draw_arc(c, r, 0, TAU, 40, Color(0, 0, 0, 0.35), 3.5, true)
+	_layer.draw_arc(c, r, 0, TAU, 40, Color(col, 0.55), 1.5, true)
+	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		_layer.draw_line(c + d * (r + 3.0), c + d * (r + 13.0), Color(0, 0, 0, 0.5), 4.0)
+		_layer.draw_line(c + d * (r + 3.0), c + d * (r + 13.0), col, 2.0)
+	_layer.draw_circle(c, 2.5, col)
+	# znacznik trafienia
+	if _hit_t < 0.25:
+		var hk := 1.0 - _hit_t / 0.25
+		var hc := Color("ff3a28", hk) if _kill else Color(UiTheme.GOLD, hk)
+		var s := 10.0 + (8.0 if _kill else 0.0)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			_layer.draw_line(c + d * s * 0.6, c + d * s * 1.6, hc, 3.0 if _kill else 2.0, true)
+	# strzałki do własnych chorągwi poza ekranem
+	for m in edge_marks:
+		var p: Vector2 = inv * (m.pos as Vector2)
+		var ang: float = m.ang
+		var tip := p + Vector2(cos(ang), sin(ang)) * 14.0
+		var l := p + Vector2(cos(ang + 2.4), sin(ang + 2.4)) * 12.0
+		var rr := p + Vector2(cos(ang - 2.4), sin(ang - 2.4)) * 12.0
+		_layer.draw_colored_polygon(PackedVector2Array([tip, l, rr]), Color(m.color, 0.85))
+		_layer.draw_polyline(PackedVector2Array([tip, l, rr, tip]), Color(UiTheme.GOLD, 0.8), 1.5, true)
+	# zdrowie bohatera i broń (dół, środek)
+	var bw := 260.0
+	var bp := Vector2((sz.x - bw) * 0.5, sz.y - 34.0)
+	_layer.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(bw + 4, 14)), Color(0, 0, 0, 0.55))
+	_layer.draw_rect(Rect2(bp, Vector2(bw * clampf(hp_k, 0.0, 1.0), 10)), Color("6fcf5a").lerp(Color("e0503c"), 1.0 - hp_k))
+	if weapon_name != "":
+		var f := UiTheme.bold_font()
+		var tw := f.get_string_size(weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		_layer.draw_string_outline(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.8))
+		_layer.draw_string(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiTheme.GOLD)

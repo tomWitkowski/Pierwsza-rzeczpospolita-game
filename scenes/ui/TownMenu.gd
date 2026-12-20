@@ -6,6 +6,9 @@ extends ModalLayer
 
 signal leave_pressed
 signal party_pressed
+## Oblężenia (logic/SiegeRules.gd): obóz pod wrogim miastem / obrona przyjaznego.
+signal siege_pressed(location_id: String)
+signal defend_pressed(location_id: String)
 
 const TYPE_NAMES := { "city": "Miasto", "town": "Miasteczko", "fort": "Twierdza", "village": "Wieś", "nest": "Gniazdo" }
 const BLURBS := {
@@ -48,6 +51,7 @@ func _show_page(p: String) -> void:
 		"market": _page_market()
 		"rest": _page_rest()
 		"armory": _page_armory()
+		"service": _page_service()
 		"trade": _page_trade()
 		_: _page_home()
 
@@ -100,6 +104,7 @@ func _page_home() -> void:
 		["Postój", "tent", "rest", "odpoczynek lub straż"],
 		["Zbrojownia", "sword", "armory", "broń, zbroje, konie"],
 		["Kupiec", "coin", "trade", "towary: %d/%d ładunku" % [Trade.cargo_weight(DataDB.goods_cfg, GameState.cargo), Trade.capacity(DataDB.goods_cfg, GameState.party_size() + 1)]],
+		["Służba", "flag", "service", _service_subtitle()],
 	]
 	var ready := GameState.completable_quests(location_id)
 	if not ready.is_empty():
@@ -128,6 +133,104 @@ func _page_home() -> void:
 	leave.icon_name = "march"
 	leave.pressed.connect(func(): leave_pressed.emit())
 	button_row([party, leave])
+	_siege_buttons()
+
+
+## "Oblegaj" pod wrogim miastem, "Broń miasta", gdy przyjazne miasto oblega armia z mapy.
+func _siege_buttons() -> void:
+	var owner := GameState.location_faction(location_id)
+	if not GameState.player_siege.is_empty() and String(GameState.player_siege.get("loc", "")) == location_id:
+		var b := UiTheme.make_button("Obóz oblężniczy", 0, true)
+		b.icon_name = "tent"
+		b.subtitle = "załoga: %d ludzi" % int(GameState.player_siege.get("garrison", 0))
+		b.pressed.connect(func(): siege_pressed.emit(location_id))
+		button_row([b])
+	elif SiegeRules.can_besiege(_loc(), owner, GameState.is_hostile(owner)):
+		var b := UiTheme.make_button("Oblegaj")
+		b.icon_name = "sword"
+		b.subtitle = "rozbij obóz pod murami"
+		b.pressed.connect(func(): siege_pressed.emit(location_id))
+		button_row([b])
+	elif not WarSim.besieger_of(GameState.map_parties, location_id).is_empty():
+		var army: Dictionary = WarSim.besieger_of(GameState.map_parties, location_id)
+		var b := UiTheme.make_button("Broń miasta", 0, true)
+		b.icon_name = "flag"
+		b.subtitle = "%s pod murami" % String(army.get("name", "wróg"))
+		b.pressed.connect(func(): defend_pressed.emit(location_id))
+		button_row([b])
+
+
+# --- służba (kariera, logic/Career.gd) ---
+
+func _service_subtitle() -> String:
+	if Career.in_service(GameState):
+		return "%s · %s" % [Career.rank_name(int(GameState.career.rank)), "wezwanie!" if not GameState.career.summons.is_empty() else "żołd i zaciąg"]
+	return "wstąp pod chorągiew pana"
+
+
+func _open_career() -> void:
+	var scr := CareerScreen.new()
+	get_parent().add_child(scr)
+	scr.closed.connect(func():
+		scr.queue_free.call_deferred()
+		refresh())
+	scr.open()
+
+
+func _page_service() -> void:
+	header(_kicker(), "Służba", 44)
+	text(_status_line(), 22, UiTheme.GOLD)
+	var faction := GameState.location_faction(location_id)
+	var fname := String(DataDB.get_faction(faction).get("name", faction))
+	if not Career.in_service(GameState):
+		var lord := Career.lord_for(faction)
+		var err := Career.enlist_error(GameState, faction, String(lord.id))
+		text("Pod chorągwią możesz zrobić karierę: od towarzysza po wojewodę. Dostaniesz żołd, zaciąg po zniżce, a z czasem dobra. Wezwania pana trzeba jednak szanować.", 23)
+		text("Pan: %s (%s)" % [lord.name, fname], 24, UiTheme.PARCHMENT)
+		var join := UiTheme.make_button("Wstąp do służby · +%d zł" % int(DataDB.career.get("enlist", {}).get("signing_bonus", 0)), 0, true)
+		join.icon_name = "flag"
+		join.disabled = err != ""
+		if err != "":
+			join.subtitle = err
+		join.pressed.connect(func():
+			var e := Career.enlist(GameState, faction, String(lord.id))
+			if e == "":
+				EventBus.gold_changed.emit(GameState.gold)
+				EventBus.party_changed.emit()
+				EventBus.notify.emit("Złożyłeś przysięgę: %s przyjmuje cię jako towarzysza." % lord.name, "good")
+			_act(e, ""))
+		var card_btn := UiTheme.make_button("Karta kariery")
+		card_btn.pressed.connect(_open_career)
+		button_row([_back_button(), card_btn, join])
+		return
+	var rk := int(GameState.career.rank)
+	text("%s · pan: %s" % [Career.rank_name(rk), Career.patron_name(GameState)], 26, UiTheme.PARCHMENT)
+	if faction != String(GameState.career.faction):
+		text("To nie ziemie twojego pana. Zaciąg po zniżce dostaniesz tylko u swoich.", 23)
+	else:
+		text("Zaciąg dla oficerów: -%d%%. Przydział na ten tydzień: %d." % [int(float(Career.rank_def(rk).get("muster_discount", 0.0)) * 100.0), Career.muster_left(GameState)], 23)
+		var list := scroll_list(250)
+		for uid in Career.muster_units(GameState):
+			var unit := DataDB.get_unit(uid)
+			var pr := ModalLayer.list_row()
+			list.add_child(pr[0])
+			var row: HBoxContainer = pr[1]
+			row.add_child(ModalLayer.unit_info_column(unit))
+			var cost := Career.muster_cost(GameState, uid)
+			for n in [1, 5]:
+				var b := UiTheme.make_button("+%d · %d zł" % [n, cost * n])
+				b.disabled = GameState.gold < cost * n or Career.muster_left(GameState) < n or GameState.party_size() + n > GameState.party_limit()
+				var cnt: int = n
+				b.pressed.connect(func():
+					var e := Career.muster(GameState, uid, cnt)
+					if e == "":
+						EventBus.gold_changed.emit(GameState.gold)
+						EventBus.party_changed.emit()
+					_act(e, "Przybyli żołnierze: %s × %d." % [unit.name, cnt]))
+				row.add_child(b)
+	var open_btn := UiTheme.make_button("Karta kariery", 0, true)
+	open_btn.pressed.connect(_open_career)
+	button_row([_back_button(), open_btn])
 
 
 # --- werbunek ---

@@ -106,14 +106,9 @@ static func tick(parties: Array, dh: float, ctx: Dictionary) -> Array:
 					left = maxf(left, 1.0)
 				a.siege_left = left
 				if left <= 0.0:
-					var prev := owner_of(gid, owners, locs)
-					owners[gid] = a.faction
-					sieges.erase(gid)
-					events.append({ "type": "captured", "army": a.duplicate(), "loc": gid, "from": prev })
 					parties.erase(a)
-					for o in parties:
-						if is_army(o) and o.get("goal", "") == gid and o.get("state", "") in ["siege", "march"]:
-							o.state = "hold"
+					var prev := transfer(gid, String(a.faction), owners, sieges, parties, locs)
+					events.append({ "type": "captured", "army": a.duplicate(), "loc": gid, "from": prev })
 			"relief":
 				if find_by_id(parties, int(a.get("target_army", -1))).is_empty():
 					a.state = "hold"
@@ -125,6 +120,8 @@ static func tick(parties: Array, dh: float, ctx: Dictionary) -> Array:
 					parties.erase(a)
 	# oblężenie, którego sprawcy już nie ma (rozbity w bitwie albo starciu)
 	for gid in sieges.keys():
+		if bool(sieges[gid].get("player", false)):
+			continue      # oblężenie prowadzi gracz (SiegeRules), nie armia z mapy
 		var b := find_by_id(parties, int(sieges[gid].get("army", -1)))
 		if b.is_empty() or b.get("state", "") != "siege":
 			var other := besieger_of(parties, String(gid))
@@ -134,6 +131,18 @@ static func tick(parties: Array, dh: float, ctx: Dictionary) -> Array:
 			sieges.erase(gid)
 			events.append({ "type": "lifted", "loc": String(gid) })
 	return events
+
+
+## Zmiana właściciela miejsca (zdobycie przez armię albo przez gracza): zdejmuje oblężenie,
+## a armie, które szły na to miejsce albo je oblegały, przechodzą w postój. Zwraca dawnego właściciela.
+static func transfer(loc_id: String, faction: String, owners: Dictionary, sieges: Dictionary, parties: Array, locations: Dictionary) -> String:
+	var prev := owner_of(loc_id, owners, locations)
+	owners[loc_id] = faction
+	sieges.erase(loc_id)
+	for o in parties:
+		if is_army(o) and o.get("goal", "") == loc_id and o.get("state", "") in ["siege", "march"]:
+			o.state = "hold"
+	return prev
 
 
 ## Cel marszu dla agresora: najbliższe wrogie miejsce z target_types (retake_only: tylko utracone).

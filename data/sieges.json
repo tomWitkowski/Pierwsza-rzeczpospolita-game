@@ -1,0 +1,88 @@
+{
+  "_comment": "Oblężenia (logic/SiegeRules.gd, scenes/battle/SiegeLayout.gd, scenes/ui/SiegeDialog.gd). Mapa: obóz pod miastem, głód załogi, odsiecz; bitwa: pierścień murów, brama z wytrzymałością, drabiny, plac z chorągwią.",
+  "target_types": ["town", "city", "fort"],
+  "garrison": {
+    "_comment": "Załoga [min, max] wg typu miejsca; food_days: na ile dni starcza jej prowiantu.",
+    "town": { "size": [30, 50], "food_days": 4, "walls": "palisade" },
+    "fort": { "size": [50, 80], "food_days": 8, "walls": "stone" },
+    "city": { "size": [70, 110], "food_days": 7, "walls": "stone" }
+  },
+  "garrison_units": {
+    "_comment": "Skład załogi: jednostka -> waga (udział). Frakcje bez wpisu biorą default.",
+    "rp": { "czeladz": 3, "piechota_lanowa": 3, "muszkieter": 3, "pancerny": 1 },
+    "kozacy": { "czern": 3, "molojec": 3, "samopalnik": 3, "kozak_rejestrowy": 1 },
+    "tatarzy": { "ordyniec": 3, "lucznik_konny": 4, "mirza": 1 },
+    "moskwa": { "pikinier_moskiewski": 3, "strzelec": 4, "strzelec_carski": 1 },
+    "dania": { "dunski_pikinier": 3, "dunski_halabardnik": 2, "dunski_muszkieter": 4 },
+    "prusy": { "prusy_pikinier": 4, "prusy_muszkieter": 5, "prusy_rajtar": 1 },
+    "default": { "rozbojnik": 3, "zbojnik": 2, "hajdamaka": 2 }
+  },
+  "camp": {
+    "_comment": "Każdy dzień oblężenia: morale obozu, głód załogi (straty i morale w szturmie), poddanie, odsiecz.",
+    "morale_per_day": -1,
+    "starve_loss_per_day": 0.08,
+    "starving_morale_mult": 0.65,
+    "surrender_share": 0.45,
+    "surrender_chance_per_day": 0.35,
+    "relief_chance_per_day": 0.18,
+    "relief_first_day": 2,
+    "relief_eta_days": [2, 4],
+    "relief_templates": { "rp": "rp_odsiecz", "kozacy": "kozacy_odsiecz", "default": "siege_odsiecz" },
+    "assault_hours": 3,
+    "regroup_hours": 12,
+    "wounded_garrison_back": 0.3
+  },
+  "relief_templates": {
+    "siege_odsiecz": {
+      "name": "Odsiecz",
+      "faction": "",
+      "units": { "rozbojnik": [10, 18], "zbojnik": [6, 12], "banita_konny": [4, 8] }
+    }
+  },
+  "capture": {
+    "_comment": "Po zdobyciu: Złup (złoto za każdą osobę załogi przed szturmem + stała, stosunki z dawnym właścicielem w dół, morale w górę) albo Oszczędź (sława, stosunki w górę).",
+    "loot_gold_base": { "town": 250, "fort": 300, "city": 600 },
+    "loot_gold_per_garrison": 4,
+    "loot_relation": -15,
+    "loot_morale": 8,
+    "spare_fame": 30,
+    "spare_relation": 4,
+    "capture_fame": 20,
+    "defend_fame": 15
+  },
+  "battle": {
+    "_comment": "Bitwa oblężnicza. ring: półosie pierścienia murów (m) wg typu; center_y: odległość środka miasta od środka pola; gate_hp/ram_dps: wytrzymałość bramy i taran; gate_dps_per_attack: obrażenia bramy na punkt ataku żołnierza na sekundę; flag_hold_s: ile sekund napastnik musi trzymać plac bez obrońców; time_limit_s: potem napastnik odstępuje.",
+    "ring": { "town": [30, 18], "fort": [26, 18], "city": [38, 22] },
+    "center_y": 40,
+    "segments": 14,
+    "ladders": { "town": 2, "fort": 3, "city": 3 },
+    "ladder_rate_per_s": 0.8,
+    "ladder_grab_radius": 3.5,
+    "wall_height": { "palisade": 3.2, "stone": 5.0 },
+    "wall_thick": { "palisade": 0.6, "stone": 1.6 },
+    "gate_width": 6.0,
+    "gate_hp": { "palisade": 800, "stone": 1600 },
+    "gate_reach": 4.5,
+    "gate_dps_per_attack": 0.35,
+    "ram_dps": 25,
+    "ram_crew": 4,
+    "flag_radius": 7.0,
+    "flag_hold_s": 25,
+    "flag_decay": 2.0,
+    "time_limit_s": 600,
+    "houses": { "town": 8, "fort": 4, "city": 14 },
+    "house_r": 1.8,
+    "attacker_gap": 26,
+    "ai_interval": 1.0
+  },
+  "terrain": {
+    "ground": "#8b9550",
+    "ground_dark": "#6d7638",
+    "forests": 0,
+    "hills": 0,
+    "huts": 0,
+    "villages": 0,
+    "river_chance": 0.0,
+    "relief": 0.25
+  }
+}

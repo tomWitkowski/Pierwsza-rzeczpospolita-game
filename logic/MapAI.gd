@@ -33,17 +33,20 @@ static func size_of(p: Dictionary) -> int:
 ## hostile: czy ten oddział jest wrogi graczowi (bandy zawsze, frakcje zależnie od stosunków).
 static func decide(p: Dictionary, player_pos: Vector2, own_strength: float, player_strength: float,
 		player_safe: bool, cfg: Dictionary, hostile := true) -> String:
-	if not hostile:
+	# wódz z urazą (nemezis) goni gracza także wtedy, gdy jego strona nie jest wroga
+	if not hostile and not bool(p.get("nemesis", false)):
 		return "roam"
+	var mods := Lords.map_mods(p) if p.has("lord_id") else { "aggro_mult": 1.0, "flee_mult": 1.0, "give_up_mult": 1.0 }
 	var d := Vector2(p.x, p.z).distance_to(player_pos)
 	var ratio := own_strength / maxf(player_strength, 0.01)
-	if d < float(cfg.aggro_radius) and ratio < float(cfg.flee_strength_ratio):
+	var aggro := float(cfg.aggro_radius) * float(mods.aggro_mult)
+	if d < aggro and ratio < float(cfg.flee_strength_ratio) * float(mods.flee_mult):
 		return "flee"
 	if player_safe:
 		return "roam"
-	if d < float(cfg.aggro_radius):
+	if d < aggro:
 		return "chase"
-	if p.get("mode", "") == "chase" and d < float(cfg.give_up_radius):
+	if p.get("mode", "") == "chase" and d < float(cfg.give_up_radius) * float(mods.give_up_mult):
 		return "chase"
 	return "roam"
 
@@ -92,6 +95,8 @@ static func _nearest_enemy(p: Dictionary, others: Array, cfg: Dictionary, factio
 	var here := Vector2(p.x, p.z)
 	var radius := float(cfg.get("rival_aggro_radius", 7.0))
 	var own := BattleRules.party_strength(p.get("units", {}), _units())
+	# cechy wodza: porywczy nie ucieka przed silniejszymi, ostrożny ucieka wcześniej
+	var flee_mult := float(Lords.map_mods(p).flee_mult) if p.has("lord_id") else 1.0
 	var best := {}
 	var bd := radius
 	for o in others:
@@ -103,7 +108,7 @@ static func _nearest_enemy(p: Dictionary, others: Array, cfg: Dictionary, factio
 		if d >= bd:
 			continue
 		var ratio := own / maxf(BattleRules.party_strength(o.get("units", {}), _units()), 0.01)
-		var much_stronger := ratio < float(cfg.get("flee_strength_ratio", 0.4))
+		var much_stronger := ratio < float(cfg.get("flee_strength_ratio", 0.4)) * flee_mult
 		if much_stronger != stronger:
 			continue
 		bd = d

@@ -1,22 +1,241 @@
 {
   "version": 1,
-  "_comment": "Towarzysze bohatera (postacie zmyślone). Najmowani w karczmie miasta 'home'; jadą w pocztach bohatera. perk: drill (szybsze awanse ludzi), heal (szybsze leczenie rannych), trade (lepsze ceny), scout (szybszy marsz).",
+  "_comment": "Towarzysze bohatera (postacie zmyślone). Najmowani w karczmie miasta 'home'; jadą w pocztach bohatera. perk: drill (szybsze awanse ludzi), heal (szybsze leczenie rannych), trade (lepsze ceny), scout (szybszy marsz). lines: kwestie na mapie (idle/win/loss/injured/return); banter: rozmowy z innym towarzyszem (klucz = id drugiego). personality: krótkie określenie charakteru.",
   "max_hired": 3,
   "companions": [
-    { "id": "ostroga", "name": "Maciej Ostroga", "title": "fechmistrz", "home": "lwow", "price": 180, "wage": 12, "model": "pancerny",
-      "hp": 150, "attack": 14, "defense": 8, "speed": 8.8, "range": 2.6, "reload": 0.85, "mounted": true,
-      "perk": "drill", "perk_value": 0.25, "story": "Uczył szermierki synów magnackich, póki nie przegrał w kości własnej szkoły." },
-    { "id": "wilczur", "name": "Hryć Wilczur", "title": "zwiadowca", "home": "bialocerkiew", "price": 140, "wage": 10, "model": "jezdziec_kozacki",
-      "hp": 120, "attack": 11, "defense": 5, "speed": 10.0, "range": 2.4, "reload": 0.8, "mounted": true,
-      "perk": "scout", "perk_value": 0.12, "story": "Zna każdy jar między Dnieprem a Bohem i każdą karczmę na szlaku." },
-    { "id": "mirosz", "name": "Jakub Mirosz", "title": "cyrulik", "home": "kamieniec", "price": 160, "wage": 11, "model": "pacholek",
-      "hp": 110, "attack": 8, "defense": 5, "speed": 8.5, "range": 2.4, "reload": 1.0, "mounted": true,
-      "perk": "heal", "perk_value": 0.2, "story": "Studiował w Padwie, a teraz łata rany za strawę i dach nad głową." },
-    { "id": "belza", "name": "Stanisław Bełza", "title": "kwatermistrz", "home": "zbaraz", "price": 150, "wage": 10, "model": "pacholek",
-      "hp": 115, "attack": 9, "defense": 6, "speed": 8.5, "range": 2.4, "reload": 0.95, "mounted": true,
-      "perk": "trade", "perk_value": 0.08, "story": "Były pisarz skarbowy; targuje się tak, że Ormianie płaczą." },
-    { "id": "kulesza", "name": "Adam Kulesza", "title": "towarzysz pancerny", "home": "kijow", "price": 260, "wage": 15, "model": "pancerny",
-      "hp": 175, "attack": 15, "defense": 10, "speed": 8.6, "range": 2.6, "reload": 0.9, "mounted": true,
-      "perk": "drill", "perk_value": 0.15, "story": "Stracił chorągiew pod Żółtymi Wodami i szuka okazji do rewanżu." }
+    {
+      "id": "ostroga",
+      "name": "Maciej Ostroga",
+      "title": "fechmistrz",
+      "home": "lwow",
+      "price": 180,
+      "wage": 12,
+      "model": "pancerny",
+      "hp": 150,
+      "attack": 14,
+      "defense": 8,
+      "speed": 8.8,
+      "range": 2.6,
+      "reload": 0.85,
+      "mounted": true,
+      "perk": "drill",
+      "perk_value": 0.25,
+      "story": "Uczył szermierki synów magnackich, póki nie przegrał w kości własnej szkoły.",
+      "personality": "zawadiaka",
+      "lines": {
+        "idle": [
+          "Szabla tępieje, gdy się jej nie używa. Szkoda, że drogi takie spokojne.",
+          "Kiedyś uczyłem synów magnatów. Teraz uczę świat, że nie warto ze mną zaczynać."
+        ],
+        "win": [
+          "Dobra robota. Gdybym miał jeszcze szkołę, pokazałbym to uczniom.",
+          "Piękne cięcie. Chciałbym je powtórzyć."
+        ],
+        "loss": [
+          "Wstyd. Oby nikt z moich dawnych uczniów tego nie widział.",
+          "Następnym razem ruszymy z lewej."
+        ],
+        "injured": [
+          "Nic mi nie jest. Prawie nic."
+        ],
+        "return": [
+          "Wróciłem, panie. Szabla gotowa."
+        ]
+      },
+      "banter": {
+        "wilczur": [
+          "Ostroga: «Wilczur, jak w tym jarze nie spotkamy wilka, to zwiad nic nie wart.»",
+          "Wilczur: «W jarze zawsze coś jest. Zwykle gorsze od wilka.»"
+        ],
+        "mirosz": [
+          "Ostroga: «Cyruliku, połataj mi rękaw, nie rękę.»",
+          "Mirosz: «Rękaw też kosztuje.»"
+        ]
+      }
+    },
+    {
+      "id": "wilczur",
+      "name": "Hryć Wilczur",
+      "title": "zwiadowca",
+      "home": "bialocerkiew",
+      "price": 140,
+      "wage": 10,
+      "model": "jezdziec_kozacki",
+      "hp": 120,
+      "attack": 11,
+      "defense": 5,
+      "speed": 10.0,
+      "range": 2.4,
+      "reload": 0.8,
+      "mounted": true,
+      "perk": "scout",
+      "perk_value": 0.12,
+      "story": "Zna każdy jar między Dnieprem a Bohem i każdą karczmę na szlaku.",
+      "personality": "cichy",
+      "lines": {
+        "idle": [
+          "Za tym wzgórzem jest bród. Dobry na nocleg.",
+          "Wiatr zmienia kierunek. Będzie deszcz przed wieczorem."
+        ],
+        "win": [
+          "Dobrze poszło. Ale zwiadowca pamięta, że zawsze ktoś patrzy z krzaków.",
+          "Mniej hałasu niż zwykle. Podoba mi się."
+        ],
+        "loss": [
+          "Trzeba było obejść z lasu.",
+          "Lepiej uciekać za wcześnie niż za późno."
+        ],
+        "injured": [
+          "Zadrapanie. Nie róbcie ze mnie inwalidy."
+        ],
+        "return": [
+          "Jestem. Szlaki są nadal na swoim miejscu."
+        ]
+      },
+      "banter": {
+        "belza": [
+          "Wilczur: «Bełza, ile kosztuje cisza?»",
+          "Bełza: «Dla ciebie rachunek wyjdzie zero. Ty jej nigdy nie przerywasz.»"
+        ]
+      }
+    },
+    {
+      "id": "mirosz",
+      "name": "Jakub Mirosz",
+      "title": "cyrulik",
+      "home": "kamieniec",
+      "price": 160,
+      "wage": 11,
+      "model": "pacholek",
+      "hp": 110,
+      "attack": 8,
+      "defense": 5,
+      "speed": 8.5,
+      "range": 2.4,
+      "reload": 1.0,
+      "mounted": true,
+      "perk": "heal",
+      "perk_value": 0.2,
+      "story": "Studiował w Padwie, a teraz łata rany za strawę i dach nad głową.",
+      "personality": "gadatliwy",
+      "lines": {
+        "idle": [
+          "W Padwie mówili, że rany goją się szybciej przy dobrym towarzystwie. Wy jesteście wyjątkiem.",
+          "Pijcie przegotowaną wodę. Nie, nie pytajcie dlaczego, po prostu pijcie."
+        ],
+        "win": [
+          "Zwycięstwo. Teraz będę miał robotę przy rannych.",
+          "Cieszę się z wygranej, ale bardziej z tego, że niewielu będzie do zszywania."
+        ],
+        "loss": [
+          "Przegrana boli, ale to nic przy rozciętych brzuchach.",
+          "Zbierajmy rannych, potem rozmyślajmy."
+        ],
+        "injured": [
+          "Mnie opatrywać? Ironia losu."
+        ],
+        "return": [
+          "Opatrunki świeże, nożyk ostry. Zaczynajmy."
+        ]
+      },
+      "banter": {
+        "kulesza": [
+          "Mirosz: «Panie Adamie, dlaczego pan zawsze wraca z nowymi bliznami?»",
+          "Kulesza: «Bo wojna nie robi mi uprzejmości.»"
+        ]
+      }
+    },
+    {
+      "id": "belza",
+      "name": "Stanisław Bełza",
+      "title": "kwatermistrz",
+      "home": "zbaraz",
+      "price": 150,
+      "wage": 10,
+      "model": "pacholek",
+      "hp": 115,
+      "attack": 9,
+      "defense": 6,
+      "speed": 8.5,
+      "range": 2.4,
+      "reload": 0.95,
+      "mounted": true,
+      "perk": "trade",
+      "perk_value": 0.08,
+      "story": "Były pisarz skarbowy; targuje się tak, że Ormianie płaczą.",
+      "personality": "skąpy",
+      "lines": {
+        "idle": [
+          "Chleb podrożał, a żołd nie. Ktoś tu traci i to na pewno nie ja.",
+          "Spisałem wszystkie wozy. Brakuje jednego. Pewnie przy dobrym wietrze wróci."
+        ],
+        "win": [
+          "Łupy do spisu. Wszystko do spisu.",
+          "Wygrana wygraną, a kasa kasą."
+        ],
+        "loss": [
+          "Straty policzę wieczorem. Nie będzie ładnie.",
+          "Ktoś zapłaci za te wozy."
+        ],
+        "injured": [
+          "Księgi się nie zamkną, jeśli ja leżę. Niech ktoś je prowadzi."
+        ],
+        "return": [
+          "Wróciłem do księgowości. Chciałbym wiedzieć, ile mnie to kosztowało."
+        ]
+      },
+      "banter": {
+        "ostroga": [
+          "Bełza: «Panie Macieju, ile kosztuje ta szabla? Tylko uczciwie.»",
+          "Ostroga: «Tyle, co twoja cierpliwość.»"
+        ]
+      }
+    },
+    {
+      "id": "kulesza",
+      "name": "Adam Kulesza",
+      "title": "towarzysz pancerny",
+      "home": "kijow",
+      "price": 260,
+      "wage": 15,
+      "model": "pancerny",
+      "hp": 175,
+      "attack": 15,
+      "defense": 10,
+      "speed": 8.6,
+      "range": 2.6,
+      "reload": 0.9,
+      "mounted": true,
+      "perk": "drill",
+      "perk_value": 0.15,
+      "story": "Stracił chorągiew pod Żółtymi Wodami i szuka okazji do rewanżu.",
+      "personality": "ponury",
+      "lines": {
+        "idle": [
+          "Pod Żółtymi Wodami straciłem chorągiew. Chcę za nią zapłaty.",
+          "Żołnierz nie ma domu. Ma konia i towarzyszy."
+        ],
+        "win": [
+          "Dziś było dobrze. Ale pamiętam dni, kiedy było inaczej.",
+          "Zwycięstwo smakuje wodą po długim marszu."
+        ],
+        "loss": [
+          "Znam ten smak porażki. Nie lubię go.",
+          "Nie opłakuję poległych. Wolę ich pomścić."
+        ],
+        "injured": [
+          "Boli. Jak zwykle."
+        ],
+        "return": [
+          "Rany się zagoiły. Z honorem gorzej."
+        ]
+      },
+      "banter": {
+        "wilczur": [
+          "Kulesza: «Wilczur, w którym lesie widziałeś ostatnio ludzi, którzy nie chcieli nas zabić?»",
+          "Wilczur: «W żadnym.»"
+        ]
+      }
+    }
   ]
 }

@@ -70,13 +70,17 @@ func open_log() -> void:
 		open_anim()
 
 
-func build_log() -> void:
+func build_log(tab := "news") -> void:
 	clear_body()
 	header(Chronicle.date_text(GameState.day), "Kronika", 48)
-	var list := scroll_list(380)
+	_tab_row(tab)
+	var list := scroll_list(320)
 	var entries: Array = GameState.chronicle_log.duplicate()
 	entries.reverse()
-	if entries.is_empty():
+	if tab == "dzieje":
+		entries = []
+		_dzieje_list(list)
+	elif entries.is_empty():
 		list.add_child(text("Na razie nic wielkiego nie zaszło. Kroniki jeszcze nie zapisano.", 24, UiTheme.PARCHMENT_DIM))
 	for e in entries:
 		var pr := ModalLayer.list_row()
@@ -103,3 +107,72 @@ func build_log() -> void:
 func close() -> void:
 	super()
 	closed.emit()
+
+
+# --- zakładka "Dzieje": kampania 1648-51 (logic/Campaign.gd) ---
+
+func _tab_row(tab: String) -> void:
+	var news := UiTheme.make_button("Wieści", 0, tab == "news")
+	news.pressed.connect(func(): build_log("news"))
+	var dz := UiTheme.make_button("Dzieje", 0, tab == "dzieje")
+	dz.pressed.connect(func(): build_log("dzieje"))
+	for b in [news, dz]:
+		b.custom_minimum_size.y = 56
+	button_row([news, dz])
+
+
+func _dzieje_list(list: VBoxContainer) -> void:
+	var j := Campaign.journal(GameState)
+	var ch: Dictionary = j.chapter
+	if not ch.is_empty():
+		list.add_child(_dz_block("%s · %s" % [ch.get("kicker", ""), ch.get("title", "")], String(ch.get("goal", "")), UiTheme.GOLD))
+	var sd: Dictionary = DataDB.campaign.get("sides", {}).get(String(j.side), {})
+	if not sd.is_empty():
+		list.add_child(_dz_block("Twoja strona: %s" % sd.name, String(sd.desc), UiTheme.PARCHMENT))
+	if String(j.ending) != "":
+		var e := Campaign.ending_def(String(j.ending))
+		list.add_child(_dz_block("Zakończenie: %s" % e.title, String(e.text), Color("b9dc8a")))
+	for s in j.sites:
+		var line := "Trwa przygotowanie do bitwy. Dojedź na miejsce do dnia %d." % int(s.close_day)
+		var col := Color("f08a7a")
+		if s.state == "done":
+			var w: String = String(s.winner)
+			line = "Rozstrzygnięta: zwyciężyła strona %s%s." % [Campaign.side_name(w), " (z twoim udziałem)" if s.player else ""]
+			col = UiTheme.PARCHMENT_DIM
+		elif s.state == "missed":
+			line = "Bitwa już się odbyła bez ciebie."
+			col = UiTheme.PARCHMENT_DIM
+		list.add_child(_dz_block("⚔ " + String(s.name), line, col))
+	for c in j.chains:
+		var state_txt := ""
+		match String(c.state):
+			"offered": state_txt = "Czeka na odpowiedź."
+			"active": state_txt = "Krok %d z %d: %s" % [int(c.step) + 1, int(c.steps), c.text]
+			"done": state_txt = "Wykonane."
+			"failed": state_txt = "Nie powiodło się."
+			"expired": state_txt = "Oferta wygasła."
+		var blk := _dz_block("%s · od: %s" % [c.name, c.giver], state_txt, UiTheme.GOLD if c.state == "active" else UiTheme.PARCHMENT_DIM)
+		list.add_child(blk)
+		if c.state == "offered" and bool(c.get("can_accept", false)):
+			var id := String(c.id)
+			var b := UiTheme.make_button("Przyjmij zlecenie")
+			b.pressed.connect(func():
+				Campaign.accept(GameState, id)
+				build_log("dzieje"))
+			list.add_child(b)
+
+
+func _dz_block(head: String, body_text: String, color: Color) -> Control:
+	var pr := ModalLayer.list_row()
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", -2)
+	var h := UiTheme.label(head, 26, color)
+	h.add_theme_font_override("font", UiTheme.bold_font())
+	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(h)
+	var t := UiTheme.label(body_text, 21, UiTheme.PARCHMENT_DIM)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(t)
+	pr[1].add_child(col)
+	return pr[0]

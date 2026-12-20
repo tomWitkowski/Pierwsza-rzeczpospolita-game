@@ -37,6 +37,12 @@ func show_report(report: Dictionary, title_override := "") -> void:
 	var detail := _names(report.get("dead", {}), "polegli") + _names(report.get("wounded", {}), "ranni")
 	if detail != "":
 		text(detail.strip_edges(), 21, UiTheme.PARCHMENT_DIM)
+	if String(report.get("lord_note", "")) != "":
+		text(String(report.lord_note), 23, UiTheme.GOLD)
+	if not report.get("companions_injured", []).is_empty():
+		text("Ranni towarzysze: %s. Wrócą do sił po kilku dniach." % ", ".join(PackedStringArray(report.companions_injured)), 20, UiTheme.PARCHMENT_DIM)
+	if not report.get("companions_dead", []).is_empty():
+		text("Polegli towarzysze: %s." % ", ".join(PackedStringArray(report.companions_dead)), 21, Color("f08a7a"))
 	for p in report.get("promotions", []):
 		text("Awans: %s → %s" % [DataDB.get_unit(p.from).get("name", p.from), DataDB.get_unit(p.to).get("name", p.to)], 23, UiTheme.GOLD)
 	if wounded > 0:

@@ -48,7 +48,12 @@ var location_owner: Dictionary = {}    # location_id -> frakcja, która zdobyła
 var chronicle_fired: Array = []        # id wydarzeń, które już się odbyły
 var chronicle_log: Array = []          # wpisy kroniki: { day, id, title, text, kind }
 var chronicle_flags: Dictionary = {}   # flaga -> do którego dnia trwa (np. panika)
-var sieges: Dictionary = {}            # location_id -> { army, day }
+var sieges: Dictionary = {}            # location_id -> { army, day } (player: true = oblega gracz)
+var campaign: Dictionary = {}          # kampania 1648-51 (logic/Campaign.gd): strona, bitwy, łańcuchy zadań, zakończenie
+var player_siege: Dictionary = {}      # obóz gracza pod wrogim miastem (SiegeRules.start); {} = brak
+var lords: Dictionary = {}             # id wodza -> { alive, captive_of, relation, renown, memory, since, met } (logic/Lords.gd)
+var lord_event: Dictionary = {}        # oczekująca rozmowa po bitwie: { type: "prisoner"|"captured", lord_id, place, outcome }
+var companion_injury: Dictionary = {}  # id towarzysza -> dzień, w którym wraca do sił
 var parties_dirty: bool = false        # mapa ma dosynchronizować żetony oddziałów
 
 # --- Pomiot (logic/Infection.gd) ---
@@ -58,8 +63,33 @@ var infection_shield: Dictionary = {}  # location_id -> dzień, do którego zara
 var nest_down_until: int = 0           # do tego dnia gniazdo milczy (po pokonaniu Matki)
 var infection_started: bool = false    # początkowe zajęcia (Aalborg, Skagen) już wykonane
 
+# --- kariera (logic/Career.gd) ---
+var career: Dictionary = Career.default_state()   # patron, ranga, zasługi, lenna, wezwanie
+
 ## Bitwa w toku (nie trafia do zapisu): { source, enemy_id, enemy_name, enemy_faction, enemy_units, terrain }
 var pending_battle: Dictionary = {}
+
+
+func _ready() -> void:
+	# kariera: miasto zdobyte przez gracza (sygnał dodaje moduł oblężeń) i wejście do miejsca (stawiennictwo na wezwanie)
+	if EventBus.has_signal("town_captured"):
+		EventBus.connect("town_captured", _career_town_captured)
+	EventBus.location_entered.connect(_career_location_entered)
+
+
+func _career_town_captured(loc_id: String, by_player: bool) -> void:
+	var r := Career.on_town_captured(self, loc_id, by_player)
+	if bool(r.get("fief", false)):
+		EventBus.notify.emit("Pan nadaje ci zdobyte miejsce w lenno: %s." % DataDB.get_location(loc_id).get("name", loc_id), "good")
+	elif int(r.get("merit", 0)) > 0:
+		EventBus.notify.emit("Zdobycie miejsca liczy się do twoich zasług.", "good")
+
+
+func _career_location_entered(loc_id: String) -> void:
+	var m := Career.check_arrival(self, loc_id)
+	if m != "":
+		EventBus.notify.emit(m, "good")
+		EventBus.gold_changed.emit(gold)
 
 
 func new_game() -> void:
@@ -115,7 +145,13 @@ func new_game() -> void:
 	chronicle_fired = []
 	chronicle_log = []
 	chronicle_flags = {}
+	campaign = Campaign.default_state()
 	sieges = {}
+	player_siege = {}
+	career = Career.default_state()
+	lords = {}
+	lord_event = {}
+	companion_injury = {}
 	Infection.ensure_start(self)
 	rng.seed = int(Time.get_unix_time_from_system())
 	in_game = true
@@ -129,7 +165,7 @@ func party_size() -> int:
 
 
 func party_limit() -> int:
-	return Economy.party_limit(fame, DataDB.economy()) + Hero.party_limit_bonus(hero, DataDB.hero) + int(Perks.sum(hero, "party", DataDB.perks))
+	return Economy.party_limit(fame, DataDB.economy()) + Hero.party_limit_bonus(hero, DataDB.hero) + int(Perks.sum(hero, "party", DataDB.perks)) + Career.party_bonus(self)
 
 
 func food_need() -> int:
@@ -198,6 +234,7 @@ func _chronicle_day() -> void:
 		EventBus.chronicle_event.emit(entry)
 	_infection_day()
 	_world_events_day()
+	Campaign.on_new_day(self)
 
 
 ## Zdarzenia świata (bunt chłopów, jarmark, pożar...) na nowy dzień: toast i wieść w oknie kroniki.
@@ -238,6 +275,7 @@ func infection_victory(loc_id: String) -> void:
 	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
 	if Infection.is_nest(loc_id):
 		var r := Infection.nest_defeated(self)
+		Campaign.on_nest_defeated(self)
 		fame += int(r.fame)
 		faction_relations[r.defender] = clampi(relation(r.defender) + int(r.relation), -100, 100)
 		notify_war("Matka Roju padła! Gniazdo zamilkło, a zaraza zaczyna ustępować.", "good")
@@ -285,11 +323,14 @@ func _new_day() -> void:
 	var healed := BattleOutcome.heal_wounded(party, wounded, float(DataDB.battle.get("result", {}).get("wounded_heal_chance_per_day", 0.25)) + perk("heal"), rng)
 	_pay_companions(msgs)
 	_expire_quests(msgs)
+	_lords_day(msgs, state)
+	_companions_day(msgs)
 	if healed > 0:
 		msgs.append({ "text": "Ranni wracają do szeregu: %d." % healed, "kind": "good" })
 	gold = state.gold
 	food = state.food
 	morale = state.morale
+	msgs.append_array(Career.on_new_day(self, rng))
 	for m in msgs:
 		EventBus.notify.emit(m.text, m.kind)
 	EventBus.gold_changed.emit(gold)
@@ -334,7 +375,7 @@ func hero_battle_stats() -> Dictionary:
 func battle_companions() -> Array:
 	var out := []
 	for id in companions:
-		if DataDB.companions.has(id) and not is_detached(id):
+		if DataDB.companions.has(id) and not is_detached(id) and not companion_injury.has(id):
 			var cd: Dictionary = DataDB.companions[id].duplicate()
 			cd["role"] = companion_roles.get(id, "hero")
 			out.append(cd)
@@ -735,6 +776,7 @@ func complete_quest(qid: int) -> String:
 		quests.erase(q)
 		gold += int(q.reward_gold)
 		fame += int(q.reward_fame)
+		Career.on_quest(self, q)
 		var f: String = q.get("faction", "")
 		if f != "":
 			faction_relations[f] = clampi(relation(f) + int(q.reward_relation), -100, 100)
@@ -919,6 +961,9 @@ func start_battle(enemy_id: int, terrain: String) -> void:
 	var e := find_map_party(enemy_id)
 	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg"), 
 		"enemy_faction": e.get("faction", "bandy"), "enemy_units": e.get("units", {}).duplicate(), "terrain": terrain }
+	if String(e.get("lord_id", "")) != "":
+		pending_battle["enemy_lord"] = Lords.def(String(e.lord_id))
+		Lords.state(String(e.lord_id)).met = true
 
 
 ## Szybkie rozstrzygnięcie starcia z oddziałem z mapy. Zwraca raport jak po bitwie.
@@ -945,10 +990,13 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	fame = st.fame
 	report["enemy_name"] = pending_battle.get("enemy_name", "")
 	_battle_politics(pending_battle.get("enemy_faction", "bandy"))
+	Career.on_battle(self, result, String(pending_battle.get("enemy_faction", "bandy")))
 	var eid := int(pending_battle.get("enemy_id", -1))
 	var e := find_map_party(eid)
 	if not e.is_empty():
+		_lord_after_battle(e, result, report)
 		if result.won:
+			Campaign.on_party_beaten(self, e)
 			Infection.on_army_beaten(self, e)
 			Chronicle.on_army_beaten(self, e)
 			map_parties.erase(e)
@@ -965,12 +1013,154 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 			if units_left.is_empty():
 				map_parties.erase(e)
 	immune_until = now_hours() + float(DataDB.battle.map_parties.get("immunity_hours", 6))
+	if pending_battle.has("siege"):
+		SiegeRules.after_battle(self, result, report)
+	Campaign.on_battle_end(self, pending_battle, bool(result.won))
 	pending_battle = {}
 	EventBus.gold_changed.emit(gold)
 	EventBus.morale_changed.emit(morale)
 	EventBus.party_changed.emit()
 	EventBus.battle_finished.emit(report)
 	return report
+
+
+## Wódz oddziału po bitwie: pokonany trafia do niewoli (rozmowa z jeńcem), a zwycięski może pojmać gracza.
+func _lord_after_battle(e: Dictionary, result: Dictionary, report: Dictionary) -> void:
+	var lid := String(e.get("lord_id", ""))
+	if lid == "" or not Lords.defs().has(lid):
+		return
+	var place := Lords.nearest_place_id(float(e.get("x", party_position.x)), float(e.get("z", party_position.z)))
+	var nm: String = Lords.defs()[lid].name
+	if result.won:
+		Lords.on_defeated(lid, day, place)
+		report["lord_note"] = "Pokonałeś dowódcę: %s." % nm
+		if Lords.capturable(lid):
+			lord_event = { "type": "prisoner", "lord_id": lid, "place": place }
+			report["lord_note"] = "%s trafia do twojej niewoli." % nm
+	else:
+		Lords.state(lid).met = true
+		if Lords.roll_player_capture(lid, rng):
+			Lords.remember(lid, "captured_you", day, place)
+			var out := Lords.capture_outcome(lid, gold)
+			lord_event = { "type": "captured", "lord_id": lid, "place": place, "outcome": out }
+			report["lord_note"] = "%s bierze cię do niewoli." % nm
+		else:
+			report["lord_note"] = "%s pozwala ci uciec z pola." % nm
+
+
+## Rozmowa z jeńcem: choice = ransom | release | handover | keep. Zwraca opis skutków.
+func resolve_prisoner(lord_id: String, choice: String) -> Dictionary:
+	var place := String(lord_event.get("place", ""))
+	var st := { "gold": gold, "fame": fame, "faction_relations": faction_relations, "player_faction": player_faction }
+	var rep := Lords.resolve_prisoner(lord_id, choice, st, day, place)
+	gold = int(st.gold)
+	fame = int(st.fame)
+	if lord_event.get("type", "") == "prisoner" and String(lord_event.get("lord_id", "")) == lord_id:
+		lord_event = {}
+	EventBus.gold_changed.emit(gold)
+	EventBus.party_changed.emit()
+	return rep
+
+
+## Gracz w niewoli: choice = accept | ransom | escape. Czas płynie, oddział budzi się w najbliższym własnym mieście.
+func resolve_capture(choice: String) -> Dictionary:
+	var o: Dictionary = lord_event.get("outcome", {})
+	var lid := String(lord_event.get("lord_id", ""))
+	if o.is_empty():
+		lord_event = {}
+		return {}
+	var st := { "gold": gold, "hero": hero, "party": party }
+	var rep := Lords.resolve_capture(o, choice, st, rng)
+	gold = int(st.gold)
+	if String(o.kind) == "released":
+		Lords.remember(lid, "released_you", day, String(lord_event.get("place", "")))
+	elif int(rep.get("paid", 0)) > 0:
+		Lords.remember(lid, "ransom_you", day, String(lord_event.get("place", "")))
+	lord_event = {}
+	_wake_after_capture()
+	var days := int(rep.days)
+	if days > 0:
+		advance_time(24.0 * days)
+	else:
+		advance_time(float(Lords.cfg().get("captivity", {}).get("wake_hours", 8)))
+	immune_until = now_hours() + float(DataDB.battle.map_parties.get("immunity_hours", 6))
+	EventBus.gold_changed.emit(gold)
+	EventBus.party_changed.emit()
+	return rep
+
+
+## Przenosi oddział do najbliższego miasta własnej strony.
+func _wake_after_capture() -> void:
+	var best := ""
+	var bd := 1e9
+	var here := Vector2(party_position.x, party_position.z)
+	for lid in DataDB.locations:
+		var l: Dictionary = DataDB.locations[lid]
+		if l.get("type", "") == "village" or String(location_owner.get(lid, l.get("faction", ""))) != player_faction:
+			continue
+		var dd := here.distance_to(Vector2(float(l.x), float(l.z)))
+		if dd < bd:
+			bd = dd
+			best = lid
+	if best == "":
+		best = String(DataDB.balance.get("start", {}).get("location", "lwow"))
+	var loc := DataDB.get_location(best)
+	party_position = Vector3(float(loc.get("x", 0.0)), 0.0, float(loc.get("z", 0.0)))
+	current_location = ""
+	parties_dirty = true
+
+
+## Codzienne sprawy wodzów: ucieczki i wykupy jeńców, odświeżenie nemezis na mapie.
+func _lords_day(msgs: Array, state: Dictionary) -> void:
+	if lords.is_empty() and map_parties.is_empty():
+		return
+	for ev in Lords.daily_step(lords, day, rng):
+		var nm: String = Lords.defs().get(ev.id, {}).get("name", "Jeniec")
+		match String(ev.kind):
+			"escaped":
+				msgs.append({ "text": "%s uciekł z twojej niewoli!" % nm, "kind": "warn" })
+			"ransomed":
+				state.gold = int(state.gold) + int(ev.gold)
+				msgs.append({ "text": "Swoi wykupili: %s. Do skarbca wpada %d zł." % [nm, int(ev.gold)], "kind": "good" })
+			"freed":
+				msgs.append({ "text": "%s wrócił do swoich w wymianie jeńców." % nm, "kind": "info" })
+	for p in map_parties:
+		if p.has("lord_id"):
+			p["nemesis"] = Lords.is_nemesis(String(p.lord_id))
+
+
+## Towarzysze: powrót z ran i kwestie na szlaku.
+func _companions_day(msgs: Array) -> void:
+	for id in companion_injury.keys():
+		if day >= int(companion_injury[id]):
+			companion_injury.erase(id)
+			var cd: Dictionary = DataDB.companions.get(id, {})
+			if companions.has(id):
+				var t := CompanionLife.line(cd, "return", rng)
+				msgs.append({ "text": "%s wraca do sił.%s" % [cd.get("name", id), (" «" + t + "»") if t != "" else ""], "kind": "good" })
+	var remark := CompanionLife.daily_remark(companions, DataDB.companions, companion_injury,
+		float(Lords.cfg().get("companions", {}).get("banter_chance_per_day", 0.22)), rng)
+	if not remark.is_empty():
+		msgs.append({ "text": String(remark.text), "kind": "info" })
+
+
+## Towarzysze, którzy padli w bitwie: rany na kilka dni albo (przy włączonej opcji) śmierć.
+func _companions_down(names: Array, report: Dictionary) -> void:
+	var r := CompanionLife.apply_down(names, DataDB.companions, day, Lords.cfg(), perk("heal"),
+		bool(Settings.get_value("companion_death", false)), rng)
+	var inj := []
+	for id in r.injured:
+		companion_injury[id] = int(r.injured[id])
+		inj.append(String(DataDB.companions[id].name))
+	var dead := []
+	for id in r.dead:
+		companions.erase(id)
+		companion_roles.erase(id)
+		dead.append(String(DataDB.companions[id].name))
+	if not inj.is_empty():
+		report["companions_injured"] = inj
+	if not dead.is_empty():
+		report["companions_dead"] = dead
 
 
 func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
@@ -997,6 +1187,7 @@ func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
 			report["item"] = DataDB.items[item].name
 	if not result.get("companions_down", []).is_empty():
 		report["companions_down"] = result.companions_down
+		_companions_down(result.companions_down, report)
 
 
 # --- zapis ---
@@ -1037,7 +1228,12 @@ func to_dict() -> Dictionary:
 		"chronicle_fired": chronicle_fired.duplicate(),
 		"chronicle_log": chronicle_log.duplicate(true),
 		"chronicle_flags": chronicle_flags.duplicate(),
+		"campaign": campaign.duplicate(true),
 		"sieges": sieges.duplicate(true),
+		"player_siege": player_siege.duplicate(true),
+		"lords": lords.duplicate(true),
+		"lord_event": lord_event.duplicate(true),
+		"companion_injury": companion_injury.duplicate(),
 		"infection": infection.duplicate(),
 		"infection_prev": infection_prev.duplicate(),
 		"infection_shield": infection_shield.duplicate(),
@@ -1050,6 +1246,7 @@ func to_dict() -> Dictionary:
 		"cargo": cargo.duplicate(),
 		"market_pressure": market_pressure.duplicate(true),
 		"price_memory": price_memory.duplicate(true),
+		"career": career.duplicate(true),
 		"rng_seed": rng.seed,
 		"rng_state": str(rng.state),
 	}
@@ -1129,10 +1326,36 @@ func from_dict(d: Dictionary) -> void:
 		le.day = int(le.get("day", 1))
 		chronicle_log.append(le)
 	chronicle_flags = _int_dict(d.get("chronicle_flags", {}))
+	campaign = Campaign.default_state()
+	campaign.merge(Dictionary(d.get("campaign", {})).duplicate(true), true)
+	lords = {}
+	var lds: Dictionary = d.get("lords", {})
+	for k in lds:
+		var ls: Dictionary = lds[k].duplicate(true)
+		var base: Dictionary = Lords.default_state(String(k))
+		for bk in base:
+			if not ls.has(bk):
+				ls[bk] = base[bk]
+		ls.relation = int(ls.relation)
+		ls.renown = int(ls.renown)
+		ls.since = int(ls.since)
+		var mem := []
+		for m in ls.memory:
+			mem.append({ "kind": String(m.get("kind", "")), "day": int(m.get("day", 0)), "place": String(m.get("place", "")) })
+		ls.memory = mem
+		lords[k] = ls
+	lord_event = d.get("lord_event", {}).duplicate(true)
+	companion_injury = _int_dict(d.get("companion_injury", {}))
 	sieges = {}
 	var sg: Dictionary = d.get("sieges", {})
 	for k in sg:
 		sieges[k] = { "army": int(sg[k].get("army", -1)), "day": int(sg[k].get("day", 0)) }
+		if bool(sg[k].get("player", false)):
+			sieges[k]["player"] = true
+	player_siege = d.get("player_siege", {}).duplicate(true)
+	for k in ["day", "days", "garrison", "garrison_start", "relief_eta", "relief_id", "assaults"]:
+		if player_siege.has(k):
+			player_siege[k] = int(player_siege[k])
 	infection = {}
 	var inf: Dictionary = d.get("infection", {})
 	for k in inf:
@@ -1162,6 +1385,7 @@ func from_dict(d: Dictionary) -> void:
 		price_memory[gid] = {}
 		for lid in pm[gid]:
 			price_memory[gid][lid] = { "sell": int(pm[gid][lid].get("sell", 0)), "day": int(pm[gid][lid].get("day", 0)) }
+	career = Career.normalize(d.get("career", {}))
 	rng.seed = int(d.get("rng_seed", 1648))
 	if d.has("rng_state"):
 		rng.state = str(d.rng_state).to_int()
@@ -1182,6 +1406,7 @@ func _relocate_after_new_map() -> void:
 	map_parties = []
 	parties_seeded = false
 	sieges = {}
+	player_siege = {}
 	for dd in detachments:
 		dd["x"] = party_position.x
 		dd["z"] = party_position.z

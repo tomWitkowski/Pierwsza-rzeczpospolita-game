@@ -15,12 +15,14 @@ var rig: CameraRig
 var party: Node3D
 var hud: MapHUD
 var town_menu: TownMenu
+var siege_dialog: SiegeDialog
 var party_screen: PartyScreen
 var character: CharacterScreen
 var game_menu: GameMenu
 var encounter: ModalLayer
 var event_dialog: EventDialog
 var battle_summary: BattleSummary
+var lord_dialog: PrisonerDialog
 var bandits: Array = []          # MapParty
 var allies: Array = []           # MapParty z danymi oddziału podkomendnego
 var _chase: MapParty = null      # banda, za którą jedziemy (tap na bandę)
@@ -31,6 +33,9 @@ var roads: Roads
 var follow_party := true
 var chronicle_screen: ChronicleScreen
 var infection_overlay: InfectionOverlay
+var chapter_card: ChapterCard           # kampania 1648-51: karty rozdziałów, oferty, bitwy historyczne
+var camp_markers: CampaignMarkers
+var _site_target := ""                  # bitwa historyczna, do której jedziemy po tapnięciu znacznika
 var locations: Array[Node3D] = []
 
 var _touches := {}
@@ -103,6 +108,7 @@ func _ready() -> void:
 	add_child(town_menu)
 	town_menu.leave_pressed.connect(_on_leave_town)
 	town_menu.party_pressed.connect(_open_party)
+	_init_sieges()
 	party_screen = PartyScreen.new()
 	add_child(party_screen)
 	party_screen.closed.connect(func():
@@ -130,7 +136,8 @@ func _ready() -> void:
 	add_child(battle_summary)
 	battle_summary.done.connect(func():
 		hud.refresh()
-		_update_status())
+		_update_status()
+		_check_lord_event.call_deferred())
 
 	for d in GameState.map_parties:
 		_add_bandit_node(d)
@@ -146,10 +153,14 @@ func _ready() -> void:
 	for sig in [EventBus.gold_changed, EventBus.food_changed, EventBus.morale_changed]:
 		sig.connect(func(_v): hud.refresh())
 	EventBus.party_changed.connect(hud.refresh)
+	_init_career()
 	scenery.set_time_of_day(GameState.hours)
 	if GameState.current_location != "":
 		town_menu.open(GameState.current_location)
+		if String(GameState.player_siege.get("loc", "")) == GameState.current_location:
+			_open_siege.call_deferred(GameState.current_location)
 	_update_status()
+	_check_lord_event.call_deferred()
 
 
 var _ui_t := 0.0
@@ -225,6 +236,7 @@ func _spawn_bandits(announce: bool) -> void:
 	if pos == null:
 		return
 	var d := MapAI.make_party(t, GameState.next_party_id, pos, GameState.rng)
+	Lords.assign(d, GameState.rng, GameState.map_parties)
 	GameState.next_party_id += 1
 	GameState.map_parties.append(d)
 	_add_bandit_node(d)
@@ -349,6 +361,7 @@ func _on_time_advanced(dh: float) -> void:
 	if not safe and GameState.now_hours() >= GameState.immune_until:
 		_check_encounters.call_deferred()
 	_event_tick(dh)
+	_check_site_reach()
 
 
 # --- zdarzenia losowe (data/map_events.json) ---
@@ -485,7 +498,7 @@ func _check_encounters() -> void:
 		if not is_instance_valid(n) or n.flat_pos().distance_to(player) >= r:
 			continue
 		# neutralne oddziały zaczepiamy tylko wtedy, gdy gracz sam za nimi jechał
-		if not GameState.is_hostile(n.data.get("faction", "bandy")) and int(n.data.id) != _chase_id:
+		if not GameState.is_hostile(n.data.get("faction", "bandy")) and not bool(n.data.get("nemesis", false)) and int(n.data.id) != _chase_id:
 			continue
 		_open_encounter(n)
 		return
@@ -510,7 +523,8 @@ func _open_encounter(n: MapParty) -> void:
 	encounter.clear_body()
 	encounter.card.accent = DataDB.faction_color(d.get("faction", "bandy"))
 	var fac: String = d.get("faction", "bandy")
-	var hostile := GameState.is_hostile(fac)
+	var lord_id := String(d.get("lord_id", ""))
+	var hostile := GameState.is_hostile(fac) or (lord_id != "" and bool(d.get("nemesis", false)))
 	var parts := []
 	for uid in d.units:
 		parts.append("%d× %s" % [int(d.units[uid]), DataDB.get_unit(uid).get("name", uid)])
@@ -535,6 +549,16 @@ func _open_encounter(n: MapParty) -> void:
 		encounter.header("Spotkanie na szlaku", "%s · %s" % [d.name, DataDB.get_faction(fac).get("name", fac)], 54)
 		encounter.text("Dogoniliście obcy oddział: " + ", ".join(parts) + ". Stosunki: %+d." % GameState.relation(fac), 25, UiTheme.PARCHMENT)
 		encounter.text("Napaść pogorszy stosunki z tą stroną, ale jej wrogowie przyjmą to życzliwie.", 21, Color("f2c15a"))
+	if lord_id != "" and Lords.defs().has(lord_id):
+		Lords.state(lord_id).met = true
+		var ld: Dictionary = Lords.defs()[lord_id]
+		encounter.text("%s, %s · %s" % [ld.name, ld.title, ", ".join(PackedStringArray(Lords.trait_names(lord_id)))], 24, UiTheme.GOLD)
+		var said := Lords.encounter_line(lord_id, hostile, GameState.rng)
+		if said != "":
+			encounter.text("„%s”" % said, 23, UiTheme.PARCHMENT)
+		var mem_lines := Lords.memory_lines(lord_id, 1)
+		if not mem_lines.is_empty():
+			encounter.text(mem_lines[0], 19, UiTheme.PARCHMENT_DIM)
 	var ours := _player_strength()
 	var theirs := BattleRules.party_strength(d.units, DataDB.units)
 	var ratio := ours / maxf(theirs, 0.01)
@@ -587,6 +611,33 @@ func _open_encounter(n: MapParty) -> void:
 		buttons.append(leave)
 	encounter.button_row(buttons)
 	encounter.open_anim()
+
+
+## Po bitwie z wodzem: rozmowa z jeńcem albo własna niewola.
+func _check_lord_event() -> void:
+	if GameState.lord_event.is_empty() or _modal_open():
+		return
+	if lord_dialog == null:
+		lord_dialog = PrisonerDialog.new()
+		lord_dialog.layer = 9
+		add_child(lord_dialog)
+		lord_dialog.finished.connect(_on_lord_dialog_finished)
+	if GameState.lord_event.get("type", "") == "captured":
+		lord_dialog.open_captured(GameState.lord_event)
+	else:
+		lord_dialog.open_prisoner(String(GameState.lord_event.get("lord_id", "")))
+
+
+func _on_lord_dialog_finished() -> void:
+	# po niewoli oddział stoi gdzie indziej
+	var pp := GameState.party_position
+	party.stop()
+	party.position = Vector3(pp.x, field.height_at(pp.x, pp.z), pp.z)
+	rig.look_at_point(party.position, true)
+	_sync_bandit_nodes()
+	hud.refresh()
+	_update_status()
+	SaveSystem.autosave()
 
 
 ## Usuwa z mapy bandy, których już nie ma w stanie gry, i odświeża podpisy.
@@ -756,6 +807,8 @@ func _two_finger_distance() -> float:
 
 
 func _on_tap(screen_pos: Vector2) -> void:
+	if _tap_campaign_mark(screen_pos):
+		return
 	var bnd := _bandit_at(screen_pos)
 	_chase = bnd
 	_chase_id = int(bnd.data.id) if bnd else -1
@@ -835,6 +888,10 @@ func _location_at(screen_pos: Vector2) -> Node3D:
 # --- miasta ---
 
 func _on_party_started() -> void:
+	if not GameState.player_siege.is_empty():
+		EventBus.notify.emit("Zwinęliście obóz oblężniczy.", "info")
+		SiegeRules.lift(GameState)
+		_refresh_war_labels.call_deferred()
 	if GameState.current_location != "":
 		EventBus.location_left.emit(GameState.current_location)
 		GameState.current_location = ""
@@ -842,6 +899,7 @@ func _on_party_started() -> void:
 
 func _on_party_arrived(location_id: String) -> void:
 	_ring.visible = false
+	_check_site_reach()
 	if location_id == "" and GameState.now_hours() >= GameState.immune_until:
 		_check_encounters.call_deferred()
 	_route.multimesh.visible_instance_count = 0
@@ -874,6 +932,8 @@ func _open_garrison(location_id: String) -> void:
 		d = Infection.make_garrison(location_id, GameState.next_party_id, Vector2(party.position.x, party.position.z), GameState.rng)
 		if d.is_empty():
 			return
+		if Infection.is_nest(location_id):
+			d["lord_id"] = "matka_roju"
 		GameState.next_party_id += 1
 		GameState.map_parties.append(d)
 	var n: MapParty = null
@@ -914,7 +974,65 @@ func _init_chronicle() -> void:
 	chronicle_screen = ChronicleScreen.new()
 	add_child(chronicle_screen)
 	EventBus.chronicle_event.connect(chronicle_screen.enqueue)
+	_init_campaign()
 	_refresh_war_labels()
+
+
+## Kampania 1648-51: karty rozdziałów, znaczniki bitew historycznych i celów zadań wodzów.
+func _init_campaign() -> void:
+	chapter_card = ChapterCard.new()
+	add_child(chapter_card)
+	camp_markers = CampaignMarkers.new()
+	camp_markers.field = field
+	add_child(camp_markers)
+	Campaign.start(GameState)
+	camp_markers.refresh()
+	EventBus.location_entered.connect(func(id: String):
+		Campaign.on_location(GameState, id)
+		camp_markers.refresh())
+	EventBus.day_passed.connect(func(_d): camp_markers.refresh())
+	EventBus.chapter_card_queued.connect(camp_markers.refresh)
+
+
+## Tapnięcie znacznika otwartej bitwy: jedziemy tam, a w zasięgu pojawia się okno wyboru strony.
+func _tap_campaign_mark(screen_pos: Vector2) -> bool:
+	var m: Dictionary = camp_markers.mark_at(rig.camera, screen_pos)
+	if m.is_empty() or m.kind != "battle":
+		return false
+	_site_target = String(m.id)
+	var here := Vector2(party.position.x, party.position.z)
+	if Campaign.site_near(GameState, here) == _site_target:
+		_open_site()
+		return true
+	var target: Vector2 = m.pos
+	var path := NavigationServer3D.map_get_path(nav_map, Vector3(party.position.x, 0, party.position.z), Vector3(target.x, 0, target.y), true)
+	if path.is_empty():
+		return false
+	var end := path[path.size() - 1]
+	_ring.position = Vector3(end.x, maxf(field.height_at(end.x, end.z), TerrainField.WATER_LEVEL) + 0.08, end.z)
+	_ring.visible = true
+	_show_route(path)
+	party.go(path, "")
+	follow_party = true
+	_update_status()
+	return true
+
+
+func _open_site() -> void:
+	var id := _site_target
+	_site_target = ""
+	if id != "" and Campaign.site_state(GameState, id) == "open":
+		party.stop()
+		chapter_card.open_site(id)
+
+
+## Czy dojechaliśmy do wybranego znacznika bitwy (woła krok czasu i przyjazd).
+func _check_site_reach() -> void:
+	if _site_target == "" or _modal_open():
+		return
+	var here := Vector2(party.position.x, party.position.z)
+	if Campaign.site_near(GameState, here) == _site_target:
+		_open_site.call_deferred()
 
 
 ## Krok wojny armii; dodaje żetony nowych armii i odświeża flagi/podpisy miejsc.
@@ -933,6 +1051,84 @@ func _war_tick(dh: float) -> void:
 	infection_overlay.refresh()
 
 
+# --- kariera (logic/Career.gd): uroczystość awansu i znacznik wezwania ---
+
+var career_screen: CareerScreen
+var _summons_mark: Label3D
+
+
+func _init_career() -> void:
+	career_screen = CareerScreen.new()
+	add_child(career_screen)
+	EventBus.career_promoted.connect(func(rank: int, _n: String): career_screen.open_ceremony(rank))
+	EventBus.career_summons.connect(func(_s: Dictionary): _refresh_summons_mark())
+	EventBus.day_passed.connect(func(_d): _refresh_summons_mark())
+	_refresh_summons_mark()
+
+
+## Złoty napis nad miejscem zbiórki, gdy pan wezwał do wojska.
+func _refresh_summons_mark() -> void:
+	var s: Dictionary = GameState.career.get("summons", {})
+	if s.is_empty():
+		if _summons_mark != null:
+			_summons_mark.visible = false
+		return
+	for l in locations:
+		if l.location_id == String(s.loc):
+			if _summons_mark == null:
+				_summons_mark = Label3D.new()
+				_summons_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				_summons_mark.font_size = 56
+				_summons_mark.outline_size = 14
+				_summons_mark.modulate = Color("e2b863")
+				_summons_mark.no_depth_test = true
+				_summons_mark.pixel_size = 0.012
+				add_child(_summons_mark)
+			_summons_mark.text = "Zbiórka · %d dni" % Career.summons_days_left(GameState)
+			_summons_mark.global_position = l.global_position + Vector3(0, 2.4, 0)
+			_summons_mark.visible = true
+			return
+
+
 func _refresh_war_labels() -> void:
 	for l in locations:
 		l.refresh_war()
+
+
+# --- oblężenia (logic/SiegeRules.gd, scenes/ui/SiegeDialog.gd) ---
+
+func _init_sieges() -> void:
+	siege_dialog = SiegeDialog.new()
+	siege_dialog.layer = 8
+	add_child(siege_dialog)
+	town_menu.siege_pressed.connect(_open_siege)
+	town_menu.defend_pressed.connect(func(loc_id: String):
+		if SiegeRules.defend(GameState, loc_id):
+			SaveSystem.autosave()
+			Router.go(Router.BATTLE))
+	siege_dialog.assault_pressed.connect(func():
+		SaveSystem.autosave()
+		Router.go(Router.BATTLE))
+	siege_dialog.relief_arrived.connect(func(d: Dictionary):
+		town_menu.close()
+		var n: MapParty = null
+		for bn in bandits:
+			if is_instance_valid(bn) and int(bn.data.id) == int(d.id):
+				n = bn
+		if n == null:
+			n = _add_bandit_node(d)
+		_open_encounter(n))
+	siege_dialog.finished.connect(func():
+		_refresh_war_labels()
+		hud.refresh()
+		_update_status()
+		if GameState.current_location != "":
+			town_menu.open(GameState.current_location))
+
+
+func _open_siege(loc_id: String) -> void:
+	town_menu.close()
+	siege_dialog.open_for(loc_id)
+	_refresh_war_labels()
+	if not siege_dialog.visible:
+		town_menu.open(loc_id)

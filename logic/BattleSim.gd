@@ -132,6 +132,8 @@ var hero: Unit = null
 var hero_squad: Squad = null
 var hero_target: Unit = null
 var obstacles: Array = []           # [{ pos: Vector2, r: float, kind: "forest"/"hill"/"hut" }]
+var walls: Array = []               # mury, płoty, wozy (kontrakt: BattleTerrain), set_walls()
+var terrain: BattleTerrain = null   # kubełki murów, przejścia, wysokości (null = płaskie pole bez murów)
 var half_w := 55.0
 var half_d := 40.0
 var time := 0.0
@@ -152,7 +154,33 @@ var hero_power_cd := 0.0
 var _charge_id := 0
 
 var hero_cfg: Dictionary = {}
-var hero_weapon := "sabre"
+var hero_weapon_kind := "sabre"     # broń w ręku w słowniku modeli (sabre/lance/pistol/musket/bow)
+# walka bohatera z widoku 3D (logic/HeroCombat.gd, battle.json "hero_combat")
+var hero_aim_dir := Vector2(0, -1)   # kierunek patrzenia/celowania (ustawia widok w trybie 3D)
+var hero_aim_pitch := 0.0            # radiany, + = w górę (strzał łukiem/muszkietem z wyniesieniem)
+var hero_manual_aim := false         # tryb 3D: bez samoczynnego obracania i celowania
+var hc: Dictionary = {}              # battle.json "hero_combat"
+var _hc_loadout: Array = []          # bronie bohatera ("lance", "saber", "pistol", "musket", "bow")
+var _hc_weapon := "saber"
+var _hc_couched := false
+var _hc_couch_cd := 0.0
+var _hc_spread := 0.0
+var _hc_ammo := {}                   # broń palna/łuk -> naboje gotowe
+var _hc_reload := {}                 # broń -> sekundy do końca nabijania
+var _hc_shot_cd := 0.0
+var _hc_swing_cd := 0.0
+var _hc_last_swing := 9.0
+var _hc_last_hit := false
+var _hc_last_side := ""
+var hero_combo := 0                  # seria trafionych cięć (HUD może ją pokazać)
+var hero_horse_hp := 0.0
+var hero_horse_max := 0.0
+# pojedynek (battle.json "duel"); faza "duel" zamraża resztę pola
+var duel_lord: Dictionary = {}       # ctx.enemy_lord, gdy dowódca wyzwał bohatera
+var duel_champion: Unit = null
+var duel_result := ""                # "" / "won" / "lost" / "draw" / "declined"
+var _duel_prev_phase := "deploy"
+var _duel_t := 0.0
 var participants := [{}, {}]
 var _next_id := 0
 var _reform_t := 0.0
@@ -180,7 +208,7 @@ func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionar
 	_cell = float(_perf.get("cell", 2.0))
 	hero_cfg = cfg.hero.duplicate()
 	hero_cfg.merge(hero_stats, true)
-	hero_weapon = hero_cfg.get("weapon_kind", "sabre")
+	hero_weapon_kind = hero_cfg.get("weapon_kind", "sabre")
 	rng = p_rng
 	obstacles = p_obstacles
 	half_w = float(cfg.field.width) * 0.5
@@ -209,6 +237,7 @@ func setup(player_party: Dictionary, enemy_party: Dictionary, unit_db: Dictionar
 		hero_squad.units.append(hero)
 		hero.squad = hero_squad
 		squads.append(hero_squad)
+		_hc_init(hero_stats)
 	for cd in companions:
 		_add_companion(cd)
 	_deploy()
@@ -634,7 +663,7 @@ func start_battle() -> void:
 # --- bohater ---
 
 func hero_charge() -> bool:
-	if hero == null or not hero.alive() or hero_charge_cd > 0.0 or phase != "battle":
+	if hero == null or not hero.alive() or hero_charge_cd > 0.0 or not _hero_can_act() or not hero.mounted:
 		return false
 	hero_charge_t = float(hero_cfg.charge_duration)
 	hero_charge_cd = float(hero_cfg.charge_cooldown)
@@ -645,7 +674,7 @@ func hero_charge() -> bool:
 
 func hero_shoot() -> bool:
 	_build_grid()
-	if hero == null or not hero.alive() or hero_pistol_cd > 0.0 or phase != "battle":
+	if hero == null or not hero.alive() or hero_pistol_cd > 0.0 or not _hero_can_act():
 		return false
 	var h: Dictionary = hero_cfg
 	var rng_max := float(h.pistol_range)
@@ -656,7 +685,9 @@ func hero_shoot() -> bool:
 		return false
 	hero_pistol_cd = float(h.pistol_reload)
 	hero.facing = _yaw(t.pos - hero.pos)
+	_hc_kind = "shot"
 	_fire(hero, t, float(h.pistol_attack), rng_max, false)
+	_hc_kind = ""
 	return true
 
 
@@ -666,7 +697,7 @@ func hero_has_shot_target() -> bool:
 
 ## Potężne cięcie: trafia wszystkich wrogów w łuku przed bohaterem.
 func hero_power_strike() -> bool:
-	if hero == null or not hero.alive() or hero_power_cd > 0.0 or phase != "battle":
+	if hero == null or not hero.alive() or hero_power_cd > 0.0 or not _hero_can_act():
 		return false
 	hero_power_cd = 3.5
 	hero.swing_t = 0.0
@@ -695,6 +726,520 @@ func hero_power_strike() -> bool:
 	return true
 
 
+# --- walka bohatera: kopia, szabla, strzał z celowaniem, koń, pojedynek (logic/HeroCombat.gd) ---
+
+var _hc_kind := ""                   # rodzaj trafienia dla sygnału hero_hit (pusty = z kontekstu)
+var _hc_stun := 0.0                  # bohater ogłuszony (np. po upadku z konia)
+
+
+func _hero_can_act() -> bool:
+	return phase == "battle" or phase == "duel"
+
+
+func _hc_init(hero_stats: Dictionary) -> void:
+	hc = cfg.get("hero_combat", {})
+	_hc_loadout = HeroCombat.loadout(hc, hero_weapon_kind, hero_stats, hero.mounted)
+	_hc_weapon = "lance" if hero_weapon_kind == "lance" and _hc_loadout.has("lance") else "saber"
+	for w in _hc_loadout:
+		if HeroCombat.is_ranged(w):
+			_hc_ammo[w] = int(_hc_wcfg(w).get("shots", 1))
+			_hc_reload[w] = 0.0
+	var hs: Dictionary = hc.get("horse", {})
+	var horse_on: bool = hero.mounted and bool(hs.get("enabled", true))
+	hero_horse_max = float(hero_stats.get("horse_hp", hs.get("hp", 160.0))) if horse_on else 0.0
+	hero_horse_hp = hero_horse_max
+	_hc_spread = deg_to_rad(float(_hc_wcfg("pistol").get("spread_still_deg", 1.5)))
+
+
+func _hc_wcfg(w: String) -> Dictionary:
+	return hc.get(w, {})
+
+
+func _bus() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null("EventBus")
+	return null
+
+
+## Broń w ręku: "lance" | "saber" | "pistol" | "musket" | "bow".
+func hero_weapon() -> String:
+	return _hc_weapon
+
+
+## Bronie, które bohater jeszcze ma (kopia znika po złamaniu albo utracie konia).
+func hero_loadout() -> Array:
+	return _hc_loadout.duplicate()
+
+
+func hero_mounted() -> bool:
+	return hero != null and hero.mounted
+
+
+func hero_lance_couched() -> bool:
+	return _hc_couched
+
+
+## Bieżący rozrzut strzału w radianach (celownik).
+func hero_aim_spread() -> float:
+	return _hc_spread
+
+
+func hero_cycle_weapon() -> String:
+	if _hc_loadout.is_empty():
+		return _hc_weapon
+	var i := _hc_loadout.find(_hc_weapon)
+	_hc_set_weapon(_hc_loadout[(i + 1) % _hc_loadout.size()])
+	return _hc_weapon
+
+
+func _hc_set_weapon(w: String) -> void:
+	if w == _hc_weapon or not _hc_loadout.has(w):
+		return
+	_hc_weapon = w
+	_hc_couched = false
+	hero_combo = 0
+	hero_weapon_kind = HeroCombat.model_kind(w)
+	var sw := float(hc.get("weapon_switch_s", 0.5))
+	_hc_swing_cd = maxf(_hc_swing_cd, sw)
+	_hc_shot_cd = maxf(_hc_shot_cd, sw)
+	if hero:
+		events.append({ "type": "weapon", "unit": hero, "weapon": w })
+
+
+## Kopia do ataku (tylko w siodle). W cwale pierwszy wróg na grocie dostaje potężny cios z odrzutem.
+func hero_couch_lance(on: bool) -> void:
+	if hero == null or not hero.alive():
+		return
+	if not on:
+		_hc_couched = false
+		return
+	if not hero.mounted or not _hc_loadout.has("lance") or _hc_couch_cd > 0.0:
+		return
+	if _hc_weapon != "lance":
+		_hc_set_weapon("lance")
+	_hc_couched = true
+	events.append({ "type": "couch", "unit": hero })
+
+
+## Amunicja broni palnej w ręku (albo pierwszej z zestawu): { weapon, ready, max, reload 0..1 }.
+func hero_ammo() -> Dictionary:
+	var w := _hc_weapon if HeroCombat.is_ranged(_hc_weapon) else _hc_first_ranged(false)
+	if w == "":
+		return {}
+	var left := float(_hc_reload.get(w, 0.0))
+	return { "weapon": w, "ready": int(_hc_ammo.get(w, 0)), "max": int(_hc_wcfg(w).get("shots", 1)),
+		"reload": 1.0 - left / maxf(_hc_reload_time(w), 0.01) if left > 0.0 else 1.0 }
+
+
+func _hc_first_ranged(loaded: bool) -> String:
+	for w in _hc_loadout:
+		if HeroCombat.is_ranged(w) and (not loaded or int(_hc_ammo.get(w, 0)) > 0):
+			return w
+	return ""
+
+
+func _hc_reload_time(w: String) -> float:
+	var wc := _hc_wcfg(w)
+	var t := float(wc.get("reload", 5.0))
+	if w == "pistol":   # pistolety i umiejętności skracają nabijanie
+		t *= float(hero_cfg.get("pistol_reload", 7.0)) / maxf(float(cfg.hero.get("pistol_reload", 7.0)), 0.1)
+	if hero and hero.mounted:
+		t *= float(wc.get("mounted_reload_mult", 1.0))
+	return t
+
+
+## Wyniesienie lufy (radiany) potrzebne, by trafić w punkt świata 3D (x, wysokość, y) –
+## widok 3D może z tego ustawić hero_aim_pitch dla punktu pod celownikiem.
+func hero_pitch_to(target: Vector3) -> float:
+	if hero == null:
+		return 0.0
+	var h0 := float(hc.get("muzzle_height_mounted" if hero.mounted else "muzzle_height_foot", 2.0))
+	var d := maxf(0.5, Vector2(target.x, target.z).distance_to(hero.pos))
+	var w := _hc_weapon if HeroCombat.is_ranged(_hc_weapon) else _hc_first_ranged(false)
+	var drop := float(_hc_wcfg(w).get("drop_k", 0.0)) if w != "" else 0.0
+	return atan2(target.y - h0 + drop * d * d, d)
+
+
+func _hc_speed_ratio() -> float:
+	return hero.vel.length() / maxf(hero.speed, 0.1) if hero else 0.0
+
+
+## Strzał wzdłuż hero_aim_dir (+ wyniesienie hero_aim_pitch) z bieżącym rozrzutem. Pocisk trafia
+## pierwszego żołnierza na linii – także swojego (obrażenia zmniejszone). Bez naboju: false.
+func hero_fire_aimed() -> bool:
+	if hero == null or not hero.alive() or not _hero_can_act() or _hc_shot_cd > 0.0 or _hc_stun > 0.0:
+		return false
+	var w := _hc_weapon
+	if not HeroCombat.is_ranged(w) or int(_hc_ammo.get(w, 0)) <= 0:
+		w = _hc_first_ranged(true)
+		if w == "":
+			return false
+		_hc_set_weapon(w)
+		_hc_shot_cd = 0.0      # dobycie pistoletu z olstra i strzał w jednym ruchu
+	var wc := _hc_wcfg(w)
+	_hc_ammo[w] = int(_hc_ammo[w]) - 1
+	if int(_hc_ammo[w]) <= 0:
+		_hc_reload[w] = _hc_reload_time(w)
+	_hc_shot_cd = float(wc.get("shot_cd", 0.35))
+	var dir := hero_aim_dir.normalized() if hero_aim_dir.length() > 0.01 else Vector2(sin(hero.facing), cos(hero.facing))
+	dir = dir.rotated((rng.randf() + rng.randf() - 1.0) * _hc_spread)
+	var pmax := float(hc.get("pitch_max", 0.6))
+	var pitch := clampf(hero_aim_pitch, -pmax, pmax) + (rng.randf() + rng.randf() - 1.0) * _hc_spread * 0.5
+	var h0 := float(hc.get("muzzle_height_mounted" if hero.mounted else "muzzle_height_foot", 2.0))
+	var max_r := float(wc.get("range", 30.0))
+	if w == "pistol":
+		max_r *= float(hero_cfg.get("pistol_range", 15.0)) / maxf(float(cfg.hero.get("pistol_range", 15.0)), 0.1)
+	var drop := float(wc.get("drop_k", 0.001))
+	var cands := []
+	for u in units:
+		if u.alive() and u != hero and (phase != "duel" or u == duel_champion):
+			cands.append(u)
+	var hit := HeroCombat.first_on_line(hero.pos, dir, pitch, h0, drop, max_r, cands, float(hc.get("projectile_pad", 0.2)), hero)
+	hero.shot_t = 0.0
+	_hc_spread += deg_to_rad(float(wc.get("recoil_deg", 2.0)))
+	var end_d: float = float(hit.dist) if not hit.is_empty() else HeroCombat.ground_range(pitch, h0, drop, max_r)
+	events.append({ "type": "shot", "unit": hero, "from": hero.pos, "to": hero.pos + dir * end_d, "hit": not hit.is_empty(),
+		"volley": false, "aimed": true, "weapon": w })
+	if hit.is_empty():
+		return true
+	var t: Unit = hit.unit
+	var att := float(hero_cfg.get("pistol_attack", 24.0)) * float(wc.get("attack_mult", 1.0))
+	var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
+	var dmg := BattleRules.ranged_damage(att, t.defense, rand, c) * HeroCombat.shot_falloff(float(hit.dist), max_r, wc)
+	if t.side == hero.side:
+		dmg *= float(hc.get("friendly_fire_mult", 0.35))
+	t.morale -= float(hc.get("hit_morale", 4.0))
+	_hc_kind = "shot"
+	_damage(t, dmg, hero, false)
+	_hc_kind = ""
+	return true
+
+
+## Cięcie szablą w łuku przed bohaterem: "left" | "right" | "thrust". Trafione cięcia w rytmie
+## (okno combo_window po poprzednim) budują serię; naprzemienne strony dają premię.
+func hero_swing(side: String) -> bool:
+	if hero == null or not hero.alive() or not _hero_can_act() or _hc_swing_cd > 0.0 or _hc_stun > 0.0:
+		return false
+	if not (side in ["left", "right", "thrust"]):
+		side = "right"
+	if HeroCombat.is_ranged(_hc_weapon):
+		_hc_set_weapon("saber")
+		_hc_swing_cd = 0.0
+	var lance := _hc_weapon == "lance"
+	if lance:
+		side = "thrust"
+		_hc_couched = false
+	var sc := _hc_wcfg("saber")
+	hero_combo = HeroCombat.next_combo(hero_combo, _hc_last_swing, _hc_last_hit, sc)
+	var alternated := side != "thrust" and _hc_last_side in ["left", "right"] and side != _hc_last_side
+	var mult := HeroCombat.swing_mult(side, hero_combo, alternated, sc)
+	_hc_last_swing = 0.0
+	_hc_last_side = side
+	_hc_swing_cd = float(sc.get("cooldown", 0.55)) * clampf(hero.reload / maxf(float(cfg.hero.get("reload", 0.75)), 0.1), 0.6, 1.6)
+	hero.swing_t = 0.0
+	hero.cooldown = maxf(hero.cooldown, _hc_swing_cd)
+	var reach := (float(_hc_wcfg("lance").get("reach", 3.8)) if lance else float(sc.get("reach", 2.5))) + hero.radius
+	var facing := _yaw(hero_aim_dir) if hero_manual_aim and hero_aim_dir.length() > 0.01 else hero.facing
+	var max_n := int((sc.get("max_targets", {}) as Dictionary).get(side, 2))
+	var hits := []
+	for e in _collect(1 - hero.side, hero.pos, reach + 2.0):
+		if HeroCombat.in_swing_arc(hero.pos, facing, side, e.pos, reach + e.radius, sc):
+			hits.append(e)
+	var hp := hero.pos
+	hits.sort_custom(func(a, b): return a.pos.distance_squared_to(hp) < b.pos.distance_squared_to(hp))
+	var landed := 0
+	var spd := clampf(_hc_speed_ratio(), 0.0, 1.0)
+	for e in hits.slice(0, max_n):
+		var hit_p := BattleRules.hit_chance(hero.attack * mult, e.defense, c)
+		if rng.randf() < (1.0 - hit_p) * float(sc.get("parry_mult", 0.5)):
+			events.append({ "type": "miss", "unit": hero, "target": e })
+			continue
+		var att := hero.attack * mult * (1.0 + float(sc.get("speed_bonus", 0.35)) * spd)
+		if lance:
+			att = hero.attack * float(_hc_wcfg("lance").get("poke_mult", 0.6)) * mult
+		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
+		_hc_kind = "lance" if lance else "saber"
+		_damage(e, BattleRules.melee_damage(att, e.defense, 0.0, rand, c), hero, false, _is_flank(hero, e))
+		_hc_kind = ""
+		e.stagger = maxf(e.stagger, float(sc.get("stagger", 0.45)))
+		landed += 1
+	_hc_last_hit = landed > 0
+	if not _hc_last_hit:
+		hero_combo = 0
+	events.append({ "type": "swing", "unit": hero, "side": side, "hits": landed, "combo": hero_combo })
+	return true
+
+
+## Zegary walki bohatera, nabijanie i rozrzut (wołane co krok, w bitwie i w pojedynku).
+func _hc_tick(dt: float) -> void:
+	if hero == null:
+		return
+	_hc_couch_cd = maxf(0.0, _hc_couch_cd - dt)
+	_hc_shot_cd = maxf(0.0, _hc_shot_cd - dt)
+	_hc_swing_cd = maxf(0.0, _hc_swing_cd - dt)
+	_hc_stun = maxf(0.0, _hc_stun - dt)
+	_hc_last_swing += dt
+	for w in _hc_reload:
+		if float(_hc_reload[w]) > 0.0:
+			_hc_reload[w] = float(_hc_reload[w]) - dt
+			if float(_hc_reload[w]) <= 0.0:
+				_hc_reload[w] = 0.0
+				_hc_ammo[w] = int(_hc_wcfg(w).get("shots", 1))
+				events.append({ "type": "reloaded", "unit": hero, "weapon": w })
+	var sw := _hc_weapon if HeroCombat.is_ranged(_hc_weapon) else _hc_first_ranged(false)
+	if sw != "":
+		var tgt := HeroCombat.spread_target(_hc_wcfg(sw), _hc_speed_ratio(), hero.mounted, hc)
+		var rate := float(hc.get("spread_grow_per_s", 0.6)) if tgt > _hc_spread else float(hc.get("spread_shrink_per_s", 0.12))
+		_hc_spread = move_toward(_hc_spread, tgt, rate * dt)
+
+
+## Kopia w ataku: pierwszy wróg przed grotem. W cwale – potężny cios, odrzut i postrach wokół.
+func _hc_lance_tick(u: Unit) -> void:
+	if not _hc_couched or not u.mounted:
+		return
+	var lc := _hc_wcfg("lance")
+	var reach := float(lc.get("reach", 3.8)) + u.radius
+	var f := Vector2(sin(u.facing), cos(u.facing))
+	var cone := deg_to_rad(float(lc.get("cone_deg", 26.0)))
+	var best: Unit = null
+	var bd := INF
+	for e in _collect(1 - u.side, u.pos, reach + 1.5):
+		var rel: Vector2 = e.pos - u.pos
+		var d: float = rel.length() - e.radius
+		if d <= reach and d < bd and absf(f.angle_to(rel)) <= cone * 0.5:
+			bd = d
+			best = e
+	if best == null:
+		return
+	var r := HeroCombat.lance_hit(u.attack, _hc_speed_ratio(), lc)
+	_hc_couched = false
+	_hc_couch_cd = float(lc.get("recouch_s", 1.2))
+	u.swing_t = 0.0
+	_hc_kind = "lance"
+	_damage(best, float(r.damage) * rng.randf_range(0.9, 1.1), u, bool(r.impact))
+	_hc_kind = ""
+	if bool(r.impact):
+		var away: Vector2 = (best.pos - u.pos).normalized()
+		best.pos += (f * 0.6 + away * 0.4).normalized() * float(r.knockback)
+		best.vel = Vector2.ZERO
+		best.stagger = float(r.stagger)
+		best.morale -= float(r.morale)
+		for o in _collect(best.side, best.pos, float(lc.get("splash_radius", 2.2))):
+			if o != best:
+				o.morale -= float(lc.get("splash_morale", 10.0))
+				o.stagger = maxf(o.stagger, 0.4)
+		u.vel *= 0.8
+		events.append({ "type": "impact", "unit": best, "lance": true })
+	if rng.randf() < HeroCombat.lance_break_chance(lc, best.mounted, bool(r.impact)):
+		_hc_loadout.erase("lance")
+		_hc_set_weapon("saber")
+		events.append({ "type": "lance_broke", "unit": u })
+		var bus := _bus()
+		if bus:
+			bus.hero_lance_broke.emit()
+
+
+## Obrażenia zadane bohaterowi: część bierze koń; w pojedynku bohater nie ginie (poddaje się).
+func _hc_hero_damage(dmg: float) -> float:
+	var parts := HeroCombat.split_damage(dmg, hero.mounted, hero_horse_hp, hc)
+	if parts.y > 0.0:
+		hero_horse_hp -= parts.y
+		if hero_horse_hp <= 0.0:
+			_hc_unhorse()
+	var d := parts.x
+	if phase == "duel":
+		d = minf(d, maxf(0.0, hero.hp - 1.0))
+	var bus := _bus()
+	if bus:
+		bus.hero_hurt.emit(dmg)
+	return d
+
+
+## Koń pada: bohater walczy pieszo – wolniej, bez kopii i szarży.
+func _hc_unhorse() -> void:
+	var hs: Dictionary = hc.get("horse", {})
+	hero_horse_hp = 0.0
+	hero.mounted = false
+	hero.speed *= float(hs.get("foot_speed_mult", 0.5))
+	hero.defense *= float(hs.get("foot_defense_mult", 0.9))
+	hero.radius = float(c.radius_foot)
+	hero.vel = Vector2.ZERO
+	hero_charge_t = 0.0
+	_hc_couched = false
+	_hc_loadout.erase("lance")
+	if _hc_weapon == "lance":
+		_hc_set_weapon("saber")
+	_hc_stun = float(hs.get("unhorse_stun", 1.2))
+	hero.hp = maxf(1.0, hero.hp - float(hs.get("unhorse_damage", 10.0)))
+	events.append({ "type": "unhorsed", "unit": hero })
+	var bus := _bus()
+	if bus:
+		bus.hero_unhorsed.emit()
+
+
+func _hc_emit_hit(t: Unit, dmg: float, charge: bool) -> void:
+	var bus := _bus()
+	if bus == null:
+		return
+	var kind := _hc_kind
+	if kind == "":
+		kind = "trample" if charge and hero_charge_t > 0.0 else ("lance" if _hc_weapon == "lance" else "saber")
+	bus.hero_hit.emit(Vector3(t.pos.x, 1.3 if not t.mounted else 2.0, t.pos.y), dmg, t.hp <= 0.0, kind)
+
+
+# --- pojedynek ---
+
+## Wołać zaraz po setup (przed zbudowaniem widoku): gdy dowódca wroga wyzywa bohatera,
+## tworzy czempiona (ukrytego do czasu pojedynku) i zwraca true – UI pyta: accept_duel()/decline_duel().
+func prepare_duel(lord: Dictionary, unit_db: Dictionary, faction := "") -> bool:
+	if hero == null or lord.is_empty() or duel_champion != null:
+		return false
+	var dc: Dictionary = cfg.get("duel", {})
+	if not HeroCombat.duel_offered(lord, dc, rng.randf()):
+		return false
+	var fac := str(lord.get("faction", faction))
+	var uids: Dictionary = dc.get("champion_uid", {})
+	var uid := str(uids.get(fac, uids.get("default", "")))
+	var base: Dictionary = unit_db.get(uid, {})
+	if base.is_empty():
+		return false
+	var st := HeroCombat.champion_stats(base, lord, dc)
+	var ch := _new_unit(ENEMY, uid, st, 100.0)
+	ch.name = str(st.name)
+	ch.is_companion = true      # poza licznikami strat i łupem
+	ch.ranged = false
+	ch.state = "fled"           # niewidoczny, dopóki nie stanie do pojedynku
+	duel_champion = ch
+	duel_lord = lord
+	return true
+
+
+func duel_pending() -> bool:
+	return duel_champion != null and duel_result == ""
+
+
+## Pojedynek przed szykami: faza "duel" zamraża resztę pola, walczą tylko bohater i dowódca.
+func accept_duel() -> bool:
+	if not duel_pending() or hero == null or not hero.alive() or phase == "duel":
+		return false
+	var gap := float((cfg.get("duel", {}) as Dictionary).get("gap", 30.0))
+	_duel_prev_phase = phase
+	phase = "duel"
+	_duel_t = 0.0
+	hero.pos = Vector2(0, gap * 0.5)
+	hero.facing = PI
+	hero.vel = Vector2.ZERO
+	hero_input = Vector2.ZERO
+	var ch := duel_champion
+	ch.state = "fight"
+	ch.hp = ch.max_hp
+	ch.pos = Vector2(0, -gap * 0.5)
+	ch.facing = 0.0
+	ch.vel = Vector2.ZERO
+	ch.cooldown = 1.0
+	events.append({ "type": "duel_start", "unit": ch })
+	var bus := _bus()
+	if bus:
+		bus.duel_started.emit(ch.name)
+	return true
+
+
+## Odmowa: lekki wstyd po naszej stronie, otucha u wroga.
+func decline_duel() -> void:
+	if not duel_pending():
+		return
+	duel_result = "declined"
+	_duel_apply_morale(HeroCombat.duel_morale("declined", cfg.get("duel", {})))
+
+
+func _duel_step(dt: float) -> void:
+	var ch := duel_champion
+	_duel_t += dt
+	hero_charge_t = maxf(0.0, hero_charge_t - dt)
+	hero_charge_cd = maxf(0.0, hero_charge_cd - dt)
+	hero_pistol_cd = maxf(0.0, hero_pistol_cd - dt)
+	hero_power_cd = maxf(0.0, hero_power_cd - dt)
+	for u in [hero, ch]:
+		u.swing_t += dt
+		u.hit_t += dt
+		u.shot_t += dt
+		u.cooldown -= dt
+	_hc_tick(dt)
+	_build_grid()
+	_move(hero, _hero_think(hero, dt), dt)
+	if ch.alive():
+		_move(ch, _duel_ai(ch, dt), dt)
+	_separate()
+	var dc: Dictionary = cfg.get("duel", {})
+	var yf := float(dc.get("yield_frac", 0.25))
+	var res := ""
+	if not ch.alive() or ch.hp <= ch.max_hp * yf:
+		res = "won"
+	elif not hero.alive() or hero.hp <= hero.max_hp * yf:
+		res = "lost"
+	elif _duel_t >= float(dc.get("max_time", 90.0)):
+		res = "draw"
+	if res != "":
+		_finish_duel(res)
+
+
+## Prosty przeciwnik w pojedynku: najeżdża, tnie, krąży wokół bohatera.
+func _duel_ai(ch: Unit, dt: float) -> Vector2:
+	if ch.stagger > 0.0:
+		ch.stagger -= dt
+		return Vector2.ZERO
+	var to := hero.pos - ch.pos
+	var d := to.length()
+	if d < 0.01:
+		return Vector2.ZERO
+	var reach := ch.reach + ch.radius + hero.radius
+	ch.facing = rotate_toward(ch.facing, _yaw(to), 6.0 * dt)
+	if d <= reach:
+		if ch.cooldown <= 0.0:
+			_melee(ch, hero)
+		return Vector2(-to.y, to.x).normalized() * ch.speed * 0.3
+	return to.normalized() * ch.speed * (1.0 if d > 12.0 else 0.8)
+
+
+func _finish_duel(res: String) -> void:
+	duel_result = res
+	var ch := duel_champion
+	if ch.alive():
+		ch.state = "fled"       # wraca do swoich, w bitwie dowodzi z tyłu
+	_duel_apply_morale(HeroCombat.duel_morale(res, cfg.get("duel", {})))
+	phase = _duel_prev_phase
+	if hero.alive() and phase == "deploy":
+		_place_squad(hero_squad, Vector2(0, float(cfg.field.deploy_gap) * 0.5 + 15.0), PI)
+		hero.pos = hero_squad.pos
+		hero.facing = PI
+		hero.vel = Vector2.ZERO
+	_grid_valid = false
+	events.append({ "type": "duel_end", "result": res, "unit": ch })
+	var bus := _bus()
+	if bus:
+		bus.duel_finished.emit(res == "won")
+
+
+func _duel_apply_morale(m: Dictionary) -> void:
+	for u in units:
+		if not u.alive() or u.is_hero:
+			continue
+		var v := float(m.player if u.side == PLAYER else m.enemy)
+		u.morale += v
+		if v > 0.0:
+			u.morale_max = maxf(u.morale_max, u.morale)
+		u.morale = maxf(u.morale, 1.0)
+
+
+## Wynik pojedynku do raportu (lords: zabity/pokonany dowódca).
+func duel_summary() -> Dictionary:
+	if duel_champion == null:
+		return {}
+	return { "result": duel_result, "lord_id": str(duel_lord.get("id", "")), "lord_name": duel_champion.name,
+		"lord_killed": duel_champion.state == "dead" }
+
+
 func _cone_target(u: Unit, max_d: float, cone: float) -> Unit:
 	var f := Vector2(sin(u.facing), cos(u.facing))
 	var best: Unit = null
@@ -718,6 +1263,8 @@ func _build_grid() -> void:
 	var n := 0
 	for u in units:
 		if u.state == "dead" or u.state == "fled" or u.state == "burrowed":  # potwory: zakopany poza siatką
+			continue
+		if phase == "duel" and u != hero and u != duel_champion:   # pojedynek: reszta pola zamrożona
 			continue
 		n += 1
 		if u.radius > mr:
@@ -777,7 +1324,12 @@ func counts(side: int) -> Vector2i:
 # --- krok symulacji ---
 
 func step(dt: float) -> void:
-	if result != "" or phase != "battle":
+	if result != "":
+		return
+	if phase == "duel" and duel_champion != null and hero != null:
+		_duel_step(dt)
+		return
+	if phase != "battle":
 		return
 	time += dt
 	if not enemy_go and time >= float(cfg.enemy_ai.advance_delay):
@@ -786,6 +1338,7 @@ func step(dt: float) -> void:
 	hero_charge_cd = maxf(0.0, hero_charge_cd - dt)
 	hero_pistol_cd = maxf(0.0, hero_pistol_cd - dt)
 	hero_power_cd = maxf(0.0, hero_power_cd - dt)
+	_hc_tick(dt)
 	_reform_t -= dt
 	if _reform_t <= 0.0:
 		_reform_t = 1.0
@@ -815,6 +1368,8 @@ func step(dt: float) -> void:
 		if u.state != "flee" and u.morale > thr:
 			u.morale = minf(u.morale_max, u.morale + recover)
 	_abil.tick(self, dt)  # potwory
+	if terrain != null:
+		terrain.tick(dt)
 	for sq in squads:
 		_squad_think(sq, dt)
 	for u in units:
@@ -849,6 +1404,8 @@ func zone_at(p: Vector2) -> String:
 	for o in obstacles:
 		if o.kind == "ford" and p.distance_to(o.pos) < o.r:
 			return "ford"
+		if o.kind == "bridge" and absf(p.x - o.pos.x) < float(o.hw) and absf(p.y - o.pos.y) < o.r:
+			return "bridge"   # most: suchą nogą, pełnym krokiem
 	for o in obstacles:
 		if o.kind == "river":
 			if not o.has("bb"):
@@ -858,7 +1415,7 @@ func zone_at(p: Vector2) -> String:
 				o["bb"] = bb.grow(float(o.r))
 			if (o.bb as Rect2).has_point(p) and polyline_distance(p, o.pts) < o.r:
 				return "river"
-		elif o.kind != "hut" and o.kind != "ford" and p.distance_to(o.pos) < o.r:
+		elif o.kind != "hut" and o.kind != "ford" and o.kind != "bridge" and p.distance_to(o.pos) < o.r:
 			return o.kind
 	return ""
 
@@ -978,6 +1535,8 @@ func _enemy_ai(sq: Squad, dt: float) -> void:
 		if d < nd:
 			nd = d
 			nearest = t
+	if terrain != null and _terrain_ai(sq, targets, nearest, nd):
+		return
 	if sq.side == ENEMY and enemy_faction != "" and _faction_ai(sq, targets, nearest, nd):
 		return
 	match sq.kind:
@@ -1008,6 +1567,8 @@ func _enemy_ai(sq: Squad, dt: float) -> void:
 				prey = hero_squad
 			if prey == null:
 				prey = nearest
+			if terrain != null and terrain.any_walls:
+				prey = _cav_prey_in_open(sq, targets, prey)
 			if sq.order != "attack" or sq.target_squad == null or not sq.target_squad.is_active():
 				order_attack(sq, prey)
 
@@ -1256,6 +1817,8 @@ func _volley(sq: Squad, dt: float) -> void:
 
 func _range_of(u: Unit) -> float:
 	var r := u.reach
+	if terrain != null and terrain.has_heights():
+		return r * _height_range_mult(u)
 	if u.zone == "hill":
 		r *= float(cfg.terrain_mods.hill_range)
 	return r
@@ -1272,6 +1835,10 @@ func _hero_think(u: Unit, dt: float) -> Vector2:
 	var dir := raw.normalized() * mag if raw.length() > 0.001 else Vector2.ZERO
 	if hero_charge_t > 0.0 and dir.length() < 0.2:
 		dir = Vector2(sin(u.facing), cos(u.facing))
+	if _hc_stun > 0.0:
+		return Vector2.ZERO      # ogłuszony po upadku z konia
+	if hero_manual_aim:
+		return _hc_manual_think(u, dir, spd, dt)
 	var cone := deg_to_rad(float(h.cone_deg))
 	hero_target = _cone_target(u, float(h.auto_target_range), cone)
 	if hero_target == null:
@@ -1296,7 +1863,7 @@ func _hero_think(u: Unit, dt: float) -> Vector2:
 	# szarża: tratowanie wszystkich na drodze
 	if hero_charge_t > 0.0:
 		for e in units:
-			if e.side == PLAYER or not e.alive() or e.trampled == _charge_id:
+			if e.side == PLAYER or not e.alive() or e.trampled == _charge_id or (phase == "duel" and e != duel_champion):
 				continue
 			if e.pos.distance_to(u.pos) < u.radius + e.radius + 0.5:
 				e.trampled = _charge_id
@@ -1306,6 +1873,29 @@ func _hero_think(u: Unit, dt: float) -> Vector2:
 				e.morale -= float(cfg.charge_impact.morale)
 				_damage(e, float(h.trample_damage) * rng.randf_range(0.8, 1.2), u, true)
 				events.append({ "type": "trample", "unit": e })
+	_hc_lance_tick(u)
+	return dir * spd
+
+
+## Tryb 3D: bohater patrzy tam, gdzie celuje gracz; bez samoczynnych ciosów i celowania
+## (cięcia: hero_swing, strzał: hero_fire_aimed, kopia: hero_couch_lance). Szarża dalej tratuje.
+func _hc_manual_think(u: Unit, dir: Vector2, spd: float, dt: float) -> Vector2:
+	hero_target = null
+	if hero_aim_dir.length() > 0.01:
+		var tr := float(hc.get("manual_turn_rate", 14.0)) * (float(hc.get("couched_turn_mult", 0.45)) if _hc_couched else 1.0)
+		u.facing = rotate_toward(u.facing, _yaw(hero_aim_dir), tr * dt)
+	if hero_charge_t > 0.0:
+		var h: Dictionary = hero_cfg
+		for e in _collect(1 - u.side, u.pos, u.radius + 1.5):
+			if e.trampled == _charge_id or e.pos.distance_to(u.pos) >= u.radius + e.radius + 0.5:
+				continue
+			e.trampled = _charge_id
+			e.pos += (e.pos - u.pos).normalized() * float(h.trample_knockback)
+			e.stagger = float(cfg.charge_impact.stagger)
+			e.morale -= float(cfg.charge_impact.morale)
+			_damage(e, float(h.trample_damage) * rng.randf_range(0.8, 1.2), u, true)
+			events.append({ "type": "trample", "unit": e })
+	_hc_lance_tick(u)
 	return dir * spd
 
 
@@ -1358,6 +1948,8 @@ func _think(u: Unit, dt: float) -> Vector2:
 					_melee(u, t)
 				return Vector2.ZERO
 			u.state = "move"
+			if terrain != null and terrain.any_breakable and _hack_wall(u, t):
+				return Vector2.ZERO
 			return _seek(u, t.pos, _unit_speed(u))
 	# w szyku
 	var to := slot - u.pos
@@ -1504,11 +2096,19 @@ func _flee(u: Unit) -> Vector2:
 	var threat := _nearest_enemy(u, 6.0)
 	if threat:
 		away = (away + (u.pos - threat.pos).normalized()).normalized()
+	if terrain != null and terrain.any_walls:
+		var wp := terrain.steer(u.id, u.pos, u.pos + away * 15.0, u.mounted, u.side, time)
+		away = (wp - u.pos).normalized() if wp.distance_to(u.pos) > 0.1 else away
 	u.facing = _yaw(away)
 	return away * u.speed * _terrain_speed(u) * 1.05
 
 
 func _seek(u: Unit, p: Vector2, spd: float) -> Vector2:
+	if terrain != null and terrain.any_walls:
+		var wp := terrain.steer(u.id, u.pos, p, u.mounted, u.side, time)
+		if wp != p:
+			p = wp
+			spd = maxf(spd, _unit_speed(u) * 0.8)   # obchodząc mur, nie wlecze się krokiem szyku
 	var to := p - u.pos
 	if to.length() < 0.001:
 		return Vector2.ZERO
@@ -1530,7 +2130,14 @@ func _move(u: Unit, desired: Vector2, dt: float) -> void:
 	if u.is_hero:
 		accel = u.speed * 9.0
 	u.vel = u.vel.move_toward(desired, accel * dt)
+	var old := u.pos
 	u.pos += u.vel * dt
+	if terrain != null and terrain.any_walls:
+		u.pos = terrain.collide(u.id, u.side, old, u.pos, u.radius, u.mounted, time)
+		if terrain.hit_n != Vector2.ZERO and u.vel.dot(terrain.hit_n) < 0.0:
+			u.vel = u.vel.slide(terrain.hit_n)   # ślizga się wzdłuż muru
+		if terrain.slow < 1.0:
+			u.vel = u.vel.limit_length(u.speed * terrain.slow)   # płot, żywopłot, szaniec
 	if u.vel.length() > 0.3:
 		u.walk += u.vel.length() * dt * (1.6 if u.mounted else 3.2)
 		if u.state != "fight" and not u.is_hero:
@@ -1617,7 +2224,12 @@ func _melee(u: Unit, t: Unit) -> void:
 	var flank := _is_flank(u, t)
 	if flank:
 		mult *= float(cfg.flank.damage_mult)
-	if u.zone == "hill" and t.zone != "hill":
+	if terrain != null:
+		var tm := _terrain_melee(u, t)
+		mult *= tm.x
+		charge *= tm.y
+		def_mult *= tm.z
+	elif u.zone == "hill" and t.zone != "hill":
 		mult *= float(cfg.terrain_mods.hill_damage)
 	if t.zone == "river":
 		mult *= float(cfg.terrain_mods.get("river_damage_taken", 1.35))
@@ -1664,12 +2276,17 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 	events.append({ "type": "shot", "unit": u, "from": u.pos, "to": to, "hit": hit, "volley": volley })
 	if hit:
 		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
-		_damage(t, BattleRules.ranged_damage(attack, t.defense * _abil.def_mult(u), rand, c), u, false)
+		var tmul := _terrain_ranged(u.pos, t.pos) if terrain != null else 1.0
+		_damage(t, BattleRules.ranged_damage(attack, t.defense * _abil.def_mult(u), rand, c) * tmul, u, false)
 	_abil.after_shot(self, u, t, to, hit)  # potwory
 
 
 func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> void:
+	if t == hero and hero != null:
+		dmg = _hc_hero_damage(dmg)   # koń bierze część ciosu; w pojedynku bohater się poddaje, nie ginie
 	t.hp -= dmg
+	if src == hero and hero != null and t != hero and (t.side != hero.side or _hc_kind == "shot"):
+		_hc_emit_hit(t, dmg, charge)
 	t.hit_t = 0.0
 	var m: Dictionary = cfg.morale
 	t.morale -= float(m.hit_taken) * (float(cfg.flank.morale_mult) if flank else 1.0)
@@ -1762,8 +2379,222 @@ func summary() -> Dictionary:
 				enemy_defeated[u.uid] = int(enemy_defeated.get(u.uid, 0)) + 1
 	return { "won": won, "hero_down": hero != null and not hero.alive(), "player_fallen": player_fallen,
 		"enemy_fallen": enemy_fallen, "enemy_defeated": enemy_defeated, "time": time,
-		"hero_kills": hero.kills if hero else 0, "companions_down": companions_down }
+		"hero_kills": hero.kills if hero else 0, "companions_down": companions_down, "duel": duel_summary(),
+		"hero_unhorsed": hero != null and hero_horse_max > 0.0 and hero_horse_hp <= 0.0 }
 
 
 static func _yaw(v: Vector2) -> float:
 	return atan2(v.x, v.y)
+
+
+# --- teren: mury, osłony, wzniesienia (BattleTerrain) ---
+
+## Mury, płoty, wozy taboru itd. (kontrakt w BattleTerrain). Wołać zaraz po setup();
+## ponowne wołanie podmienia cały zestaw (np. mury miasta przy oblężeniu).
+func set_walls(p_walls: Array) -> void:
+	walls = p_walls
+	_ensure_terrain()
+	terrain.set_walls(walls)
+	terrain.build_spots(obstacles)
+
+
+func _ensure_terrain() -> void:
+	if terrain == null:
+		terrain = BattleTerrain.new(cfg.get("walls", {}), cfg.get("high_ground", {}))
+
+
+## Rzeźba pola (Callable(Vector2) -> float, zwykle BattleField.height_at): przewaga wzniesień.
+func set_heights(fn: Callable) -> void:
+	_ensure_terrain()
+	terrain.bake_heights(fn, half_w, half_d, float(cfg.get("high_ground", {}).get("grid", 2.0)))
+	terrain.build_spots(obstacles)
+
+
+## Wysokość terenu w punkcie (0, gdy pole płaskie).
+func ground_height(p: Vector2) -> float:
+	return terrain.height(p) if terrain != null else 0.0
+
+
+## Przejście przez mur (drabina): żołnierze strony `side` przechodzą tu z szybkością rate_per_s.
+func add_crossing(pos: Vector2, rate_per_s: float, side: int) -> void:
+	_ensure_terrain()
+	terrain.add_crossing(pos, rate_per_s, side)
+
+
+## Rani bramę/wóz o danym id; true, gdy właśnie padł.
+func damage_wall(id: int, dmg: float) -> bool:
+	if terrain == null:
+		return false
+	var i := terrain.index_of(id)
+	if i < 0 or not terrain.damage(i, dmg):
+		return false
+	events.append({ "type": "wall_broken", "wall": walls[i] })
+	return true
+
+
+## Odcinek zniszczony z zewnątrz (taran, reguły oblężenia): przestaje zatrzymywać.
+func break_wall(id: int) -> void:
+	if terrain == null:
+		return
+	var i := terrain.index_of(id)
+	if i < 0:
+		return
+	var w: Dictionary = walls[i]
+	var emitted: bool = w.get("_ev", false)
+	w["broken"] = true
+	w["_ev"] = true
+	terrain.rebuild()
+	if not emitted:
+		events.append({ "type": "wall_broken", "wall": w })
+
+
+func _height_range_mult(u: Unit) -> float:
+	var hgc: Dictionary = cfg.get("high_ground", {})
+	var up := terrain.height(u.pos) - float(hgc.get("range_base_h", 0.6))
+	return 1.0 + clampf(up * float(hgc.get("range_per_m", 0.04)), 0.0, float(hgc.get("range_max", 0.3)))
+
+
+## Mnożnik obrażeń strzału: wyżej stojący strzelec bije mocniej, mur przy celu osłania.
+func _terrain_ranged(from: Vector2, to: Vector2) -> float:
+	var m := 1.0
+	if terrain.has_heights():
+		m *= BattleTerrain.height_bonus(terrain.height(from) - terrain.height(to), cfg.get("high_ground", {}))
+	if terrain.any_walls:
+		m *= 1.0 - terrain.cover_at(from, to)
+	return m
+
+
+## Teren w walce wręcz: x = obrażenia (wysokość), y = impet szarży (pod górę i przez mur
+## słabnie), z = obrona celu (stoi za murem/płotem).
+func _terrain_melee(u: Unit, t: Unit) -> Vector3:
+	var out := Vector3(1, 1, 1)
+	var hgc: Dictionary = cfg.get("high_ground", {})
+	if terrain.has_heights():
+		var dh := terrain.height(u.pos) - terrain.height(t.pos)
+		out.x = BattleTerrain.height_bonus(dh, hgc)
+		if dh < -float(hgc.get("uphill_min_dh", 0.5)):
+			out.y = maxf(float(hgc.get("uphill_impact_min", 0.4)), 1.0 + dh * float(hgc.get("uphill_impact_per_m", 0.1)))
+	if terrain.any_walls:
+		var k := terrain.wall_between(u.pos, t.pos)
+		if not k.is_empty():
+			out.z = float(k.get("melee_def", 1.3))
+			out.y *= float(k.get("charge_mult", 0.0))
+	return out
+
+
+## Żołnierz pod wozem/bramą wroga, za którą stoi jego cel, rąbie przeszkodę.
+func _hack_wall(u: Unit, t: Unit) -> bool:
+	if u.ranged or u.is_hero:
+		return false
+	var i := terrain.breakable_in_reach(u.pos, t.pos, _reach(u) + 0.5, u.side)
+	if i < 0:
+		return false
+	u.state = "fight"
+	var w: Dictionary = walls[i]
+	var mid: Vector2 = (w.a + w.b) * 0.5
+	u.facing = _yaw(mid - u.pos)
+	if u.cooldown <= 0.0:
+		u.cooldown = u.reload * rng.randf_range(0.85, 1.15)
+		u.swing_t = 0.0
+		var dmg := u.attack * float(cfg.get("walls", {}).get("hit_mult", 1.0)) * rng.randf_range(0.8, 1.2)
+		if terrain.damage(i, dmg):
+			w["_ev"] = true
+			events.append({ "type": "wall_broken", "wall": w })
+	return true
+
+
+## Taktyka terenu (wróg i oddziały z samodzielnym dowódcą): obrońcy zostają za murem,
+## strzelcy zajmują wzgórza i miejsca za osłoną. true = oddział dostał rozkaz.
+func _terrain_ai(sq: Squad, targets: Array, nearest: Squad, nd: float) -> bool:
+	var wc: Dictionary = cfg.get("walls", {})
+	var ctr := sq.center()
+	var tc := nearest.center()
+	var dir := tc - ctr
+	if sq.kind != "cav" and sq.kind != "hero" and terrain.any_walls and time < float(wc.get("defend_timeout", 80.0)) and dir.length() > 0.1:
+		var reach := _max_reach(sq)
+		var hd := minf(float(wc.get("hold_dist", 7.0)), dir.length())
+		if terrain.cover_line(ctr, ctr + dir.normalized() * hd) >= float(wc.get("hold_min_cover", 0.3)) and (sq.kind != "ranged" or nd <= reach * 1.05):
+			if sq.order != "hold":
+				order_hold(sq)
+			sq.target_facing = _yaw(dir)
+			return true
+	if sq.kind == "ranged" and not _is_horse_archer(sq) and nd > 8.0 and not terrain.spots.is_empty():
+		var rmax := _max_reach(sq) * 0.95
+		var rmin := float(wc.get("spot_min_enemy", 10.0))
+		var cur = _spot_of.get(sq.id)
+		if cur != null and (cur.distance_to(tc) > rmax or cur.distance_to(tc) < rmin):
+			cur = null
+		if cur == null:
+			var s := terrain.best_spot(ctr, tc, rmin, rmax)
+			if s.is_empty():
+				_spot_of.erase(sq.id)
+				return false
+			cur = s.pos
+			_spot_of[sq.id] = cur
+		if ctr.distance_to(cur) > 2.5:
+			order_move(sq, cur)
+		else:
+			if sq.order != "hold":
+				order_hold(sq)
+			sq.target_facing = _yaw(dir)
+		return true
+	return false
+
+
+var _spot_of := {}    # id oddziału strzelców -> zajęte stanowisko (Vector2)
+
+
+## Jazda nie szarżuje w płoty ani mury: woli cel na otwartym polu.
+func _cav_prey_in_open(sq: Squad, targets: Array, prey: Squad) -> Squad:
+	var ctr := sq.center()
+	if terrain.first_block(ctr, prey.center(), true, true) < 0:
+		return prey
+	var best: Squad = null
+	var bd := INF
+	for t in targets:
+		var d: float = ctr.distance_to(t.center()) - (15.0 if t.kind == "ranged" else 0.0)
+		if d < bd and terrain.first_block(ctr, t.center(), true, true) < 0:
+			bd = d
+			best = t
+	return best if best != null else prey
+
+
+## Rozkaz z HUD: oddział zajmuje najbliższe wzgórze (true, gdy jest dokąd iść).
+func order_take_high_ground(sq: Squad) -> bool:
+	if terrain == null or sq.kind == "hero":
+		return false
+	var best := Vector2.INF
+	var bs := -INF
+	var ctr := sq.center()
+	for s in terrain.spots:
+		if float(s.cover) > 0.0:
+			continue
+		var sc: float = float(s.h) * 4.0 - ctr.distance_to(s.pos)
+		if sc > bs:
+			bs = sc
+			best = s.pos
+	if best == Vector2.INF:
+		return false
+	order_move(sq, best)
+	return true
+
+
+## Rozkaz z HUD: oddział staje za najbliższą osłoną od strony wroga.
+func order_take_cover(sq: Squad) -> bool:
+	if terrain == null or sq.kind == "hero" or not terrain.any_walls:
+		return false
+	var ctr := sq.center()
+	var ec := _enemy_center(sq.side)
+	var best := Vector2.INF
+	var bd := INF
+	for s in terrain.spots:
+		if float(s.cover) <= 0.0 or (s.n as Vector2).dot(ec - s.pos) > 0.0:
+			continue
+		var d := ctr.distance_to(s.pos)
+		if d < bd:
+			bd = d
+			best = s.pos
+	if best == Vector2.INF:
+		return false
+	order_move(sq, best)
+	return true
