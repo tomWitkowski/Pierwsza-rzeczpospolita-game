@@ -39,6 +39,23 @@ static func can_besiege(loc: Dictionary, owner: String, hostile: bool, c := {}) 
 	return hostile and owner != "pomiot" and loc.get("type", "") in s.get("target_types", ["town", "city", "fort"])
 
 
+## Wpis twierdzy (data/sieges.json -> fortresses) dla miejsca albo {}.
+static func fortress(loc_id: String, c := {}) -> Dictionary:
+	if loc_id == "":
+		return {}
+	var s: Dictionary = c if not c.is_empty() else cfg()
+	return s.get("fortresses", {}).get(loc_id, {})
+
+
+## Poziom obrony 0 (zwykłe miejsce) .. 3: z wpisu twierdzy, do menu miasta.
+static func defence_level(loc_id: String, c := {}) -> int:
+	return int(fortress(loc_id, c).get("level", 0))
+
+
+static func defence_title(loc_id: String, c := {}) -> String:
+	return String(fortress(loc_id, c).get("title", ""))
+
+
 static func walls_of(loc_type: String, c := {}) -> String:
 	var s: Dictionary = c if not c.is_empty() else cfg()
 	return String(s.get("garrison", {}).get(loc_type, {}).get("walls", "palisade"))
@@ -46,7 +63,8 @@ static func walls_of(loc_type: String, c := {}) -> String:
 
 ## Nowy obóz oblężniczy: załoga i jej zapasy wg typu miejsca.
 static func start(loc_id: String, loc_type: String, owner: String, day: int, c: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var g: Dictionary = c.get("garrison", {}).get(loc_type, c.get("garrison", {}).get("town", {}))
+	var g: Dictionary = c.get("garrison", {}).get(loc_type, c.get("garrison", {}).get("town", {})).duplicate()
+	g.merge(fortress(loc_id, c), true)     # twierdze: własna załoga i zapasy
 	var sz: Array = g.get("size", [30, 50])
 	var n := rng.randi_range(int(sz[0]), int(sz[1]))
 	return { "loc": loc_id, "type": loc_type, "owner": owner, "day": day, "days": 0,
@@ -55,9 +73,12 @@ static func start(loc_id: String, loc_type: String, owner: String, day: int, c: 
 
 
 ## Skład załogi z liczby ludzi (największe reszty, żeby suma się zgadzała).
-static func garrison_units(n: int, faction: String, c: Dictionary) -> Dictionary:
+static func garrison_units(n: int, faction: String, c: Dictionary, loc_id := "") -> Dictionary:
 	var gu: Dictionary = c.get("garrison_units", {})
 	var w: Dictionary = gu.get(faction, gu.get("default", {}))
+	var fw: Dictionary = fortress(loc_id, c).get("units", {}).get(faction, {})
+	if not fw.is_empty():
+		w = fw
 	var total := 0.0
 	for k in w:
 		total += float(w[k])
@@ -531,7 +552,7 @@ static func assault(gs) -> void:
 	var owner := String(st.owner)
 	gs.advance_time(float(cfg().get("camp", {}).get("assault_hours", 3)))
 	gs.pending_battle = { "source": "map", "enemy_id": -1, "enemy_name": "Załoga: %s" % loc.get("name", ""),
-		"enemy_faction": owner, "enemy_units": garrison_units(int(st.garrison), owner, cfg()), "terrain": "siege",
+		"enemy_faction": owner, "enemy_units": garrison_units(int(st.garrison), owner, cfg(), String(st.loc)), "terrain": "siege",
 		"siege": { "loc_id": String(st.loc), "attacker": "player", "walls": walls_of(String(st.type)), "garrison": int(st.garrison),
 			"type": String(st.type), "food": float(st.food) } }
 

@@ -91,6 +91,9 @@ func _page_home() -> void:
 	var loc := _loc()
 	header(_kicker(), loc.get("name", "?"), 60)
 	text(BLURBS.get(loc.get("type", ""), ""), 23)
+	var fort_title := SiegeRules.defence_title(location_id)
+	if fort_title != "":
+		text("%s · poziom obrony %d/3" % [fort_title, SiegeRules.defence_level(location_id)], 22, Color("e0b060"))
 	text(_status_line(), 22, UiTheme.GOLD)
 
 	var pool := GameState.recruit_pool(location_id)

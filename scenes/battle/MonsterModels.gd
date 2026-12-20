@@ -8,7 +8,9 @@ extends RefCounted
 ## 20 ciało, 19 blask (worek, końcówki macek), 18 oczy, 17 pancerz (sztywny),
 ## 16 wiertło (obraca się), 1..9 macka (numer segmentu od korzenia do końca).
 
-const IDS := ["larwa", "zebacz", "plwacz", "mackowiec", "drazyciel", "matka"]
+const IDS := ["larwa", "zebacz", "plwacz", "mackowiec", "drazyciel", "matka", "larwa_kwasna", "larwa_skoczek", "larwa_pancerna", "pozeracz", "kolos"]
+## Małe larwy (skalowane w pozie, by były czytelne z kamery).
+const SMALL := ["larwa", "larwa_kwasna", "larwa_skoczek", "larwa_pancerna"]
 
 const MAIN := Color("6b3a7a")
 const SECOND := Color("9bd13a")
@@ -32,11 +34,16 @@ const PARAMS := {
 	"mackowiec": { "k": 1.5, "amp": 0.5, "lift": 0.16, "head_z": 2.3, "len": 5.6, "sway": 1.3, "glow": Color("9bff4a") },
 	"drazyciel": { "k": 3.0, "amp": 0.07, "lift": 0.05, "head_z": 1.0, "len": 3.0, "sway": 0.5, "glow": Color("ff9a3c") },
 	"matka": { "k": 1.0, "amp": 0.2, "lift": 0.1, "head_z": 2.4, "len": 7.0, "sway": 1.6, "glow": Color("8dff50") },
+	"larwa_kwasna": { "k": 7.0, "amp": 0.1, "lift": 0.03, "head_z": 0.45, "len": 0.9, "sway": 0.6, "glow": Color("d6ff2a") },
+	"larwa_skoczek": { "k": 7.0, "amp": 0.06, "lift": 0.03, "head_z": 0.45, "len": 0.9, "sway": 0.6, "glow": Color("b6f04a") },
+	"larwa_pancerna": { "k": 7.0, "amp": 0.04, "lift": 0.02, "head_z": 0.45, "len": 0.9, "sway": 0.4, "glow": Color("b6f04a") },
+	"pozeracz": { "k": 1.3, "amp": 0.3, "lift": 0.12, "head_z": 3.4, "len": 9.0, "sway": 1.2, "glow": Color("ffb03c") },
+	"kolos": { "k": 0.7, "amp": 0.35, "lift": 0.15, "head_z": 7.0, "len": 16.0, "sway": 1.8, "glow": Color("8dff50") },
 }
 
 ## Wysokość paska HP nad potworem i skala cienia (względem postaci piesze go).
-const BAR_HEIGHT := { "larwa": 0.8, "zebacz": 3.3, "plwacz": 2.7, "mackowiec": 3.4, "drazyciel": 2.4, "matka": 7.4 }
-const SHADOW := { "larwa": 0.8, "zebacz": 2.0, "plwacz": 1.6, "mackowiec": 3.4, "drazyciel": 2.6, "matka": 6.0 }
+const BAR_HEIGHT := { "larwa": 0.8, "zebacz": 3.3, "plwacz": 2.7, "mackowiec": 3.4, "drazyciel": 2.4, "matka": 7.4, "larwa_kwasna": 0.8, "larwa_skoczek": 0.9, "larwa_pancerna": 0.8, "pozeracz": 6.2, "kolos": 15.5 }
+const SHADOW := { "larwa": 0.8, "zebacz": 2.0, "plwacz": 1.6, "mackowiec": 3.4, "drazyciel": 2.6, "matka": 6.0, "larwa_kwasna": 0.8, "larwa_skoczek": 0.8, "larwa_pancerna": 0.9, "pozeracz": 5.0, "kolos": 11.0 }
 ## Jak głęboko pod ziemią siedzi zakopany potwór (m).
 const BURY_DEPTH := 2.4
 
@@ -100,6 +107,13 @@ static func pose(u, ground: Vector3) -> Transform3D:
 	if u.state == "burrowed":
 		pos.y -= BURY_DEPTH
 		return Transform3D(basis, pos)
+	var leap_k := 1.0
+	if u.ab.has("leap_t") and float(u.ab.leap_t) < 0.55:
+		# skok: ciało leci łukiem od miejsca startu do celu
+		leap_k = float(u.ab.leap_t) / 0.55
+		var lf: Vector2 = u.ab.leap_from
+		pos += Vector3(lf.x - u.pos.x, 0.0, lf.y - u.pos.y) * (1.0 - leap_k)
+		pos.y += sin(leap_k * PI) * 3.0
 	var emerge: float = float(u.ab.get("emerge_t", 9.0))
 	if emerge < 0.7:
 		pos.y -= BURY_DEPTH * pow(1.0 - emerge / 0.7, 2.0)
@@ -109,7 +123,7 @@ static func pose(u, ground: Vector3) -> Transform3D:
 	if u.swing_t < 0.45:
 		var k: float = u.swing_t / 0.45
 		var s: float = sin(k * PI)
-		var lunge := 0.9 if u.uid == "mackowiec" else (1.4 if u.uid == "matka" else 0.55)
+		var lunge := 0.9 if u.uid == "mackowiec" else (1.4 if u.uid == "matka" else (2.4 if u.uid == "kolos" else (1.6 if u.uid == "pozeracz" else 0.55)))
 		pos += Vector3(fwd.x, 0, fwd.y) * s * lunge
 		pitch += s * (0.2 if u.uid == "drazyciel" else 0.38)
 	if u.shot_t < 0.5:
@@ -121,7 +135,7 @@ static func pose(u, ground: Vector3) -> Transform3D:
 	if u.hit_t < 0.18:
 		pitch -= 0.15 * (1.0 - u.hit_t / 0.18)
 	basis = basis * Basis(Vector3.RIGHT, pitch)
-	if u.uid == "larwa":
+	if u.uid in SMALL:
 		basis = basis.scaled(Vector3.ONE * 1.4)  # drobne larwy muszą być czytelne z kamery
 	return Transform3D(basis, pos)
 
@@ -139,6 +153,11 @@ static func body(uid: String, _mounted := false, _main := Color.WHITE, _second :
 		"mackowiec": _mackowiec(b)
 		"drazyciel": _drazyciel(b)
 		"matka": _matka(b)
+		"larwa_kwasna": _larwa_kwasna(b)
+		"larwa_skoczek": _larwa_skoczek(b)
+		"larwa_pancerna": _larwa_pancerna(b)
+		"pozeracz": _pozeracz(b)
+		"kolos": _kolos(b)
 		_: _zebacz(b)
 	var mesh := b.commit()
 	_cache[uid] = mesh
@@ -433,3 +452,90 @@ static func _matka(b: MeshBuilder) -> void:
 		var s := 1.0 if i % 2 == 0 else -1.0
 		var z := -3.0 if i < 2 else -0.6
 		_limb(b, Vector3(s * 1.7, 1.7, z), Vector3(s * 2.9, 0.05, z + 0.3), 0.55, 0.28, dark, 3, 6, false)
+
+
+static func _larwa_kwasna(b: MeshBuilder) -> void:
+	_larwa(b)
+	# wielki, żółtozielony worek kwasu na grzbiecie
+	_ell(b, Vector3(0, 0.36, -0.05), Vector3(0.25, 0.22, 0.3), Color("c8f03a"), T_GLOW, 6)
+	_ell(b, Vector3(0.11, 0.3, -0.25), Vector3.ONE * 0.1, Color("e6ff6a"), T_GLOW, 4)
+
+
+static func _larwa_skoczek(b: MeshBuilder) -> void:
+	_larwa(b)
+	# długie, ugięte odnóża skoczne i kolce na grzbiecie
+	for s in [-1.0, 1.0]:
+		_limb(b, Vector3(s * 0.1, 0.22, -0.25), Vector3(s * 0.3, 0.42, -0.5), 0.045, 0.03, BONE, T_BODY, 4)
+		_limb(b, Vector3(s * 0.3, 0.42, -0.5), Vector3(s * 0.38, 0.0, -0.4), 0.03, 0.02, BONE, T_BODY, 4)
+		_limb(b, Vector3(s * 0.1, 0.2, 0.1), Vector3(s * 0.26, 0.05, 0.28), 0.03, 0.02, BONE, T_BODY, 4)
+	for i in 3:
+		_cone(b, Vector3(0, 0.32, -0.3 + 0.2 * i), Vector3(0, 1, -0.4), 0.035, 0.16, MAIN.lightened(0.2), T_BODY, 3)
+
+
+static func _larwa_pancerna(b: MeshBuilder) -> void:
+	_larwa(b)
+	var plate := Color("3e3150")
+	for i in 4:
+		_ell(b, Vector3(0, 0.27, -0.35 + 0.2 * i), Vector3(0.2, 0.12, 0.13), plate if i % 2 == 0 else plate.lightened(0.1), T_ARMOR, 6)
+	_ell(b, Vector3(0, 0.33, 0.35), Vector3(0.17, 0.1, 0.12), plate.lightened(0.15), T_ARMOR, 6)
+
+
+static func _pozeracz(b: MeshBuilder) -> void:
+	var dark := Color("5a2f52")
+	var belly := Color("c9a46a")
+	# ciężki tułów leżący na ziemi i podnoszona przednia część z paszczą
+	var pts := [Vector3(0, 0.7, -4.4), Vector3(0, 0.95, -3.2), Vector3(0, 1.2, -2.0), Vector3(0, 1.5, -0.8),
+		Vector3(0, 2.1, 0.2), Vector3(0, 2.9, 1.0), Vector3(0, 3.6, 1.7)]
+	var radii := [0.7, 1.0, 1.3, 1.4, 1.3, 1.2, 1.2]
+	_chain(b, pts, radii, dark, dark.lightened(0.14), T_BODY, 7, 1.3)
+	for i in range(1, 6):
+		var p: Vector3 = pts[i]
+		_ell(b, p + Vector3(0, -radii[i] * 0.4, radii[i] * 0.5), Vector3(radii[i] * 0.6, radii[i] * 0.4, radii[i] * 0.45), belly, T_BODY, 5)
+	var head: Vector3 = pts[6]
+	var dir := Vector3(0, -0.3, 1)
+	_maw(b, head + dir.normalized() * 1.0, dir, 1.05, 14, 0.5, Color("c04a6a"))
+	_eyes(b, head + Vector3(0, 1.0, 0.5), Vector3.BACK, 0.8, 0.12)
+	# żołądek: pulsujący, pomarańczowy blask pod skórą
+	_ell(b, pts[3] + Vector3(0, 0.1, 0.1), Vector3(1.3, 0.9, 1.2), Color("ff8a2c"), T_GLOW, 6)
+	for i in range(1, 6):
+		var p: Vector3 = pts[i]
+		_cone(b, p + Vector3(0, radii[i] * 0.9, -0.15), Vector3(0, 1, -0.5), 0.14, 0.55, BONE.darkened(0.1), T_BODY, 4)
+	for s in [-1.0, 1.0]:
+		_limb(b, Vector3(s * 1.1, 1.4, 0.9), Vector3(s * 2.0, 0.1, 1.9), 0.38, 0.18, dark, T_BODY, 5)
+
+
+static func _kolos(b: MeshBuilder) -> void:
+	var dark := Color("55306a")
+	var pale := Color("a58bb8")
+	var plate := Color("3e3150")
+	# gigantyczny, wzniesiony tułów (ok. 11 m), oparty na potężnych odnóżach
+	var pts := [Vector3(0, 1.8, -7.5), Vector3(0, 2.6, -5.0), Vector3(0, 3.8, -2.6), Vector3(0, 5.4, -0.8),
+		Vector3(0, 7.4, 0.6), Vector3(0, 9.0, 1.9), Vector3(0, 10.0, 3.4)]
+	var radii := [1.8, 2.5, 3.0, 3.1, 2.8, 2.4, 2.3]
+	_chain(b, pts, radii, dark, dark.lightened(0.14), T_BODY, 8, 1.3)
+	for i in range(1, 6):
+		var p: Vector3 = pts[i]
+		_ell(b, p + Vector3(0, -radii[i] * 0.3, radii[i] * 0.6), Vector3(radii[i] * 0.6, radii[i] * 0.5, radii[i] * 0.4), pale, T_BODY, 6)
+	# pancerz z płyt na grzbiecie i długie kolce
+	for i in range(1, 6):
+		var p: Vector3 = pts[i]
+		_ell(b, p + Vector3(0, radii[i] * 0.7, -0.3), Vector3(radii[i] * 0.9, radii[i] * 0.45, 0.8), plate, T_ARMOR, 6)
+		_cone(b, p + Vector3(0, radii[i] * 1.05, -0.4), Vector3(0, 1, -0.5), 0.3, 1.6 + 0.3 * (i % 2), BONE.darkened(0.1), T_ARMOR, 4)
+	var head: Vector3 = pts[6]
+	var dir := Vector3(0, -0.25, 1)
+	_maw(b, head + dir.normalized() * 2.0, dir, 1.9, 14, 0.9, Color("a8567a"))
+	_eyes(b, head + Vector3(0, 1.9, 1.0), Vector3.BACK, 1.1, 0.26, 4)
+	# worki jadowe wzdłuż boków
+	for i in 6:
+		var s := 1.0 if i % 2 == 0 else -1.0
+		_ell(b, pts[2 + i / 2] + Vector3(s * 2.9, 0.3, 0.3), Vector3(0.5, 0.7, 0.5), SECOND, T_GLOW, 5)
+	# cztery potężne filary-odnóża
+	for i in 4:
+		var s := 1.0 if i % 2 == 0 else -1.0
+		var z := -5.0 if i < 2 else -0.5
+		_limb(b, Vector3(s * 2.2, 3.4, z), Vector3(s * 3.8, 0.1, z + 0.9), 1.2, 0.6, dark, T_BODY, 6)
+		_cone(b, Vector3(s * 3.8, 0.4, z + 0.9), Vector3(s * 0.3, -1, 0.5), 0.5, 0.7, BONE, T_BODY, 4)
+	# macki wokół paszczy
+	for i in 4:
+		var s := 1.0 if i % 2 == 0 else -1.0
+		_tentacle(b, head + Vector3(s * 1.5, -0.4 - 0.5 * (i / 2), 0.8), Vector3(s * 1.0, -0.2, 0.7), Vector3(0, 0, -s), 4, 1.2, 0.4, 0.1, 0.3, dark.lightened(0.08), SECOND, 3)

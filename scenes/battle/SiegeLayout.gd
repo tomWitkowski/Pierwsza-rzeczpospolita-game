@@ -38,6 +38,9 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		pts.append(center + Vector2(rx * cos(t), ry * sin(t)))
 	var height := float(bc.get("wall_height", {}).get(kind, 3.5))
 	var thick := float(bc.get("wall_thick", {}).get(kind, 0.8))
+	var fort: Dictionary = cfg.get("fortresses", {}).get(String(siege.get("loc_id", "")), {})
+	thick *= float(fort.get("thick_mult", 1.0))
+	height *= float(fort.get("height_mult", 1.0))
 	var walls: Array = []
 	var gate_id := -1
 	var mk := func(a: Vector2, b: Vector2, is_gate: bool, hp: float) -> Dictionary:
@@ -56,7 +59,7 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 			var d := (b - a).normalized()
 			gate_pos = mid
 			mk.call(a, mid - d * gw * 0.5, false, 0.0)
-			gate_id = int(mk.call(mid - d * gw * 0.5, mid + d * gw * 0.5, true, float(bc.get("gate_hp", {}).get(kind, 1000))).id)
+			gate_id = int(mk.call(mid - d * gw * 0.5, mid + d * gw * 0.5, true, float(bc.get("gate_hp", {}).get(kind, 1000)) * float(fort.get("gate_hp_mult", 1.0))).id)
 			mk.call(mid + d * gw * 0.5, b, false, 0.0)
 		else:
 			mk.call(a, b, false, 0.0)
@@ -101,6 +104,18 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		if ok:
 			houses.append({ "pos": p, "r": hr, "kind": "hut", "rot": snappedf(atan2(center.x - p.x, center.y - p.y), PI * 0.5) + rng.randf_range(-0.15, 0.15),
 				"style": "barn" if rng.randf() < 0.25 else "hut", "siege": true })
+	# baszty: narożniki pierścienia, a w twierdzach także środki odcinków i dwie przy bramie
+	var towers: Array = []
+	for pt in pts:
+		towers.append(pt)
+	if int(fort.get("extra_towers", 0)) > 0:
+		for i in n:
+			if i != n - 1 and i % maxi(1, 3 - int(fort.get("extra_towers", 0))) == 0:
+				towers.append((pts[i] + pts[(i + 1) % n]) * 0.5)
+	if bool(fort.get("bastion", false)):
+		var gd := (pts[0] - pts[n - 1]).normalized()
+		towers.append(gate_pos - gd * (gw * 0.5 + 1.6))
+		towers.append(gate_pos + gd * (gw * 0.5 + 1.6))
 	var gap := float(bc.get("attacker_gap", 26))
 	var a_center := center + toward * (ry + gap)
 	return {
@@ -108,7 +123,7 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		"defender_zone": Rect2(center.x - rx, center.y - ry, rx * 2.0, ry * 2.0),
 		"attacker_zone": Rect2(a_center.x - rx, a_center.y - 10.0, rx * 2.0, 20.0),
 		"ring": pts, "center": center, "gate_pos": gate_pos, "gate_out": toward, "houses": houses,
-		"kind": kind, "radii": Vector2(rx, ry), "type": loc_type,
+		"kind": kind, "radii": Vector2(rx, ry), "type": loc_type, "towers": towers, "fortress": fort,
 	}
 
 
@@ -125,7 +140,7 @@ func decorate(field: BattleField, layout: Dictionary, render_walls: bool) -> voi
 				continue
 			_wall(b, w, hgt, stone)
 	# wieże w narożnikach pierścienia (kamień) albo czatownie (palisada)
-	var ring: PackedVector2Array = layout.ring
+	var ring: Array = layout.get("towers", layout.ring)
 	for i in ring.size():
 		var p: Vector2 = ring[i]
 		var y: float = hgt.call(p)

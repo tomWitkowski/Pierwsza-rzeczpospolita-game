@@ -69,6 +69,10 @@ func _wait_scene(name: String) -> bool:
 
 func _run() -> void:
 	root.add_child(load("res://tools/CampaignAutoSkip.gd").new())
+	# test pętli walki: bez obcych oddziałów, które mogłyby przechwycić podstawioną bandę
+	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
+	gs.parties_seeded = true
+	gs.map_parties = []
 	await _frames(20)
 	for round in ROUNDS:
 		var map = current_scene
@@ -85,7 +89,8 @@ func _run() -> void:
 				break
 		if spot == Vector2.INF:
 			return _fail("brak miejsca na bandę")
-		var tpl: Dictionary = root.get_node("DataDB").battle.map_parties.templates[round % 3]
+		var bands: Array = root.get_node("DataDB").battle.map_parties.templates.filter(func(t): return String(t.get("spawn_faction", "")) == "" and int(t.get("min_day", 0)) <= 1)
+		var tpl: Dictionary = bands[round % bands.size()]
 		var d := MapAI.make_party(tpl, gs.next_party_id, spot, gs.rng)
 		gs.next_party_id += 1
 		gs.map_parties.append(d)

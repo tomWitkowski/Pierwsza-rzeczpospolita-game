@@ -50,6 +50,11 @@
     "plwacz": "Obrzmiały stwór, który pluje jadem na kilkanaście kroków. Trucizna wypala skórę i zbroję, a trafieni długo jeszcze słabną. Najlepiej dopaść go, zanim się naje.",
     "mackowiec": "Wielki, szybki robak z chmurą macek, które chwytają jeźdźca razem z koniem. Rzuca się w szyk z rozpędu, jak ciężka jazda. Gdy macki się zacisną, zostaje tylko zdławiony krzyk.",
     "drazyciel": "Pancerny drążyciel wygląda jak żywa skała. Grubą, kościstą skórę przebija tylko ciężka broń. Potrafi zniknąć pod ziemią i wyskoczyć za plecami tych, którzy go zlekceważyli.",
+    "larwa_kwasna": "Larwa z nabrzmiałym, półprzezroczystym brzuchem pełnym kwasu. Gdy ją zabić, pęka i oblewa wszystkich dookoła żrącą mazią, która przeżera nawet kirys. Lepiej nie gnieść ich w ciasnym szyku.",
+    "larwa_skoczek": "Chuda larwa na długich, uzbrojonych w kolce odnóżach. Z rozbiegu przeskakuje nad szeregami i spada prosto na strzelców oraz tyły. Strzelcy bez osłony pikinierów giną jako pierwsi.",
+    "larwa_pancerna": "Larwa w kościstej skorupie, od której odbijają się kule i strzały. Idzie powoli, ale bardzo trudno ją zatrzymać z daleka. Lepiej sprawdza się na nią ciężka broń i bliski bój.",
+    "pozeracz": "Olbrzymi robal z paszczą szeroką jak brama. Chwyta żołnierza z szeregu, połyka w całości i od razu się po tym goi. Im dłużej żyje, tym trudniej go zabić, więc warto uderzyć całą siłą od razu.",
+    "kolos": "Prawdziwy kolos, wielki jak kościelna wieża, który sunie przez pole jak ruchoma ściana. Każdy jego krok tratuje i odrzuca całe oddziały. Pojawia się rzadko, ale kto go widział, nie zapomni.",
     "matka": "Matka Roju, ogromna jak wieża w Kopenhadze, pulsująca i powolna. Rani rany, rodzi nowe larwy i jednym swoim krzykiem podnosi odwagę całego roju. Mówi się, że gdy ona padnie, rój traci głowę."
   },
   "factions": {

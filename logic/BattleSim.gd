@@ -2277,7 +2277,7 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 	if hit:
 		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
 		var tmul := _terrain_ranged(u.pos, t.pos) if terrain != null else 1.0
-		_damage(t, BattleRules.ranged_damage(attack, t.defense * _abil.def_mult(u), rand, c) * tmul, u, false)
+		_damage(t, BattleRules.ranged_damage(attack, t.defense * _abil.def_mult(u), rand, c) * tmul * _abil.ranged_resist_mult(t), u, false)
 	_abil.after_shot(self, u, t, to, hit)  # potwory
 
 
@@ -2299,6 +2299,7 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> vo
 	t.target = null
 	src.kills += 1
 	events.append({ "type": "death", "unit": t, "by": src })
+	_abil.on_death(self, t, src)  # potwory
 	_death_morale(t)
 	if t.is_companion and t.squad != null and t.squad.commander == t:
 		t.squad.commander = null

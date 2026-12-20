@@ -43,31 +43,36 @@
     "launch_chance_per_day": 0.09,
     "max_armies": 2,
     "target_types": ["city", "town", "fort", "village"],
-    "templates": ["pomiot_roj", "pomiot_roj_maly"],
-    "template_weights": [2, 3]
+    "templates": ["pomiot_roj", "pomiot_roj_maly", "pomiot_roj_wielki"],
+    "template_weights": [2, 3, 1]
   },
   "templates": {
     "pomiot_roj": {
       "name": "Rój",
       "faction": "pomiot",
-      "units": { "larwa": [20, 40], "zebacz": [8, 16], "plwacz": [4, 9], "mackowiec": [1, 4], "drazyciel": [0, 2] }
+      "units": { "larwa": [20, 40], "larwa_kwasna": [3, 8], "larwa_skoczek": [2, 6], "larwa_pancerna": [2, 6], "zebacz": [8, 16], "plwacz": [4, 9], "mackowiec": [1, 4], "drazyciel": [0, 2], "pozeracz": [0, 1] }
     },
     "pomiot_roj_maly": {
       "name": "Mały rój",
       "faction": "pomiot",
-      "units": { "larwa": [14, 26], "zebacz": [4, 9], "plwacz": [2, 5], "mackowiec": [0, 2] }
+      "units": { "larwa": [14, 26], "larwa_kwasna": [1, 4], "larwa_skoczek": [0, 3], "larwa_pancerna": [0, 3], "zebacz": [4, 9], "plwacz": [2, 5], "mackowiec": [0, 2] }
+    },
+    "pomiot_roj_wielki": {
+      "name": "Wielki rój",
+      "faction": "pomiot",
+      "units": { "larwa": [24, 40], "larwa_kwasna": [4, 9], "larwa_skoczek": [3, 7], "larwa_pancerna": [3, 7], "zebacz": [10, 18], "plwacz": [5, 10], "mackowiec": [2, 4], "drazyciel": [1, 3], "pozeracz": [1, 1], "kolos": [0, 1] }
     }
   },
   "garrisons": {
     "default": {
       "name": "Załoga roju",
       "faction": "pomiot",
-      "units": { "larwa": [12, 22], "zebacz": [6, 11], "plwacz": [3, 6], "drazyciel": [1, 2] }
+      "units": { "larwa": [12, 22], "larwa_kwasna": [1, 4], "larwa_pancerna": [1, 4], "larwa_skoczek": [0, 3], "zebacz": [6, 11], "plwacz": [3, 6], "drazyciel": [1, 2], "pozeracz": [0, 1] }
     },
     "nest": {
       "name": "Strażnicy gniazda",
       "faction": "pomiot",
-      "units": { "larwa": [30, 46], "zebacz": [14, 22], "plwacz": [8, 12], "mackowiec": [4, 7], "drazyciel": [4, 6], "matka": [1, 1] }
+      "units": { "larwa": [30, 46], "zebacz": [14, 22], "plwacz": [8, 12], "mackowiec": [4, 7], "drazyciel": [4, 6], "larwa_kwasna": [6, 10], "larwa_skoczek": [5, 9], "larwa_pancerna": [5, 9], "pozeracz": [1, 1], "kolos": [1, 1], "matka": [1, 1] }
     },
     "offset": 1.8
   },

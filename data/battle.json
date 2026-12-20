@@ -68,14 +68,14 @@
     "separation_strength": 6.0
   },
   "morale": {
-    "start_base": 45,
+    "start_base": 55,
     "start_from_party_morale": 0.5,
     "enemy_start": 60,
-    "nearby_death": 9,
+    "nearby_death": 5,
     "nearby_radius": 8.0,
     "leader_death": 20,
-    "hit_taken": 1.5,
-    "recover_per_sec": 0.4,
+    "hit_taken": 1.0,
+    "recover_per_sec": 0.6,
     "flee_threshold": 0
   },
   "enemy_ai": {
@@ -170,9 +170,9 @@
     "enemy_name": "Zagon kozacki"
   },
   "map_parties": {
-    "max_parties": 12,
-    "initial_parties": 7,
-    "spawn_check_hours": 10,
+    "max_parties": 32,
+    "initial_parties": 20,
+    "spawn_check_hours": 6,
     "spawn_chance": 0.55,
     "spawn_min_player_distance": 14.0,
     "spawn_radius": [
@@ -332,6 +332,187 @@
           "larwa": [4, 9],
           "plwacz": [2, 4],
           "mackowiec": [1, 2]
+        }
+      }
+,
+      {
+        "name": "Chorągiew kwarciana",
+        "faction": "rp",
+        "weight": 3,
+        "spawn_faction": "rp",
+        "units": {
+          "pancerny": [3, 6],
+          "dragon": [2, 4],
+          "rajtar": [1, 3]
+        }
+      },
+      {
+        "name": "Husarska chorągiew",
+        "faction": "rp",
+        "weight": 4,
+        "min_day": 15,
+        "spawn_faction": "rp",
+        "units": {
+          "husarz": [3, 6],
+          "towarzysz_husarski": [0, 2],
+          "pancerny": [2, 4]
+        }
+      },
+      {
+        "name": "Orszak magnata",
+        "faction": "rp",
+        "weight": 3,
+        "min_day": 5,
+        "spawn_faction": "rp",
+        "units": {
+          "czeladz": [3, 6],
+          "pancerny": [2, 4],
+          "arkebuzer": [2, 4],
+          "piechota_wegierska": [1, 3]
+        }
+      },
+      {
+        "name": "Pospolite ruszenie",
+        "faction": "rp",
+        "weight": 2,
+        "spawn_faction": "rp",
+        "units": {
+          "czeladz": [6, 12],
+          "piechota_lanowa": [3, 6],
+          "pacholek": [1, 3]
+        }
+      },
+      {
+        "name": "Zagon jazdy kozackiej",
+        "faction": "kozacy",
+        "weight": 3,
+        "spawn_faction": "kozacy",
+        "units": {
+          "jezdziec_kozacki": [4, 8],
+          "czern": [2, 4]
+        }
+      },
+      {
+        "name": "Pułk kozacki",
+        "faction": "kozacy",
+        "weight": 2,
+        "min_day": 8,
+        "spawn_faction": "kozacy",
+        "units": {
+          "kozak_rejestrowy": [4, 8],
+          "samopalnik": [3, 6],
+          "serdiuk": [1, 3]
+        }
+      },
+      {
+        "name": "Czerń z taborem",
+        "faction": "kozacy",
+        "weight": 3,
+        "spawn_faction": "kozacy",
+        "units": {
+          "czern": [6, 12],
+          "molojec": [2, 4]
+        }
+      },
+      {
+        "name": "Wielki czambuł",
+        "faction": "tatarzy",
+        "weight": 3,
+        "spawn_faction": "tatarzy",
+        "units": {
+          "ordyniec": [6, 12],
+          "lucznik_konny": [4, 8],
+          "mirza": [0, 1]
+        }
+      },
+      {
+        "name": "Jasyr z konwojem",
+        "faction": "tatarzy",
+        "weight": 2,
+        "min_day": 3,
+        "spawn_faction": "tatarzy",
+        "units": {
+          "nogaj": [4, 8],
+          "ordyniec": [2, 5]
+        }
+      },
+      {
+        "name": "Podjazd bejów",
+        "faction": "tatarzy",
+        "weight": 2,
+        "min_day": 12,
+        "spawn_faction": "tatarzy",
+        "units": {
+          "lucznik_konny": [4, 8],
+          "bej_tatarski": [1, 1],
+          "mirza": [1, 2]
+        }
+      },
+      {
+        "name": "Strzelcy moskiewscy",
+        "faction": "moskwa",
+        "weight": 3,
+        "spawn_faction": "moskwa",
+        "units": {
+          "strzelec": [4, 8],
+          "pikinier_moskiewski": [2, 4]
+        }
+      },
+      {
+        "name": "Rajtaria carska",
+        "faction": "moskwa",
+        "weight": 2,
+        "min_day": 8,
+        "spawn_faction": "moskwa",
+        "units": {
+          "rejtar_moskiewski": [3, 6],
+          "bojar_konny": [2, 4],
+          "strzelec_carski": [1, 3]
+        }
+      },
+      {
+        "name": "Patrol pruski",
+        "faction": "prusy",
+        "weight": 3,
+        "spawn_faction": "prusy",
+        "units": {
+          "prusy_pikinier": [3, 6],
+          "prusy_muszkieter": [3, 6],
+          "prusy_rajtar": [0, 2]
+        }
+      },
+      {
+        "name": "Pruska rajtaria",
+        "faction": "prusy",
+        "weight": 2,
+        "min_day": 10,
+        "spawn_faction": "prusy",
+        "units": {
+          "prusy_rajtar": [3, 6],
+          "prusy_muszkieter": [2, 5]
+        }
+      },
+      {
+        "name": "Duński patrol północny",
+        "faction": "dania",
+        "weight": 3,
+        "spawn_faction": "dania",
+        "units": {
+          "dunski_pikinier": [3, 6],
+          "dunski_muszkieter": [2, 5],
+          "dunski_halabardnik": [1, 3]
+        }
+      },
+      {
+        "name": "Straż królewska Danii",
+        "faction": "dania",
+        "weight": 2,
+        "min_day": 12,
+        "spawn_faction": "dania",
+        "units": {
+          "dunski_gwardzista": [2, 5],
+          "dunski_rajtar": [2, 4],
+          "dunski_muszkieter": [2, 4]
         }
       }
     ],

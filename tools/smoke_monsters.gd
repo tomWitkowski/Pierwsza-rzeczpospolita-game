@@ -32,7 +32,8 @@ func _initialize() -> void:
 	var ctx: Dictionary = load("res://scenes/battle/Battle.gd").test_context()
 	ctx.enemy_name = "Pomiot"
 	ctx.enemy_faction = "pomiot"
-	ctx.enemy_units = { "larwa": 16, "zebacz": 8, "plwacz": 6, "mackowiec": 3, "drazyciel": 4, "matka": 1 }
+	ctx.enemy_units = { "larwa": 16, "zebacz": 8, "plwacz": 6, "mackowiec": 3, "drazyciel": 4, "matka": 1,
+		"larwa_kwasna": 6, "larwa_skoczek": 5, "larwa_pancerna": 5, "pozeracz": 1, "kolos": 1 }
 	ctx.terrain = "steppe"
 	root.get_node("GameState").pending_battle = ctx
 	battle = load("res://scenes/battle/Battle.tscn").instantiate()
@@ -81,8 +82,8 @@ func _run() -> void:
 ## Rząd potworów przed kamerą (symulacja stoi, kamera ustawiona ręcznie).
 func _lineup(sim) -> void:
 	battle.set_process(false)
-	var order := ["larwa", "zebacz", "plwacz", "mackowiec", "drazyciel", "matka"]
-	var xs := [-14.0, -9.0, -3.5, 3.5, 10.0, 18.0]
+	var order := ["larwa", "zebacz", "plwacz", "mackowiec", "drazyciel", "matka", "larwa_kwasna", "larwa_skoczek", "larwa_pancerna", "pozeracz", "kolos"]
+	var xs := [-14.0, -9.0, -3.5, 3.5, 10.0, 18.0, -16.0, -17.5, -19.0, 30.0, 48.0]
 	for i in order.size():
 		for u in sim.units:
 			if u.uid == order[i] and u.state in ["form", "burrowed"]:
@@ -111,4 +112,19 @@ func _lineup(sim) -> void:
 	battle.view.update(0.016)
 	await process_frame
 	await _shot("m_matka")
+	battle.camera.position = Vector3(30, 5.0, -2)
+	battle.camera.look_at(Vector3(30, 2.5, -14), Vector3.UP)
+	battle.view.update(0.016)
+	await process_frame
+	await _shot("m_pozeracz")
+	battle.camera.position = Vector3(46, 8.0, 6)
+	battle.camera.look_at(Vector3(48, 5.0, -14), Vector3.UP)
+	battle.view.update(0.016)
+	await process_frame
+	await _shot("m_kolos")
+	battle.camera.position = Vector3(-17.5, 1.6, -9)
+	battle.camera.look_at(Vector3(-17.5, 0.5, -14), Vector3.UP)
+	battle.view.update(0.016)
+	await process_frame
+	await _shot("m_larwy_nowe")
 	battle.set_process(true)

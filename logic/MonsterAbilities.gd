@@ -34,7 +34,7 @@ func init_unit(u) -> void:
 	if cf.is_empty():
 		return
 	_any = true
-	u.ab = { "cfg": cf }
+	u.ab = { "cfg": cf, "cd": float(u.id % 5) }
 	if cf.has("radius"):
 		u.radius = float(cf.radius)
 	var bu: Dictionary = cf.get("burrow", {})
@@ -46,6 +46,29 @@ func init_unit(u) -> void:
 func def_mult(u) -> float:
 	var v: Dictionary = u.ab.get("cfg", {}).get("venom", {})
 	return 1.0 - float(v.get("defense_ignore", 0.0)) if not v.is_empty() else 1.0
+
+
+## Mnożnik obrażeń od strzałów dla celu (pancerna larwa odbija część).
+func ranged_resist_mult(t) -> float:
+	if not t.ab.has("cfg"):
+		return 1.0
+	return 1.0 - float(t.ab.cfg.get("ranged_resist", 0.0))
+
+
+## Po śmierci potwora: larwa kwasowa pęka i oblewa wrogów wokół.
+func on_death(sim, t, _src) -> void:
+	if not t.ab.has("cfg"):
+		return
+	var ac: Dictionary = t.ab.cfg.get("acid_burst", {})
+	if ac.is_empty():
+		return
+	var r2 := float(ac.radius) * float(ac.radius)
+	for e in sim.units:
+		if e.side != t.side and e.alive() and e.pos.distance_squared_to(t.pos) <= r2:
+			var k := clampf(1.0 - float(e.defense) * 0.02 * (1.0 - float(ac.defense_ignore)), 0.3, 1.0)
+			e.morale -= float(ac.morale)
+			sim._damage(e, float(ac.damage) * k, t, false)
+	sim.events.append({ "type": "acid", "unit": t })
 
 
 func swarm_mult(u) -> float:
@@ -78,6 +101,8 @@ func tick(sim, dt: float) -> void:
 	for u in sim.units:
 		if u.ab.has("emerge_t"):
 			u.ab.emerge_t += d
+		if u.ab.has("leap_t"):
+			u.ab.leap_t += d
 	_poison(sim, d)
 	var mons := []
 	for u in sim.units:
@@ -87,6 +112,7 @@ func tick(sim, dt: float) -> void:
 	_regen_aura(sim, mons, d)
 	_terror(sim, mons, d)
 	_swarm(sim, mons)
+	_giants_leapers(sim, mons, d)
 
 
 func _poison(sim, d: float) -> void:
@@ -221,3 +247,102 @@ func _swarm(sim, mons: Array) -> void:
 			m.ab["swarm_mult"] = float(sw.attack_mult)
 		else:
 			m.ab.erase("swarm_mult")
+
+
+## Skok skoczka na tyły, deptanie kolosa i pożeranie pożeracza (jedna pętla, bez wyboru
+## celów, gdy czas odnowienia jeszcze nie minął).
+func _giants_leapers(sim, mons: Array, d: float) -> void:
+	for m in mons:
+		if not m.alive():
+			continue
+		var cf: Dictionary = m.ab.cfg
+		var key := "leap" if cf.has("leap") else ("stomp" if cf.has("stomp") else ("devour" if cf.has("devour") else ""))
+		if key == "":
+			continue
+		m.ab["cd"] = float(m.ab.get("cd", 0.0)) - d
+		if float(m.ab.cd) > 0.0:
+			continue
+		var fired := false
+		match key:
+			"leap": fired = _leap(sim, m, cf.leap)
+			"stomp": fired = _stomp(sim, m, cf.stomp)
+			_: fired = _devour(sim, m, cf.devour)
+		m.ab["cd"] = float(cf[key].cooldown) if fired else 0.0
+
+
+func _leap(sim, m, lp: Dictionary) -> bool:
+	if m.target != null and m.target.alive() and m.pos.distance_to(m.target.pos) < float(lp.min_range) * 0.5:
+		return false
+	var best = null
+	var best_d := 1e9
+	var lo := float(lp.min_range)
+	var hi := float(lp.max_range)
+	for e in sim.units:
+		if e.side == m.side or not e.alive() or e.is_hero:
+			continue
+		var dd: float = e.pos.distance_to(m.pos)
+		if dd < lo or dd > hi:
+			continue
+		var score := dd - (hi if (bool(lp.get("prefer_ranged", false)) and e.ranged) else 0.0)
+		if score < best_d:
+			best_d = score
+			best = e
+	if best == null:
+		return false
+	var dir: Vector2 = (m.pos - best.pos).normalized()
+	m.ab["leap_from"] = m.pos
+	m.ab["leap_t"] = 0.0
+	m.pos = best.pos + dir * (m.radius + best.radius + 0.2)
+	m.target = best
+	best.stagger = maxf(best.stagger, float(lp.stagger))
+	best.morale -= float(lp.morale)
+	sim._grid_valid = false
+	sim._damage(best, float(lp.damage), m, false)
+	sim.events.append({ "type": "leap", "unit": m })
+	return true
+
+
+func _stomp(sim, m, st: Dictionary) -> bool:
+	var hit: Array = sim._collect(1 - m.side, m.pos, float(st.radius) + m.radius)
+	if hit.is_empty():
+		return false
+	var n := 0
+	for e in hit:
+		if n >= int(st.max_targets):
+			break
+		n += 1
+		var away: Vector2 = e.pos - m.pos
+		away = away.normalized() if away.length() > 0.01 else Vector2.RIGHT
+		e.pos += away * float(st.knockback)
+		e.stagger = maxf(e.stagger, float(st.stagger))
+		e.morale -= float(st.morale)
+		sim._damage(e, float(st.damage), m, false)
+	m.swing_t = 0.0
+	sim._grid_valid = false
+	sim.events.append({ "type": "stomp", "unit": m, "hits": n })
+	return true
+
+
+func _devour(sim, m, dv: Dictionary) -> bool:
+	var reach: float = float(dv.reach) + m.radius
+	var best = null
+	var best_d := 1e9
+	for e in sim._collect(1 - m.side, m.pos, reach + 1.0):
+		if e.is_hero or e.is_companion:
+			continue
+		var dd: float = e.pos.distance_to(m.pos) - e.radius
+		if dd <= reach and dd < best_d:
+			best_d = dd
+			best = e
+	if best == null:
+		return false
+	best.hp = 0.5
+	sim._damage(best, 1.0, m, false)
+	m.hp = minf(m.max_hp, m.hp + float(dv.heal))
+	var r2 := float(dv.radius) * float(dv.radius)
+	for e in sim.units:
+		if e.side != m.side and e.alive() and e.pos.distance_squared_to(m.pos) <= r2:
+			e.morale -= float(dv.morale)
+	m.swing_t = 0.0
+	sim.events.append({ "type": "devour", "unit": m, "victim": best })
+	return true

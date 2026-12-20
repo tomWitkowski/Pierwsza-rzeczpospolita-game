@@ -40,6 +40,9 @@ func _show() -> void:
 		return
 	header("Oblężenie · dzień %d" % (int(st.days) + 1), _loc_name(), 54)
 	var walls := "kamienne mury i baszty" if SiegeRules.walls_of(String(st.type)) == "stone" else "drewniana palisada"
+	var ft := SiegeRules.defence_title(String(st.loc))
+	if ft != "":
+		text("%s: wzmocnione mury, dodatkowe baszty i wyborna załoga." % ft, 22, Color("e0b060"))
 	text("Miasto chroni %s. Wyważcie bramę taranem albo wejdźcie po drabinach i zajmijcie plac z chorągwią." % walls, 22)
 	var food := float(st.food)
 	var food_txt := "Zapasy załogi: na %d dni" % int(ceil(food)) if food > 0.0 else "Załoga głoduje!"
