@@ -613,7 +613,13 @@ func _on_command(kind: String, arg: String) -> void:
 					"hold": sim.order_hold(sq)
 					"follow": sim.order_follow(sq)
 					"charge": sim.order_charge(sq)
-			EventBus.notify.emit({ "hold": "Trzymać pozycję!", "follow": "Za mną!", "charge": "Szarża!" }[arg], "info")
+					"advance":
+						# krok naprzód w szyku: ku wrogowi o advance_dist m, potem stać (battle.json squad.advance_dist)
+						var c: Vector2 = sq.center()
+						var dir: Vector2 = sim.enemy_center_of(sq.side) - c
+						dir = dir.normalized() if dir.length() > 0.5 else Vector2(0, -1)
+						sim.order_move(sq, c + dir * float(DataDB.battle.squad.get("advance_dist", 14.0)))
+			EventBus.notify.emit({ "hold": "Trzymać pozycję!", "follow": "Za mną!", "charge": "Szarża!", "advance": "Naprzód, marsz!" }[arg], "info")
 			if arg == "charge":
 				audio.play("shout", sqs[0].center())
 			if sim.phase == "battle":

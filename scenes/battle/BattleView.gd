@@ -42,6 +42,8 @@ var _leader_flag: Node3D
 var _time := 0.0
 var _mfx: MonsterFX
 var _afx: AngelFX
+var _lod_near := UnitLod.NEAR_DIST   # zasięg siatki bliskiej: im mniej żołnierzy, tym dalej (battle.json lod)
+var _lod_t := 0.0
 var _near := PackedByteArray()       # unit.id -> 1 gdy jednostka jest w siatce bliskiej (histereza)
 var _fade := PackedFloat32Array()    # unit.id -> udział siatki bliskiej 0..1 (przenikanie LOD)
 var _vis := PackedByteArray()        # unit.id -> 1 gdy narysowana w tej klatce
@@ -409,6 +411,14 @@ func _update_units(delta: float) -> void:
 		far_p = camera.far
 	drawn_near = 0
 	drawn_far = 0
+	_lod_t -= delta
+	if _lod_t <= 0.0 and sim != null:
+		_lod_t = 1.0
+		var alive_n := 0
+		for u in sim.units:
+			if u.alive():
+				alive_n += 1
+		_lod_near = UnitLod.near_for_count(alive_n, DataDB.battle.get("lod", {}))
 	for key in _groups:
 		var g: Dictionary = _groups[key]
 		var list: Array = g.units
@@ -439,7 +449,7 @@ func _update_units(delta: float) -> void:
 			var near := true
 			var vis := true
 			if has_cam:
-				near = UnitLod.wants_near((p - cam_pos).length(), _near[id] == 1)
+				near = UnitLod.wants_near((p - cam_pos).length(), _near[id] == 1, _lod_near)
 				vis = UnitLod.in_view(inv * (p + Vector3(0, 1.2, 0)), tan_h, aspect, UnitLod.VIEW_MARGIN, UnitLod.UNIT_RADIUS, far_p)
 			_near[id] = 1 if near else 0
 			var f: float = _fade[id]

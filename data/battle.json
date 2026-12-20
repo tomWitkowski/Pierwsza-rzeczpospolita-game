@@ -1,4 +1,5 @@
 {
+  "lod": { "_comment": "Zasięg szczegółowych postaci (m od kamery) = near_base*sqrt(ref_units/żywi), w granicach min..max: mało wojska – ładnie z daleka, dużo – oszczędnie.", "near_base": 40.0, "ref_units": 120, "min": 22.0, "max": 140.0 },
   "camera": { "_comment": "Widok z góry: pan_speed/pan_limit – przesuwanie gałką, gdy bohater padł; overview_fog_mult – ile mgły zostaje przy oddalonej kamerze.", "pan_speed": 40.0, "pan_limit": 120.0, "overview_fog_mult": 0.3 },
   "version": 1,
   "_comment": "Balans bitew. Odległości w metrach pola bitwy, czasy w sekundach. Bitwa toczy się oddziałami (chorągwiami) w szykach.",
@@ -71,7 +72,7 @@
   "morale": {
     "start_base": 65,
     "start_from_party_morale": 0.5,
-    "enemy_start": 60,
+    "enemy_start": 78,
     "nearby_death": 2.5,
     "nearby_radius": 8.0,
     "leader_death": 12,
@@ -741,7 +742,7 @@
   },
   "charge_impact": {
     "knockback": 1.5,
-    "morale": 7,
+    "morale": 5,
     "stagger": 0.6
   },
   "volley": {
@@ -751,7 +752,7 @@
     "max_wait": 4.0
   },
   "squad": {
-    "rout_morale": 8,
+    "rout_morale": 8, "advance_dist": 14.0,
     "banner_death_morale": 10,
     "hold_engage_radius": 4.0,
     "self_defense_radius": 2.4,

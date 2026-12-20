@@ -19,6 +19,14 @@ const UNIT_RADIUS := 3.0
 const ANG_RANGE := 3.0
 
 
+## Zasięg siatki bliskiej zależny od liczby żołnierzy: mała potyczka – szczegółowe postacie
+## daleko, wielka bitwa – szczegół tylko blisko kamery. cfg: ref_units, near_base, min, max.
+static func near_for_count(n: int, cfg: Dictionary) -> float:
+	var base := float(cfg.get("near_base", NEAR_DIST))
+	var ref := float(cfg.get("ref_units", 120.0))
+	return clampf(base * sqrt(ref / maxf(float(n), 1.0)), float(cfg.get("min", 22.0)), float(cfg.get("max", 140.0)))
+
+
 ## Czy jednostka ma być w siatce bliskiej? Z histerezą: bliska zostaje bliską
 ## aż do near_dist + hyst, daleka wraca do bliskiej dopiero poniżej near_dist.
 static func wants_near(dist: float, was_near: bool, near_dist := NEAR_DIST, hyst := HYSTERESIS) -> bool:

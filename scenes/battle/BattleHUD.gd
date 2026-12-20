@@ -296,7 +296,7 @@ func _build_commands() -> void:
 	_cmd_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cmd_bar)
 	# na wierzchu tylko trzy rozkazy (+ ogień dla strzelców); reszta pod „Więcej”
-	var defs := [["order", "hold", "flag", "Stój"], ["order", "follow", "follow", "Za mną"], ["order", "charge", "sword", "Szarża!"],
+	var defs := [["order", "hold", "flag", "Stój"], ["order", "advance", "march", "Naprzód"], ["order", "follow", "follow", "Za mną"], ["order", "charge", "sword", "Szarża!"],
 		["fire", "", "target", "Ognia"], ["more", "", "men", "Więcej"]]
 	for d in defs:
 		if d[0] == "sep":
