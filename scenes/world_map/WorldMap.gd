@@ -236,6 +236,10 @@ func _spawn_bandits(announce: bool) -> void:
 	if pos == null:
 		return
 	var d := MapAI.make_party(t, GameState.next_party_id, pos, GameState.rng)
+	if String(d.faction) != "pomiot":
+		var sc: Dictionary = cfg.get("scaling", {})
+		MapAI.scale_party(d, MapAI.growth(GameState.day, GameState.party_size(), int(GameState.hero.get("level", 1)), GameState.fame, sc),
+			DataDB.units, sc, GameState.rng)
 	Lords.assign(d, GameState.rng, GameState.map_parties)
 	GameState.next_party_id += 1
 	GameState.map_parties.append(d)
@@ -277,7 +281,8 @@ func _advance_allies(dh: float) -> void:
 	_sync_ally_nodes()
 	var cfg := _mp_cfg()
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
-	var band_data := GameState.map_parties
+	# poczet ściga i bije tylko wrogów (bandy, wrogie strony, nemezis) – nigdy swoich
+	var band_data := GameState.map_parties.filter(func(p): return GameState.is_hostile(String(p.get("faction", "bandy"))) or bool(p.get("nemesis", false)))
 	for n in allies.duplicate():
 		var d: Dictionary = n.data
 		var goal := Detachments.goal(d, player, DataDB.locations, band_data, 30.0)
@@ -287,7 +292,7 @@ func _advance_allies(dh: float) -> void:
 			GameState.rejoin_detachment(int(d.id))
 			continue
 		for b in bandits:
-			if is_instance_valid(b) and b.flat_pos().distance_to(n.flat_pos()) < float(cfg.get("encounter_radius", 1.6)):
+			if is_instance_valid(b) and band_data.has(b.data) and b.flat_pos().distance_to(n.flat_pos()) < float(cfg.get("encounter_radius", 1.6)):
 				var msg := GameState.detachment_fight(int(d.id), int(b.data.id))
 				if msg != "":
 					EventBus.notify.emit(msg, "bad" if msg.contains("przegrał") else "good")
@@ -495,7 +500,8 @@ func _check_encounters() -> void:
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
 	var r := float(_mp_cfg().get("encounter_radius", 1.0))
 	for n in bandits:
-		if not is_instance_valid(n) or n.flat_pos().distance_to(player) >= r:
+		var rr := maxf(r, float(_mp_cfg().get("chase_encounter_radius", 2.6))) if int(n.data.id) == _chase_id else r
+		if not is_instance_valid(n) or n.flat_pos().distance_to(player) >= rr:
 			continue
 		# neutralne oddziały zaczepiamy tylko wtedy, gdy gracz sam za nimi jechał
 		if not GameState.is_hostile(n.data.get("faction", "bandy")) and not bool(n.data.get("nemesis", false)) and int(n.data.id) != _chase_id:
@@ -601,6 +607,25 @@ func _open_encounter(n: MapParty) -> void:
 			GameState.immune_until = GameState.now_hours() + 3.0
 			encounter.close())
 		buttons.append(back)
+	var friendly := fac != "bandy" and fac != "pomiot" and not hostile and not d.has("garrison_of") \
+			and (GameState.relation(fac) >= 0 or String(GameState.career.get("faction", "")) == fac)
+	if friendly:
+		encounter.text("To swoi – twój poczet nie uderzy na nich bez rozkazu.", 21, Color("b9dc8a"))
+		var greet := UiTheme.make_button("Pozdrów i jedź dalej", 0, true)
+		greet.icon_name = "flag"
+		greet.pressed.connect(func():
+			GameState.immune_until = GameState.now_hours() + 2.0
+			encounter.close())
+		var betray := UiTheme.make_button("Napadnij…")
+		betray.subtitle = "zdrada sojusznika"
+		betray.pressed.connect(func():
+			betray.disabled = true
+			encounter.text("Napaść na swoich mocno pogorszy stosunki (a w służbie to zdrada). Na pewno?", 21, Color("f08a7a"))
+			fight.text = "Uderz mimo to"
+			encounter.button_row([fight, auto]))
+		encounter.button_row([greet, betray])
+		encounter.open_anim()
+		return
 	if fac != "bandy" and not hostile:
 		fight.text = "Uderz!"
 		var leave := UiTheme.make_button("Rozjedźcie się")
@@ -810,6 +835,10 @@ func _on_tap(screen_pos: Vector2) -> void:
 	if _tap_campaign_mark(screen_pos):
 		return
 	var bnd := _bandit_at(screen_pos)
+	if bnd and not _modal_open() and GameState.current_location == "" \
+			and bnd.flat_pos().distance_to(Vector2(party.position.x, party.position.z)) < float(_mp_cfg().get("chase_encounter_radius", 2.6)):
+		_open_encounter(bnd)
+		return
 	_chase = bnd
 	_chase_id = int(bnd.data.id) if bnd else -1
 	_chase_repath = 0.5

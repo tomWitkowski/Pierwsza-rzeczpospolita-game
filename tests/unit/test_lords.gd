@@ -56,6 +56,10 @@ func test_memory_changes_relation_and_text():
 	for i in 20:
 		Lords.remember("wolski", "beaten", 50 + i)
 	assert_true(st.memory.size() <= int(Lords.cfg().memory_max))
+	# wódz strony przyjaznej graczowi nie poluje na niego
+	GameState.faction_relations["rp"] = 20
+	assert_false(Lords.is_nemesis("wolski"))
+	GameState.faction_relations["rp"] = -20
 	assert_true(Lords.is_nemesis("wolski"))
 
 

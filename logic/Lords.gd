@@ -196,6 +196,11 @@ static func is_nemesis(id: String) -> bool:
 	var th := int(cfg().get("nemesis_relation", -30))
 	for t in defs()[id].get("traits", []):
 		th = maxi(th, int(trait_defs().get(t, {}).get("nemesis_relation", th)))
+	# wódz strony, z którą gracz jest w dobrych stosunkach (albo jej służy), nie poluje na niego
+	var gs := _node("GameState")
+	var fac := String(defs()[id].get("faction", ""))
+	if gs != null and fac != "bandy" and fac != "pomiot" and (int(gs.relation(fac)) >= 0 or String(gs.career.get("faction", "")) == fac):
+		return false
 	return int(st.relation) <= th and has_memory(id, ["beaten", "handed", "escaped", "dueled"])
 
 

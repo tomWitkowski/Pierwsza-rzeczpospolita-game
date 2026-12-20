@@ -21,6 +21,53 @@ static func make_party(template: Dictionary, id: int, pos: Vector2, rng: RandomN
 		"mode": "roam", "tx": pos.x, "tz": pos.y }
 
 
+## Siła wroga rośnie z czasem gry i rozwojem gracza (dzień, liczba ludzi, poziom, sława).
+## cfg = battle.json map_parties.scaling. Zwraca wzrost ≥ 0 (0 = jak w szablonie).
+static func growth(day: int, party_size: int, hero_level: int, fame: int, cfg: Dictionary) -> float:
+	var g := float(day) * float(cfg.get("per_day", 0.01))
+	g += maxf(0.0, float(party_size - int(cfg.get("free_men", 20)))) * float(cfg.get("per_man", 0.012))
+	g += float(maxi(0, hero_level - 1)) * float(cfg.get("per_level", 0.05))
+	g += float(maxi(0, fame)) * float(cfg.get("per_fame", 0.002))
+	return clampf(g, 0.0, float(cfg.get("max", 2.5)))
+
+
+## Wzmacnia świeży oddział losowo i różnie: więcej ludzi, weterani (ulepszone jednostki)
+## albo doborowy poczet z wyższego szczebla tej samej strony.
+static func scale_party(d: Dictionary, g: float, units_db: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator) -> void:
+	if g <= 0.0 or d.get("units", {}).is_empty():
+		return
+	var k := g * rng.randf_range(float(cfg.get("var_min", 0.3)), float(cfg.get("var_max", 1.3)))
+	var units: Dictionary = d.units
+	var size_k := float(cfg.get("size_k", 0.45))
+	for uid in units.keys():
+		units[uid] = maxi(1, int(round(float(units[uid]) * (1.0 + k * size_k))))
+	# weterani: część ludzi awansuje na lepszą jednostkę
+	var vet := minf(k * float(cfg.get("veteran_k", 0.35)), float(cfg.get("veteran_max", 0.8)))
+	for uid in units.keys():
+		var up := String(units_db.get(uid, {}).get("upgrades_to", ""))
+		if up != "" and units_db.has(up) and rng.randf() < vet:
+			var n: int = units[uid]
+			var moved := maxi(1, int(n * rng.randf_range(0.3, 0.6)))
+			units[uid] = n - moved
+			units[up] = int(units.get(up, 0)) + moved
+			if units[uid] <= 0:
+				units.erase(uid)
+	# doborowy poczet z wyższego szczebla
+	if rng.randf() < minf(k * float(cfg.get("elite_chance_k", 0.3)), 0.85):
+		var fac := String(d.get("faction", "bandy"))
+		var max_tier := 1 + int(ceil(k * float(cfg.get("elite_tier_k", 1.5))))
+		var pool := []
+		for uid in units_db:
+			var u: Dictionary = units_db[uid]
+			if String(u.get("faction", "")) == fac and int(u.get("tier", 1)) <= max_tier and int(u.get("tier", 1)) >= 2:
+				pool.append(uid)
+		if not pool.is_empty():
+			pool.sort_custom(func(a, b): return int(units_db[a].tier) > int(units_db[b].tier))
+			var pick: String = pool[rng.randi_range(0, mini(1, pool.size() - 1))]
+			units[pick] = int(units.get(pick, 0)) + rng.randi_range(1, 1 + int(k * 2.0))
+	d["strength_k"] = snappedf(k, 0.01)
+
+
 static func size_of(p: Dictionary) -> int:
 	var n := 0
 	for uid in p.get("units", {}):

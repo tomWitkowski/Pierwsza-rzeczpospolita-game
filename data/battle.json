@@ -193,6 +193,8 @@
     "flee_strength_ratio": 0.4,
     "hero_map_strength": 15.0,
     "encounter_radius": 1.6,
+    "chase_encounter_radius": 2.6,
+    "scaling": { "_comment": "Wrogowie rosną z dniem gry i rozwojem gracza (logic/MapAI.gd growth/scale_party).", "per_day": 0.01, "free_men": 20, "per_man": 0.012, "per_level": 0.05, "per_fame": 0.002, "max": 2.5, "var_min": 0.3, "var_max": 1.3, "size_k": 0.45, "veteran_k": 0.35, "veteran_max": 0.8, "elite_chance_k": 0.3, "elite_tier_k": 1.5 },
     "safe_radius_around_towns": 3.0,
     "immunity_hours": 6,
     "templates": [
