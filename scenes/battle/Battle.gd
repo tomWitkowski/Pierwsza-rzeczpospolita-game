@@ -270,7 +270,7 @@ func _process(delta: float) -> void:
 			if cam_mode != "overview":
 				_set_cam_mode("overview")
 		if cam_mode == "third":
-			sim.hero_input = HeroCam.stick_to_world(input, hero_cam.yaw)     # względem kamery
+			sim.hero_input = _third_drive(input, delta)
 			_aim_to_sim()
 		else:
 			sim.hero_input = input     # ekran: w górę = -z świata (kamera patrzy na północ)
@@ -721,6 +721,25 @@ func _hero_weapon() -> String:
 
 
 ## Kierunek i wzniesienie celowania z promienia kamery (środek ekranu) do symulacji.
+## Sterowanie zza ramienia jak jeździec: kamera wyznacza kierunek, bohater (koń) skręca za nią.
+## Gałka w lewo/prawo obraca kamerę (a z nią bohatera), w górę = naprzód tam, gdzie patrzy
+## bohater, w dół = hamowanie i powolne cofanie. Nigdy nie biegnie tyłem do kierunku jazdy.
+func _third_drive(stick: Vector2, delta: float) -> Vector2:
+	var dead := float(_tp.get("stick_dead", 0.18))
+	var tx := 0.0 if absf(stick.x) < dead else (stick.x - signf(stick.x) * dead) / (1.0 - dead)
+	if tx != 0.0:
+		hero_cam.yaw = wrapf(hero_cam.yaw - tx * float(_tp.get("stick_turn_rate", 2.2)) * delta, -PI, PI)
+	var thr := -stick.y
+	if absf(thr) < dead:
+		thr = 0.0
+	elif thr < 0.0:
+		thr *= float(_tp.get("reverse_mult", 0.3))
+	var h := sim.hero
+	if h == null:
+		return Vector2.ZERO
+	return HeroCam.forward(h.facing) * thr
+
+
 func _aim_to_sim() -> void:
 	if sim.hero == null or not ("hero_aim_dir" in sim):
 		return

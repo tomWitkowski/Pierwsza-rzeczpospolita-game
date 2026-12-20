@@ -104,6 +104,7 @@ func _run() -> void:
 	var shot_done := false
 	var fight_shot := false
 	while sim.result == "" and frames < 900:
+		sim.hero.hp = sim.hero.max_hp     # test sterowania, nie przeżywalności
 		var e = _target(sim)
 		if e == null:
 			break
@@ -143,7 +144,8 @@ func _run() -> void:
 		if frames == 500:
 			sim.set_order("all", "charge")
 	print("strzał: %s, zabici przez bohatera: %d, wynik: %s, %.1f FPS" % [shot_done, sim.hero.kills, sim.result, battle.average_fps()])
-	battle._toggle_view()
+	if battle.cam_mode != "overview":
+		battle._toggle_view()
 	for i in 30:
 		await process_frame
 	await _shot("t_overview")
