@@ -63,6 +63,42 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 			mk.call(mid + d * gw * 0.5, b, false, 0.0)
 		else:
 			mk.call(a, b, false, 0.0)
+	# twierdze górskie: barbakan (skrzydła muru przed bramą) i wewnętrzny pierścień z otwartą furtą
+	var extra_towers: Array = []
+	var inner_poly := PackedVector2Array()
+	var outworks: Dictionary = fort.get("outworks", {})
+	if not outworks.is_empty():
+		var gd0 := (pts[0] - pts[n - 1]).normalized()
+		var wl := float(outworks.get("wing_len", 14.0))
+		var wa := deg_to_rad(float(outworks.get("wing_angle", 35.0)))
+		for s in [-1.0, 1.0]:
+			var start: Vector2 = gate_pos + gd0 * s * (gw * 0.5 + 1.6)
+			var dir := toward.rotated(wa * s)
+			var tip: Vector2 = start + dir * wl
+			walls.append({ "a": start, "b": tip, "kind": kind, "height": height, "thick": thick, "gate": false, "hp": 0.0, "id": walls.size(),
+				"side": 0 if player_defends else 1 })
+			if bool(outworks.get("towers_on_wings", true)):
+				extra_towers.append(tip)
+	var inner: Dictionary = fort.get("inner_ring", {})
+	if not inner.is_empty():
+		var sc := float(inner.get("scale", 0.5))
+		for i in n:
+			inner_poly.append(center + (pts[i] - center) * sc)
+		var ih := height * float(inner.get("height_mult", 1.3))
+		var it := thick * float(inner.get("thick_mult", 1.2))
+		var gap_in := float(inner.get("gap", 7.0))
+		for i in n:
+			var a: Vector2 = inner_poly[i]
+			var b: Vector2 = inner_poly[(i + 1) % n]
+			var segs: Array = [[a, b]]
+			if i == n - 1:
+				var mid := (a + b) * 0.5
+				var d := (b - a).normalized()
+				segs = [[a, mid - d * gap_in * 0.5], [mid + d * gap_in * 0.5, b]]
+			for sg in segs:
+				walls.append({ "a": sg[0], "b": sg[1], "kind": kind, "height": ih, "thick": it, "gate": false, "hp": 0.0, "id": walls.size(),
+					"side": 0 if player_defends else 1 })
+			extra_towers.append(a)
 	# drabiny na odcinkach od strony napastnika, z dala od bramy
 	var ladders: Array = []
 	var ladder_out: Array = []
@@ -91,6 +127,8 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		var e := Vector2((p.x - center.x) / (rx - 5.0), (p.y - center.y) / (ry - 5.0))
 		if e.length() > 1.0 or p.distance_to(center) < flag_r + hr + 1.5:
 			continue
+		if not inner_poly.is_empty() and p.distance_to(center) < rx * float(inner.get("scale", 0.5)) + hr + 2.0:
+			continue
 		var on_street := Geometry2D.get_closest_point_to_segment(p, gate_pos, center).distance_to(p) < 4.5 + hr
 		if on_street:
 			continue
@@ -116,6 +154,7 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		var gd := (pts[0] - pts[n - 1]).normalized()
 		towers.append(gate_pos - gd * (gw * 0.5 + 1.6))
 		towers.append(gate_pos + gd * (gw * 0.5 + 1.6))
+	towers.append_array(extra_towers)
 	var gap := float(bc.get("attacker_gap", 26))
 	var a_center := center + toward * (ry + gap)
 	return {
@@ -124,6 +163,7 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		"attacker_zone": Rect2(a_center.x - rx, a_center.y - 10.0, rx * 2.0, 20.0),
 		"ring": pts, "center": center, "gate_pos": gate_pos, "gate_out": toward, "houses": houses,
 		"kind": kind, "radii": Vector2(rx, ry), "type": loc_type, "towers": towers, "fortress": fort,
+		"inner_ring": inner_poly,
 	}
 
 

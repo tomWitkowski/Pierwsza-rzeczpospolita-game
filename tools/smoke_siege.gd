@@ -9,6 +9,7 @@ var battle: Node3D
 var shots := ""
 var mode := "attack"
 var loc_type := "city"
+var loc_id := "proba"      # 4. argument: id miejsca z data/locations.json (np. bielsko): jego twierdza i typ
 
 
 func _initialize() -> void:
@@ -19,18 +20,22 @@ func _initialize() -> void:
 		mode = args[1]
 	if args.size() > 2:
 		loc_type = args[2]
+	if args.size() > 3:
+		loc_id = args[3]
 	root.theme = UiTheme.shared()
 	var db = root.get_node("DataDB")
 	db.load_all()
 	if mode == "map":
 		_map_flow.call_deferred()
 		return
+	if loc_id != "proba":
+		loc_type = String(db.get_location(loc_id).get("type", loc_type))
 	var walls := String(db.sieges.garrison[loc_type].walls)
 	root.get_node("GameState").pending_battle = { "source": "test", "enemy_name": "Załoga: Próbne", "enemy_faction": "kozacy",
 		"enemy_units": { "czern": 24, "samopalnik": 18, "molojec": 18, "jezdziec_kozacki": 10 } if mode == "attack" else
 			{ "czern": 40, "molojec": 30, "samopalnik": 20, "jezdziec_kozacki": 16 },
 		"terrain": "siege",
-		"siege": { "loc_id": "proba", "attacker": "player" if mode == "attack" else "enemy", "walls": walls, "garrison": 70,
+		"siege": { "loc_id": loc_id, "attacker": "player" if mode == "attack" else "enemy", "walls": walls, "garrison": 70,
 			"type": loc_type, "food": 0.0 } }
 	_start.call_deferred()
 

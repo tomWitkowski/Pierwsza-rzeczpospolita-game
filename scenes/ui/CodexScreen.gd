@@ -6,8 +6,8 @@ extends ModalLayer
 signal closed
 
 const TABS := [["units", "Jednostki"], ["factions", "Frakcje"], ["battle", "Bitwa"], ["map", "Mapa"], ["places", "Miejsca"]]
-const FACTION_ORDER := ["rp", "prusy", "kozacy", "tatarzy", "moskwa", "dania", "bandy", "pomiot"]
-const TYPE_NAMES := { "city": "miasto", "town": "miasteczko", "fort": "twierdza", "village": "wieś", "nest": "gniazdo" }
+const FACTION_ORDER := ["rp", "prusy", "kozacy", "tatarzy", "moskwa", "dania", "bandy", "pomiot", "orkowie"]
+const TYPE_NAMES := { "city": "miasto", "town": "miasteczko", "fort": "twierdza", "village": "wieś", "nest": "gniazdo", "orc_hold": "twierdza orków" }
 const TIERS := ["", "I", "II", "III", "IV", "V"]
 const BODY_H := 292.0
 

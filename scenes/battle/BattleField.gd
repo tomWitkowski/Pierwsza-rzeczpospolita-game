@@ -30,6 +30,8 @@ var _breakables: Array = []    # [[mur, węzeł cały, węzeł rozbity]]
 var _patches: Array = []       # plamy koloru ziemi: { pos, r, col, k }
 var _break_t := 0.0
 var _next_wall_id := 1000
+var _bmap: Dictionary = {}     # układ kanionu/gór/miasta (BattleMaps.generate) albo pusty
+var paths: BattlePaths = null  # siatka dróg dla pól z labiryntem
 
 
 func build(cfg: Dictionary, variant: String, rng: RandomNumberGenerator) -> void:
@@ -49,6 +51,12 @@ func build(cfg: Dictionary, variant: String, rng: RandomNumberGenerator) -> void
 	if rng.randf() < float(t.get("river_chance", 0.0)):
 		_place_river(cfg, rng)
 	var new_walls := []
+	_bmap = {}
+	if BattleMaps.is_map(variant) and layout_features:
+		# kanion / góry / miasto: układ z logic/BattleMaps.gd (skały, domy, wzgórza, mury kolizji)
+		_bmap = BattleMaps.generate(variant, cfg, rng)
+		obstacles.append_array(_bmap.hills)
+		new_walls.append_array(_bmap.walls)
 	if not lay.is_empty():
 		_place_high_ground(lay, rng)
 		new_walls = _place_sites(lay, rng)
@@ -78,6 +86,8 @@ func build(cfg: Dictionary, variant: String, rng: RandomNumberGenerator) -> void
 	add_child(trees.instance())
 	if not props.is_empty():
 		add_child(props.instance())
+	if not _bmap.is_empty():
+		add_child(MapProps.build(_bmap, self, rng))
 	add_child(_grass(g1, g2, rng))
 	if not new_walls.is_empty():
 		add_walls(new_walls)
@@ -787,10 +797,18 @@ func add_walls(new_walls: Array) -> void:
 func attach_sim(p_sim, enemy_faction: String, rng: RandomNumberGenerator) -> void:
 	var tl: Dictionary = _cfg.get("terrain_layouts", {}).get("tabor", {})
 	var has_gate := walls.any(func(w): return w.get("gate", false))
-	if layout_features and not has_gate and (tl.get("factions", []) as Array).has(enemy_faction) and rng.randf() < float(tl.get("chance", 0.0)):
+	if layout_features and _bmap.is_empty() and not has_gate and (tl.get("factions", []) as Array).has(enemy_faction) and rng.randf() < float(tl.get("chance", 0.0)):
 		add_walls(_tabor(p_sim))
 	_sim = p_sim
 	p_sim.set_heights(height_at)
+	if not _bmap.is_empty():
+		var bm: Dictionary = _cfg.get("battle_maps", {})
+		var mc: Dictionary = bm.get(_bmap.kind, {})
+		p_sim.cav_mult = float(mc.get("cav_mult", 1.0))
+		p_sim.slope_k = float(mc.get("slope_k", 0.0))
+		paths = BattlePaths.new(bm)
+		paths.build(walls, half_w, half_d, Vector2(0, float(_cfg.field.deploy_gap) * 0.5 + 10.0))
+		p_sim.terrain.paths = paths
 	p_sim.set_walls(walls)
 
 
@@ -899,6 +917,8 @@ static func _yaw_of(d: Vector2) -> float:
 
 
 func _wall_mesh(b: MeshBuilder, w: Dictionary, wreck: bool) -> void:
+	if w.get("nodraw", false):
+		return   # rysuje je MapProps
 	if w.get("gate", false):
 		_gate_mesh(b, w, wreck)
 		return

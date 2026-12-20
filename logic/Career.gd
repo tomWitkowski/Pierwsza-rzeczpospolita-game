@@ -271,7 +271,7 @@ static func on_battle(gs, result: Dictionary, enemy_faction: String) -> void:
 
 
 static func is_enemy_of_patron(patron_faction: String, other: String) -> bool:
-	if other == "bandy" or other == "pomiot":
+	if other == "bandy" or other == "pomiot" or other == "orkowie":
 		return true
 	var rel := int(DataDB.get_faction(patron_faction).get("relations", {}).get(other, 0))
 	return rel < int(cfg().get("merit", {}).get("hostile_relation_below", 0))

@@ -16,6 +16,7 @@ var any_walls := false
 var any_breakable := false
 var crossings: Array = []            # [{ pos, rate, side, tokens }]
 var spots: Array = []                # dobre stanowiska: { pos, h, cover, n } (n: strona osłonięta)
+var paths = null                     # BattlePaths: labirynt (kanion, miasto, góry) - droga po siatce zamiast omijania grup
 var slow := 1.0                      # spowolnienie z ostatniego collide() (płot, żywopłot, szaniec)
 
 var _bucket := 8.0
@@ -142,8 +143,20 @@ func set_walls(p_walls: Array) -> void:
 	_stamp.resize(walls.size())
 	_stamp.fill(0)
 	_index()
-	_groups()
+	if paths != null:
+		_groups_light()   # labirynt: drogi liczy BattlePaths, bez drogiego grafu widoczności
+	else:
+		_groups()
 	_wp.clear()
+
+
+## Grupy bez węzłów omijania (dla pól z BattlePaths).
+func _groups_light() -> void:
+	_gid.resize(walls.size())
+	for i in walls.size():
+		_gid[i] = i
+	_gpts.clear()
+	_gvis.clear()
 
 
 ## Kubełki: odcinek trafia do każdej komórki, którą zahacza jego obrys (z zapasem na promień żołnierza).
@@ -399,6 +412,8 @@ func steer(uid: int, from: Vector2, goal: Vector2, mounted: bool, side: int, now
 	var d := to.length()
 	if d < float(cfg.get("press_dist", 3.0)):
 		return goal
+	if paths != null:
+		return paths.steer(self, uid, from, goal, mounted, now)
 	var c = _wp.get(uid)
 	if c != null and now < c[2] and c[1].distance_to(goal) < 3.0 and from.distance_to(c[0]) > 1.0:
 		return c[0]

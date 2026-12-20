@@ -15,7 +15,7 @@ const FIELD_A := Color("b8a24e")
 const FIELD_B := Color("8fa04a")
 
 ## Do jakiej odległości kamery widać podpis (wsie znikają przy oddaleniu).
-const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": 70.0, "village": 32.0, "nest": INF }
+const LABEL_MAX_DISTANCE := { "city": INF, "town": 55.0, "fort": 70.0, "village": 32.0, "nest": INF, "orc_hold": INF }
 
 var location_id := ""
 var location_name := ""
@@ -50,12 +50,14 @@ func setup(loc: Dictionary, field: TerrainField) -> void:
 		"town":
 			flag_at = _town(b)
 		"fort":
-			flag_at = _fort(b)
+			flag_at = _mountain_fort(b) if Bielsko.is_bielsko(loc.id) else _fort(b)
 		"nest":
 			flag_at = _nest(b)
+		"orc_hold":
+			flag_at = _orc_hold(b)
 		_:
 			flag_at = _village(b)
-	var shadow := Decor.blob_shadow(2.6 if loc.type in ["city", "nest"] else 2.0)
+	var shadow := Decor.blob_shadow(2.6 if loc.type in ["city", "nest", "orc_hold"] else 2.0)
 	add_child(shadow)
 	if loc.type == "nest":
 		var glow := OmniLight3D.new()
@@ -65,6 +67,14 @@ func setup(loc: Dictionary, field: TerrainField) -> void:
 		glow.position = Vector3(0, 1.2, 0)
 		glow.shadow_enabled = false
 		add_child(glow)
+	if loc.type == "orc_hold":
+		var fire := OmniLight3D.new()
+		fire.light_color = Color("9be23a")
+		fire.light_energy = 1.4
+		fire.omni_range = 4.5
+		fire.position = Vector3(0, 1.0, 0)
+		fire.shadow_enabled = false
+		add_child(fire)
 	add_child(b.instance())
 
 	if flag_at != Vector3.ZERO:
@@ -237,6 +247,61 @@ func _fort(b: MeshBuilder) -> Vector3:
 		_house(b, Vector3(cos(a), 0, sin(a)) * 1.05, Vector3(0.55, 0.3, 0.3), WOOD_LIGHT.lightened(0.15), THATCH, -a)
 	b.cylinder(0.03, 2.0, WOOD, Vector3(0.4, 1.0, 0.35), -1.0, 4)
 	return Vector3(0.4, 1.95, 0.35)
+
+
+func _mountain_fort(b: MeshBuilder) -> Vector3:
+	# Bielsko-Biała: skalne wzgórze, trzy tarasy kamiennych murów, baszty z czerwonymi dachami i wieża główna
+	var rock := Color("8a8478")
+	b.cone(2.5, 1.5, rock.darkened(0.15), Vector3(0, 0.7, 0), 9)
+	b.cone(1.6, 1.0, rock, Vector3(0.9, 0.5, -0.7), 7)
+	for ring in 3:
+		var r := 1.75 - ring * 0.5
+		var y := 0.35 + ring * 0.5
+		var n := 12 - ring * 2
+		for i in n:
+			var a := TAU * i / n
+			var p := Vector3(cos(a), 0, sin(a)) * r
+			b.box(Vector3(r * TAU / n * 1.05, 0.3, 0.14), STONE, p + Vector3(0, y + 0.15, 0), -a + PI * 0.5)
+			if i % 3 == 0:
+				b.cylinder(0.13, 0.55, STONE_DARK, p + Vector3(0, y + 0.28, 0), -1.0, 6)
+				b.cone(0.17, 0.2, Color("8a3a2a"), p + Vector3(0, y + 0.65, 0), 6)
+	b.cylinder(0.3, 1.4, STONE, Vector3(0, 1.9, 0), -1.0, 8)
+	b.cone(0.38, 0.5, Color("8a3a2a"), Vector3(0, 2.85, 0), 8)
+	b.box(Vector3(0.7, 0.45, 0.5), WOOD_LIGHT, Vector3(-0.1, 1.7, 0.55))
+	return Vector3(0.0, 3.1, 0.0)
+
+
+func _orc_hold(b: MeshBuilder) -> Vector3:
+	# Kłowisko: wał z czarnych pni, zaostrzona palisada z czaszkami na palach, kamienny bastion i zielone ognisko
+	var dark := Color("2e2a24")
+	var bone := Color("d8d0b8")
+	var hide := Color("5a4a34")
+	b.cylinder(2.2, 0.26, Color("4a4034"), Vector3(0, 0.06, 0), -1.0, 14)
+	for i in 30:
+		var a := TAU * i / 30.0
+		if a > TAU * 0.74 and a < TAU * 0.80:
+			continue
+		var h := 0.85 + 0.3 * fmod(i * 0.61, 1.0)
+		var p := Vector3(cos(a), 0, sin(a)) * 1.9
+		b.cylinder(0.08, h, dark, p + Vector3(0, h * 0.5 + 0.1, 0), -1.0, 4)
+		b.cone(0.085, 0.22, dark.darkened(0.2), p + Vector3(0, h + 0.2, 0), 4)
+	for i in 4:
+		var a := TAU * i / 4.0 + 0.3
+		var p := Vector3(cos(a), 0, sin(a)) * 2.05
+		b.cylinder(0.04, 1.5, WOOD, p + Vector3(0, 0.85, 0), -1.0, 4)
+		b.sphere(0.13, bone, p + Vector3(0, 1.62, 0), 6, 0.9)
+	b.cylinder(0.62, 1.0, Color("5b5650"), Vector3(0, 0.6, -0.2), 0.5, 7)
+	b.cone(0.78, 0.7, dark, Vector3(0, 1.45, -0.2), 7)
+	for i in 6:
+		var a := TAU * i / 6.0
+		b.cone(0.07, 0.4, bone, Vector3(cos(a), 0, sin(a)) * 0.7 + Vector3(0, 1.55, -0.2), 4)
+	b.box(Vector3(0.5, 0.36, 0.05), hide, Vector3(0, 0.7, 0.34))
+	for i in 3:
+		var a := TAU * i / 3.0 + 0.9
+		b.cone(0.28, 0.4, hide, Vector3(cos(a), 0, sin(a)) * 1.25 + Vector3(0, 0.25, 0), 5)
+	b.sphere(0.2, Color("9be23a"), Vector3(0.0, 0.3, 0.95), 7, 0.7)
+	b.cylinder(0.03, 2.4, WOOD, Vector3(0.6, 1.3, -0.5), -1.0, 4)
+	return Vector3(0.6, 2.4, -0.5)
 
 
 func _nest(b: MeshBuilder) -> Vector3:

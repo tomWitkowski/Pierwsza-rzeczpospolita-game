@@ -17,6 +17,8 @@ var party: Dictionary = {}      # unit_id -> liczba ludzi
 var faction_relations: Dictionary = {}  # faction_id -> -100..100
 var recruit_pools: Dictionary = {}      # location_id -> { week, units: { unit_id: n } }
 var last_tavern_day: Dictionary = {}    # location_id -> dzień ostatniej kolejki
+var angel_state: Dictionary = {}       # Angels: { vigil_day, grants } – pielgrzymka do sanktuarium
+var duel_last_day: int = -999           # dzień ostatniej zaczepki w karczmie (logic/Duels.gd)
 var wounded: Dictionary = {}           # unit_id -> ranni w taborze (nie walczą, wracają z czasem)
 var unit_xp: Dictionary = {}           # unit_id -> pula doświadczenia do awansu
 var map_parties: Array = []            # oddziały na mapie (bandy): słowniki z MapAI.make_party
@@ -24,6 +26,7 @@ var next_party_id: int = 1
 var parties_seeded: bool = false
 var raided_until: Dictionary = {}     # id wsi -> godzina gry, do której jest złupiona
 var spawn_hours: float = 0.0           # licznik do kolejnej próby pojawienia się bandy
+var ambush_hidden := false              # Zasadzka: oddział ukryty (wrogowie go nie widzą)
 var immune_until: float = 0.0          # do tej godziny gry nikt nas nie zaczepi
 var hero: Dictionary = {}              # Hero.new_hero: atrybuty, poziom, ekwipunek, sakwa
 var companions: Array = []             # id najętych towarzyszy
@@ -62,6 +65,12 @@ var infection_prev: Dictionary = {}    # location_id -> frakcja, która władał
 var infection_shield: Dictionary = {}  # location_id -> dzień, do którego zaraza tam nie wraca
 var nest_down_until: int = 0           # do tego dnia gniazdo milczy (po pokonaniu Matki)
 var infection_started: bool = false    # początkowe zajęcia (Aalborg, Skagen) już wykonane
+
+# --- Orkowie (logic/Orcs.gd) ---
+var orcs: Dictionary = Orcs.default_state()   # prev: id -> poprzedni właściciel zajętego miejsca, down_until: dzień
+
+# --- Bielsko-Biała (logic/Bielsko.gd) ---
+var bielsko: Dictionary = Bielsko.default_state()   # cooldown_until, loan_until, loan: wypożyczona załoga, sortie_until
 
 # --- kariera (logic/Career.gd) ---
 var career: Dictionary = Career.default_state()   # patron, ranga, zasługi, lenna, wezwanie
@@ -112,6 +121,8 @@ func new_game() -> void:
 		faction_relations[f.id] = int(f.get("player_relation", 0))
 	recruit_pools = {}
 	last_tavern_day = {}
+	duel_last_day = -999
+	angel_state = Angels.default_state()
 	wounded = {}
 	unit_xp = {}
 	map_parties = []
@@ -122,9 +133,12 @@ func new_game() -> void:
 	infection_shield = {}
 	nest_down_until = 0
 	infection_started = false
+	orcs = Orcs.default_state()
+	bielsko = Bielsko.default_state()
 	raided_until = {}
 	spawn_hours = 0.0
 	immune_until = 0.0
+	ambush_hidden = false
 	pending_battle = {}
 	hero = Hero.new_hero(DataDB.hero)
 	companions = []
@@ -190,7 +204,7 @@ func relation(faction_id: String) -> int:
 
 ## Czy oddziały tej strony napadają na gracza.
 func is_hostile(faction_id: String) -> bool:
-	if faction_id == "bandy" or faction_id == "pomiot":
+	if faction_id == "bandy" or faction_id == "pomiot" or faction_id == Orcs.FACTION:
 		return true
 	if faction_id == player_faction:
 		return false
@@ -199,7 +213,7 @@ func is_hostile(faction_id: String) -> bool:
 
 ## Skutki walki ze stroną (nie z bandą): spadek stosunków, a jej wrogowie są wdzięczni.
 func _battle_politics(faction_id: String) -> void:
-	if faction_id == "" or faction_id == "bandy" or faction_id == "pomiot":
+	if faction_id == "" or faction_id == "bandy" or faction_id == "pomiot" or faction_id == Orcs.FACTION:
 		return
 	var mp: Dictionary = DataDB.battle.map_parties
 	# napaść na sojusznika (także na własną Rzeczpospolitą) to zdrada: stosunki lecą mocno w dół
@@ -211,7 +225,7 @@ func _battle_politics(faction_id: String) -> void:
 		EventBus.notify.emit("%s uznaje cię za wroga!" % DataDB.get_faction(faction_id).get("name", faction_id), "bad")
 	var rels: Dictionary = DataDB.get_faction(faction_id).get("relations", {})
 	for f in rels:
-		if f != player_faction and f != "bandy" and f != "pomiot" and int(rels[f]) <= -40:
+		if f != player_faction and f != "bandy" and f != "pomiot" and f != Orcs.FACTION and int(rels[f]) <= -40:
 			faction_relations[f] = clampi(relation(f) + int(mp.get("enemy_of_enemy_bonus", 2)), -100, 100)
 
 
@@ -239,6 +253,8 @@ func _chronicle_day() -> void:
 	for entry in Chronicle.on_new_day(self):
 		EventBus.chronicle_event.emit(entry)
 	_infection_day()
+	_orcs_day()
+	_bielsko_day()
 	_world_events_day()
 	Campaign.on_new_day(self)
 
@@ -276,8 +292,80 @@ func _infection_day() -> void:
 			"title": "%s ruszył na %s" % [a.name, target], "text": "Z północy ciągnie rój. Cel: %s." % target })
 
 
+## Orkowie na nowy dzień: z Kłowiska i zajętych miejsc rusza kolejna wyprawa.
+func _orcs_day() -> void:
+	var a := Orcs.launch(self, rng)
+	if a.is_empty():
+		return
+	next_party_id += 1
+	map_parties.append(a)
+	parties_dirty = true
+	var target: String = DataDB.get_location(String(a.goal)).get("name", "")
+	notify_war("%s rusza na %s." % [a.name, target], "warn")
+	Chronicle.add_log(self, { "day": day, "id": "march_%d" % int(a.id), "kind": "war",
+		"title": "%s rusza na %s" % [a.name, target], "text": "Z gór schodzą orkowie. Cel: %s." % target })
+
+
+## Bielsko-Biała na nowy dzień: wypożyczona załoga wraca, a z twierdzy rusza wypad na miejsce orków.
+func _bielsko_day() -> void:
+	if Bielsko.expire_loan(self):
+		EventBus.party_changed.emit()
+		notify_war(String(Bielsko.cfg().get("texts", {}).get("returned", "")), "info")
+	var a := Bielsko.launch(self, rng)
+	if a.is_empty():
+		return
+	next_party_id += 1
+	map_parties.append(a)
+	parties_dirty = true
+	var target: String = DataDB.get_location(String(a.goal)).get("name", "")
+	notify_war(String(Bielsko.cfg().get("texts", {}).get("sortie_march", "%s %s")) % [a.name, target], "good")
+	Chronicle.add_log(self, { "day": day, "id": "bielsko_%d" % int(a.id), "kind": "war",
+		"title": "%s rusza na %s" % [a.name, target], "text": "Górale z Bielska-Białej schodzą z twierdzy na orków. Cel: %s." % target })
+
+
+## "Wypad z twierdzy": komendant Bielska wypożycza ci załogę. Zwraca "" przy powodzeniu albo powód odmowy.
+func bielsko_sortie() -> String:
+	var err := Bielsko.sortie_error(self, relation(Bielsko.cfg().get("faction", "rp")))
+	if err != "":
+		return err
+	var r := Bielsko.start_sortie(self, party_limit() - party_size())
+	if r.is_empty():
+		return "Oddział jest pełny (limit %d)." % party_limit()
+	EventBus.party_changed.emit()
+	var target: String = DataDB.get_location(String(r.target)).get("name", "")
+	notify_war(String(Bielsko.cfg().get("texts", {}).get("loaned", "%d %s")) % [int(r.days), target], "good")
+	return ""
+
+
+## Gracz pokonał załogę zajętego przez orków miejsca (albo wodza w Kłowisku).
+func orc_victory(loc_id: String) -> void:
+	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
+	if Orcs.is_home(loc_id):
+		var r := Orcs.stronghold_defeated(self)
+		fame += int(r.fame)
+		faction_relations[r.defender] = clampi(relation(r.defender) + int(r.relation), -100, 100)
+		notify_war("Wódz orków padł! Kłowisko zamilkło, a orkowie rozpierzchli się po górach.", "good")
+		Chronicle.add_log(self, { "day": day, "id": "orc_home_%d" % day, "kind": "war", "title": "Padł wódz z Kłowiska",
+			"text": "Rozbiłeś wojsko w Kłowisku i zabiłeś wodza. Orkowie na kilka tygodni znikają w górach." })
+	else:
+		var r := Orcs.retake(self, loc_id)
+		if r.is_empty():
+			return
+		fame += int(r.fame)
+		faction_relations[r.defender] = clampi(relation(r.defender) + int(r.defender_relation), -100, 100)
+		var owner_name: String = DataDB.get_faction(r.to).get("name", r.to)
+		notify_war("Odbito %s z rąk orków! Wraca pod władzę: %s." % [nm, owner_name], "good")
+		Chronicle.add_log(self, { "day": day, "id": "orc_retake_%s_%d" % [loc_id, day], "kind": "war", "title": "Odbito %s" % nm,
+			"text": "Rozbiłeś orczą załogę w miejscu %s. Brama znów należy do: %s." % [nm, owner_name] })
+	parties_dirty = true
+	EventBus.party_changed.emit()
+
+
 ## Gracz pokonał załogę zajętego przez Pomiot miejsca (albo Matkę w gniazdzie).
 func infection_victory(loc_id: String) -> void:
+	if Orcs.is_held(self, loc_id):
+		orc_victory(loc_id)
+		return
 	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
 	if Infection.is_nest(loc_id):
 		var r := Infection.nest_defeated(self)
@@ -616,7 +704,7 @@ func best_known_sell(good_id: String, except_location: String) -> Dictionary:
 
 
 func map_speed_mult() -> float:
-	return 1.0 + perk("scout")
+	return (1.0 + perk("scout")) * Horses.speed_mult(hero, DataDB.items, float(DataDB.items_cfg.get("horse_loss", {}).get("on_foot_speed_mult", 0.7)))
 
 
 func companion_wages() -> int:
@@ -835,10 +923,39 @@ func recruit_pool(location_id: String) -> Dictionary:
 	var entry: Dictionary = recruit_pools.get(location_id, {})
 	if entry.is_empty() or int(entry.get("week", -1)) != week:
 		var loc := DataDB.get_location(location_id)
-		var units := DataDB.units_of_faction(location_faction(location_id)).filter(func(u): return Infection.recruitable(u))
+		var units := DataDB.units_of_faction(location_faction(location_id)).filter(func(u): return Infection.recruitable(u) and Bielsko.generic_recruitable(u))
 		entry = { "week": week, "units": Economy.generate_pool(loc, units, week, cfg) }
+		entry.units.merge(Bielsko.extra_pool(location_id, week), true)
 		recruit_pools[location_id] = entry
 	return entry.units
+
+
+## Sanktuarium (Angels): stan pielgrzymki w tym miejscu ("" gdy to nie sanktuarium).
+func sanctuary_status(location_id: String) -> String:
+	return Angels.sanctuary_status(DataDB.angels, angel_state, location_id, fame, relation(location_faction(location_id)), day, party)
+
+
+## Ofiara na sanktuarium i początek czuwania. Zwraca "" albo powód odmowy.
+func sanctuary_donate() -> String:
+	var s: Dictionary = DataDB.angels.get("sanctuary", {})
+	var cost := int(s.get("donation", 0))
+	if gold < cost:
+		return "Brakuje złota na ofiarę."
+	gold -= cost
+	angel_state["vigil_day"] = day
+	return ""
+
+
+## Po czuwaniu anioł dołącza do oddziału (bez limitu miejsc, bez żołdu).
+func sanctuary_claim() -> String:
+	var location := String(DataDB.angels.get("sanctuary", {}).get("location", ""))
+	if sanctuary_status(location) != "ready":
+		return String(DataDB.angels.get("texts", {}).get("not_yet", "Jeszcze nie.")) % Angels.vigil_days_left(DataDB.angels, angel_state, day)
+	var uid := Angels.unit_id(DataDB.angels)
+	party[uid] = int(party.get(uid, 0)) + 1
+	angel_state["grants"] = int(angel_state.get("grants", 0)) + 1
+	angel_state["vigil_day"] = -1
+	return ""
 
 
 func recruit_cost(location_id: String, unit_id: String) -> int:
@@ -963,10 +1080,10 @@ func find_map_party(id: int) -> Dictionary:
 	return {}
 
 
-func start_battle(enemy_id: int, terrain: String) -> void:
+func start_battle(enemy_id: int, terrain: String, surprise := "") -> void:
 	var e := find_map_party(enemy_id)
 	pending_battle = { "source": "map", "enemy_id": enemy_id, "enemy_name": e.get("name", "Wróg"), 
-		"enemy_faction": e.get("faction", "bandy"), "enemy_units": e.get("units", {}).duplicate(), "terrain": terrain }
+		"enemy_faction": e.get("faction", "bandy"), "enemy_units": e.get("units", {}).duplicate(), "terrain": terrain, "surprise": surprise }
 	if String(e.get("lord_id", "")) != "":
 		pending_battle["enemy_lord"] = Lords.def(String(e.lord_id))
 		Lords.state(String(e.lord_id)).met = true
@@ -990,6 +1107,11 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	rcfg.xp_per_enemy_tier = float(rcfg.xp_per_enemy_tier) * (1.0 + perk("drill"))
 	rcfg.loot_gold_per_tier = float(rcfg.loot_gold_per_tier) * (1.0 + perk("loot"))
 	var report := BattleOutcome.apply(st, result, participants, DataDB.units, rcfg, rng)
+	report["hero_unhorsed"] = bool(result.get("hero_unhorsed", false))
+	var ally_lines := BattleAllies.settle(st, result, report, pending_battle, map_parties, detachments,
+			party_size() + 1, float(DataDB.battle.get("allies", {}).get("loot_share", 0.6)))
+	if not ally_lines.is_empty():
+		report["ally_lines"] = ally_lines
 	_hero_after_battle(result, report)
 	gold = st.gold
 	morale = st.morale
@@ -1191,6 +1313,9 @@ func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
 		if item != "":
 			hero.inventory.append(item)
 			report["item"] = DataDB.items[item].name
+	if Horses.roll_loss(bool(result.get("hero_unhorsed", false)), bool(result.won), DataDB.items_cfg.get("horse_loss", {}), rng):
+		report["horse_lost"] = Horses.lose(hero, DataDB.items)
+		EventBus.notify.emit("Koń przepadł: %s. Kup nowego w zbrojowni." % report.horse_lost, "bad")
 	if not result.get("companions_down", []).is_empty():
 		report["companions_down"] = result.companions_down
 		_companions_down(result.companions_down, report)
@@ -1214,6 +1339,8 @@ func to_dict() -> Dictionary:
 		"faction_relations": faction_relations.duplicate(),
 		"recruit_pools": recruit_pools.duplicate(true),
 		"last_tavern_day": last_tavern_day.duplicate(),
+		"duel_last_day": duel_last_day,
+		"angel_state": angel_state.duplicate(),
 		"wounded": wounded.duplicate(),
 		"unit_xp": unit_xp.duplicate(),
 		"map_parties": map_parties.duplicate(true),
@@ -1222,6 +1349,7 @@ func to_dict() -> Dictionary:
 		"raided_until": raided_until.duplicate(),
 		"spawn_hours": spawn_hours,
 		"immune_until": immune_until,
+		"ambush_hidden": ambush_hidden,
 		"hero": hero.duplicate(true),
 		"companions": companions.duplicate(),
 		"quests": quests.duplicate(true),
@@ -1245,6 +1373,8 @@ func to_dict() -> Dictionary:
 		"infection_shield": infection_shield.duplicate(),
 		"nest_down_until": nest_down_until,
 		"infection_started": infection_started,
+		"orcs": orcs.duplicate(true),
+		"bielsko": bielsko.duplicate(true),
 		"event_hours": event_hours,
 		"event_seen": event_seen.duplicate(),
 		"event_last": event_last,
@@ -1276,6 +1406,9 @@ func from_dict(d: Dictionary) -> void:
 	for lid in pools:
 		recruit_pools[lid] = { "week": int(pools[lid].get("week", -1)), "units": _int_dict(pools[lid].get("units", {})) }
 	last_tavern_day = _int_dict(d.get("last_tavern_day", {}))
+	duel_last_day = int(d.get("duel_last_day", -999))
+	angel_state = Angels.default_state()
+	angel_state.merge(d.get("angel_state", {}), true)
 	wounded = _int_dict(d.get("wounded", {}))
 	unit_xp = {}
 	var xp: Dictionary = d.get("unit_xp", {})
@@ -1295,6 +1428,7 @@ func from_dict(d: Dictionary) -> void:
 		raided_until[k] = float(ru[k])
 	spawn_hours = float(d.get("spawn_hours", 0.0))
 	immune_until = float(d.get("immune_until", 0.0))
+	ambush_hidden = bool(d.get("ambush_hidden", false))
 	pending_battle = {}
 	hero = d.get("hero", {}).duplicate(true)
 	if hero.is_empty():
@@ -1373,6 +1507,16 @@ func from_dict(d: Dictionary) -> void:
 	infection_shield = _int_dict(d.get("infection_shield", {}))
 	nest_down_until = int(d.get("nest_down_until", 0))
 	infection_started = bool(d.get("infection_started", false))
+	orcs = Orcs.default_state()
+	var oc: Dictionary = d.get("orcs", {})
+	for k in oc.get("prev", {}):
+		orcs.prev[String(k)] = String(oc.prev[k])
+	orcs["down_until"] = int(oc.get("down_until", 0))
+	bielsko = Bielsko.default_state()
+	var bs: Dictionary = d.get("bielsko", {})
+	for k in ["cooldown_until", "loan_until", "sortie_until"]:
+		bielsko[k] = int(bs.get(k, 0))
+	bielsko["loan"] = _int_dict(bs.get("loan", {}))
 	event_hours = float(d.get("event_hours", 0.0))
 	event_seen = {}
 	var es: Dictionary = d.get("event_seen", {})

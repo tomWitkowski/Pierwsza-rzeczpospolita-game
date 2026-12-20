@@ -62,6 +62,9 @@ class Unit:
 	var think_dt := 0.0
 	var think_n := 0
 	var zone_t := -1.0
+	var tag := -1             # sojusznicy/wrogowie z mapy (BattleAllies): indeks oddziału, inaczej -1
+	var reserve := false      # jeszcze nie dotarł na pole (posiłki)
+	var faction := ""         # frakcja jednostki z data/units.json (anioły rozpoznają Pomiot i orków)
 
 	func alive() -> bool:
 		return state != "dead" and state != "fled" and state != "burrowed"  # potwory: zakopany = poza grą
@@ -90,6 +93,12 @@ class Squad:
 	var n_alive := 0          # liczba żywych (odświeżana raz na krok)
 	var focus = null          # ogólny cel oddziału (daleki wróg), odświeżany co jakiś czas
 	var focus_until := -1.0
+	var ally_ai := false      # chorągiew sojusznika z mapy: sama dowodzi (AI), gracz nią nie steruje
+	var tag := -1
+	var label := ""          # np. „Chorągiew pana X”
+	var banner_col = null     # własny kolor chorągwi (Color) albo null
+	var reserve_t := -1.0     # >= 0: posiłki, zostało tyle sekund do wejścia na pole
+	var arrive_pos := Vector2.ZERO
 
 	func alive_units() -> Array:
 		return units.filter(func(u): return u.alive())
@@ -132,6 +141,8 @@ var hero: Unit = null
 var hero_squad: Squad = null
 var hero_target: Unit = null
 var obstacles: Array = []           # [{ pos: Vector2, r: float, kind: "forest"/"hill"/"hut" }]
+var cav_mult := 1.0                 # mnożnik tempa jazdy (pola ciasne: miasto, kanion; ustawia BattleField)
+var slope_k := 0.0                  # spowolnienie pod górę (strome stoki; ustawia BattleField)
 var walls: Array = []               # mury, płoty, wozy (kontrakt: BattleTerrain), set_walls()
 var terrain: BattleTerrain = null   # kubełki murów, przejścia, wysokości (null = płaskie pole bez murów)
 var half_w := 55.0
@@ -197,6 +208,13 @@ var _perf: Dictionary = {}
 var _throttle := false               # duże bitwy: ruch co krok, decyzje rzadziej
 var _think_iv := 0.0
 var _abil := MonsterAbilities.new()   # potwory (MonsterAbilities)
+var surprise := ""                    # Ambush: "player" / "enemy" / "" – kto został zaskoczony
+var free_seconds := 0.0              # Ambush: dodatkowe sekundy bez rozkazów dla wroga po starcie
+var angel_cfg := {}                  # Angels: data/angels.json (zstąpienie anioła w przegrywanej bitwie)
+var angel_squad: Squad = null        # anioł czekający w rezerwie (niewidoczny do chwili zstąpienia)
+var angels_descended := 0
+var _angel_t := 0.0
+var _angel_rng := RandomNumberGenerator.new()
 var _ambush := {}                    # bandy: id oddziału w zasadzce -> true (dopóki nie wyskoczy)
 
 
@@ -380,6 +398,140 @@ func split_squad(sq: Squad) -> Squad:
 	return ns
 
 
+## Oddział z mapy dołącza do bitwy (BattleAllies): osobne chorągwie strony `side`.
+## `entry`: { units, name, delay, color }. Sojusznicy (PLAYER) walczą sami (AI). delay > 0: posiłki z krawędzi pola.
+## Wołać po setup(); układa wszystkich ponownie w fazie rozstawiania.
+func add_party(side: int, entry: Dictionary, tag: int, unit_db: Dictionary) -> int:
+	var fighters: Dictionary = BattleRules.pick_fighters(entry.get("units", {}), unit_db, int(cfg.max_per_side))
+	if fighters.is_empty():
+		return 0
+	var first := squads.size()
+	var m: Dictionary = cfg.morale
+	_make_squads(side, fighters, unit_db, float(m.enemy_start) if side == ENEMY else float(m.start_base) + 70.0 * float(m.start_from_party_morale), "line")
+	var delay := float(entry.get("delay", 0.0))
+	var n := 0
+	for i in range(first, squads.size()):
+		var sq: Squad = squads[i]
+		sq.tag = tag
+		sq.ally_ai = side == PLAYER
+		sq.label = String(entry.get("name", ""))
+		sq.name = (sq.label + " · " if sq.label != "" else "") + sq.name
+		if entry.has("color"):
+			sq.banner_col = entry.color
+		for u in sq.units:
+			u.tag = tag
+			n += 1
+		if delay > 0.0:
+			sq.reserve_t = delay
+			sq.arrive_pos = Vector2(half_w - 6.0 if (tag % 2) == 0 else -half_w + 6.0, -half_d + 4.0 if side == ENEMY else half_d - 4.0)
+			for u in sq.units:
+				u.reserve = true
+				u.state = "fled"
+	_deploy()
+	return n
+
+
+## Przygotowuje anioła w rezerwie strony gracza (Angels.descent_pick decyduje w trakcie bitwy, czy zstąpi).
+## Wołać po setup() i _join_allies(), tylko gdy wróg to Pomiot lub orkowie. Zwraca true, gdy anioł czeka.
+func prepare_angel_descent(p_cfg: Dictionary, unit_db: Dictionary) -> bool:
+	var d: Dictionary = p_cfg.get("descent", {})
+	if d.is_empty() or angel_squad != null:
+		return false
+	var foes := 0
+	var foe_f: Array = d.get("foe_factions", [])
+	for u in units:
+		if u.side == ENEMY and String(u.faction) in foe_f:
+			foes += 1
+	if foes == 0:
+		return false
+	angel_cfg = p_cfg
+	_angel_rng.seed = rng.randi()
+	var uid := String(p_cfg.get("archangel", "archaniol")) if _angel_rng.randf() < float(d.get("archangel_chance", 0.1)) else Angels.unit_id(p_cfg)
+	var first := squads.size()
+	_make_squads(PLAYER, { uid: 1 }, unit_db, float(cfg.morale.start_base) + 70.0 * float(cfg.morale.start_from_party_morale), "line")
+	if squads.size() == first:
+		return false
+	angel_squad = squads[first]
+	angel_squad.ally_ai = true
+	angel_squad.tag = 900
+	angel_squad.label = "Zastęp anielski"
+	angel_squad.reserve_t = 1.0e9
+	for u in angel_squad.units:
+		u.tag = 900
+		u.reserve = true
+		u.state = "fled"
+	return true
+
+
+func _angel_tick(dt: float) -> void:
+	if angel_squad == null or phase != "battle":
+		return
+	_angel_t += dt
+	var d: Dictionary = angel_cfg.get("descent", {})
+	if _angel_t < float(d.get("check_interval_s", 5.0)):
+		return
+	_angel_t = 0.0
+	var live := []
+	for u in units:
+		if u.alive() and not u.is_hero and not u.reserve:
+			live.append({ "side": u.side, "faction": u.faction, "hp": u.hp })
+	if Angels.descent_pick(angel_cfg, time, live, angels_descended, _angel_rng.randf(), 1.0) == "":
+		return
+	_descend_angel()
+
+
+## Anioł zstępuje na pole: w pobliżu swoich, kilka kroków przed linią wroga.
+func _descend_angel() -> void:
+	var mine := Vector2.ZERO
+	var foe := Vector2.ZERO
+	var nm := 0
+	var nf := 0
+	for u in units:
+		if not u.alive() or u.is_hero or u.reserve or u.uid == "":
+			continue
+		if u.side == PLAYER:
+			mine += u.pos
+			nm += 1
+		else:
+			foe += u.pos
+			nf += 1
+	if nm == 0 or nf == 0:
+		return
+	mine /= float(nm)
+	foe /= float(nf)
+	var p := mine + (foe - mine).normalized() * 9.0
+	p = Vector2(clampf(p.x, -half_w + 3.0, half_w - 3.0), clampf(p.y, -half_d + 3.0, half_d - 3.0))
+	var sq := angel_squad
+	angel_squad = null
+	sq.reserve_t = -1.0
+	for u in sq.units:
+		u.reserve = false
+		u.state = "form"
+		u.morale = u.morale_max
+	_place_squad(sq, p, PI)
+	angels_descended += 1
+	_grid_valid = false
+	events.append({ "type": "angel_descend", "unit": sq.units[0], "squad": sq })
+
+
+## Posiłki wchodzą na pole po upływie czasu (krawędź pola po stronie ich armii).
+func _tick_reserves(dt: float) -> void:
+	for sq in squads:
+		if sq.reserve_t < 0.0:
+			continue
+		sq.reserve_t -= dt
+		if sq.reserve_t > 0.0:
+			continue
+		sq.reserve_t = -1.0
+		var yaw := PI if sq.side == PLAYER else 0.0
+		for u in sq.units:
+			u.reserve = false
+			u.state = "form"
+			u.morale = u.morale_max
+		_place_squad(sq, sq.arrive_pos, yaw)
+		events.append({ "type": "reinforce", "squad": sq })
+
+
 func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
 	var x := Unit.new()
 	x.id = _next_id
@@ -387,6 +539,7 @@ func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
 	x.side = side
 	x.uid = uid
 	x.name = u.get("name", uid)
+	x.faction = String(u.get("faction", ""))
 	x.max_hp = float(u.hp)
 	x.hp = x.max_hp
 	x.attack = float(u.attack)
@@ -434,7 +587,12 @@ func _make_squads(side: int, fighters: Dictionary, unit_db: Dictionary, morale: 
 				u.squad = sq
 				u.slot = sq.units.size()
 				sq.units.append(u)
-			sq.units[0].is_bearer = true
+			var bearer: Unit = sq.units[0]
+			for bu in sq.units:   # anioł nie nosi chorągwi
+				if not MonsterAbilities.cfg_for(bu.uid).has("holy"):
+					bearer = bu
+					break
+			bearer.is_bearer = true
 			squads.append(sq)
 
 
@@ -448,7 +606,7 @@ func _deploy() -> void:
 		var ranged := []
 		var cav := []
 		for sq in squads:
-			if sq.side != side or sq.kind == "hero":
+			if sq.side != side or sq.kind == "hero" or sq.reserve_t >= 0.0:
 				continue
 			match sq.kind:
 				"inf": inf.append(sq)
@@ -564,7 +722,7 @@ func _slot_world(sq: Squad, i: int, n: int) -> Vector2:
 # --- rozkazy ---
 
 func player_squads() -> Array:
-	return squads.filter(func(s): return s.side == PLAYER)
+	return squads.filter(func(s): return s.side == PLAYER and not s.ally_ai)
 
 
 func enemy_squads() -> Array:
@@ -747,7 +905,7 @@ func _hc_init(hero_stats: Dictionary) -> void:
 			_hc_reload[w] = 0.0
 	var hs: Dictionary = hc.get("horse", {})
 	var horse_on: bool = hero.mounted and bool(hs.get("enabled", true))
-	hero_horse_max = float(hero_stats.get("horse_hp", hs.get("hp", 160.0))) if horse_on else 0.0
+	hero_horse_max = float(hs.get("hp", 160.0)) + float(hero_stats.get("horse_hp_bonus", 0.0)) if horse_on else 0.0
 	hero_horse_hp = hero_horse_max
 	_hc_spread = deg_to_rad(float(_hc_wcfg("pistol").get("spread_still_deg", 1.5)))
 
@@ -1116,6 +1274,20 @@ func prepare_duel(lord: Dictionary, unit_db: Dictionary, faction := "") -> bool:
 	return true
 
 
+## Pojedynek w karczmie (ctx.duel_only): przeciwnik z gotowych statystyk, bez dowódcy i bez wojska.
+func prepare_duel_foe(stats: Dictionary, uid: String) -> bool:
+	if hero == null or duel_champion != null:
+		return false
+	var ch := _new_unit(ENEMY, uid, stats, 100.0)
+	ch.name = str(stats.get("name", "Szlachcic"))
+	ch.is_companion = true      # poza licznikami strat i łupem
+	ch.ranged = false
+	ch.state = "fled"
+	duel_champion = ch
+	duel_lord = { "id": "", "name": ch.name }
+	return true
+
+
 func duel_pending() -> bool:
 	return duel_champion != null and duel_result == ""
 
@@ -1347,7 +1519,7 @@ func step(dt: float) -> void:
 	if phase != "battle":
 		return
 	time += dt
-	if not enemy_go and time >= float(cfg.enemy_ai.advance_delay):
+	if not enemy_go and time >= float(cfg.enemy_ai.advance_delay) + free_seconds:
 		enemy_go = true
 	hero_charge_t = maxf(0.0, hero_charge_t - dt)
 	hero_charge_cd = maxf(0.0, hero_charge_cd - dt)
@@ -1385,6 +1557,8 @@ func step(dt: float) -> void:
 	_abil.tick(self, dt)  # potwory
 	if terrain != null:
 		terrain.tick(dt)
+	_tick_reserves(dt)
+	_angel_tick(dt)
 	for sq in squads:
 		_squad_think(sq, dt)
 	for u in units:
@@ -1462,7 +1636,7 @@ func _squad_think(sq: Squad, dt: float) -> void:
 				u.morale = 0.0
 		events.append({ "type": "rout", "squad": sq })
 		return
-	if sq.side == ENEMY or (sq.auto and sq.commander != null and sq.commander.alive()):
+	if sq.side == ENEMY or sq.ally_ai or (sq.auto and sq.commander != null and sq.commander.alive()):
 		_enemy_ai(sq, dt)
 	match sq.order:
 		"follow":
@@ -1518,6 +1692,17 @@ func _unit_speed(u: Unit) -> float:
 
 ## Mnożnik tempa od terenu pod nogami (las, nurt, bród).
 func _terrain_speed(u: Unit) -> float:
+	var m := _zone_speed(u)
+	if u.mounted and cav_mult < 1.0:
+		m *= cav_mult   # ciasne uliczki i wąwozy: jazda traci impet
+	if slope_k > 0.0 and terrain != null and terrain.has_heights() and u.vel.length_squared() > 0.25:
+		# stromy stok (góry, kaniony): pod górę wolniej
+		var dh := terrain.height(u.pos + u.vel.normalized() * 1.5) - terrain.height(u.pos)
+		m *= clampf(1.0 - slope_k * maxf(dh, 0.0) / 1.5, float(cfg.get("battle_maps", {}).get("slope_min", 0.45)), 1.0)
+	return m
+
+
+func _zone_speed(u: Unit) -> float:
 	var tm: Dictionary = cfg.terrain_mods
 	match u.zone:
 		"forest":
@@ -1534,7 +1719,7 @@ func _terrain_speed(u: Unit) -> float:
 ## albo w poczet bohatera.
 ## Samodzielna taktyka oddziału (wróg zawsze, gracz gdy towarzysz dowodzi sam).
 func _enemy_ai(sq: Squad, dt: float) -> void:
-	if not enemy_go and sq.side == ENEMY:
+	if not enemy_go and (sq.side == ENEMY or sq.ally_ai):
 		return
 	sq.ai_t -= dt
 	if sq.ai_t > 0.0:
@@ -2218,7 +2403,7 @@ func _separate() -> void:
 func _melee(u: Unit, t: Unit) -> void:
 	u.cooldown = u.reload * rng.randf_range(0.85, 1.15)
 	u.swing_t = 0.0
-	var att := u.attack * (float(c.ranged_melee_factor) if u.ranged else 1.0) * _abil.swarm_mult(u)  # potwory
+	var att := u.attack * (float(c.ranged_melee_factor) if u.ranged else 1.0) * _abil.swarm_mult(u) * _abil.holy_mult(u, t)  # potwory, anioły
 	var def_mult := 1.0
 	if t.squad != null and t.squad.kind != "hero":
 		def_mult = float(cfg.formations[t.squad.formation].def_mult)
@@ -2365,6 +2550,9 @@ func _check_end() -> void:
 				enemy_left += 1
 			else:
 				player_left += 1
+	for sq in squads:
+		if sq.reserve_t >= 0.0 and sq.side == ENEMY:
+			enemy_left += 1
 	if enemy_left == 0:
 		result = "win"
 	elif player_left == 0:
@@ -2376,6 +2564,7 @@ func summary() -> Dictionary:
 	var enemy_fallen := {}
 	var enemy_defeated := {}
 	var companions_down := []
+	var tag_fallen := {}
 	var won := result == "win"
 	for u in units:
 		if u.is_hero:
@@ -2383,6 +2572,15 @@ func summary() -> Dictionary:
 		if u.is_companion:
 			if u.state == "dead":
 				companions_down.append(u.name)
+			continue
+		if u.tag >= 0:
+			# sojusznicy i wrogowie z mapy (BattleAllies): straty osobno, nie liczą się do twojej drużyny
+			var tg: Dictionary = tag_fallen.get(u.tag, {})
+			if u.state == "dead":
+				tg[u.uid] = int(tg.get(u.uid, 0)) + 1
+			tag_fallen[u.tag] = tg
+			if u.side == ENEMY and not u.reserve and (won or u.state == "dead" or u.state == "fled"):
+				enemy_defeated[u.uid] = int(enemy_defeated.get(u.uid, 0)) + 1
 			continue
 		if u.side == PLAYER and u.state == "dead":
 			player_fallen[u.uid] = int(player_fallen.get(u.uid, 0)) + 1
@@ -2394,7 +2592,7 @@ func summary() -> Dictionary:
 	return { "won": won, "hero_down": hero != null and not hero.alive(), "player_fallen": player_fallen,
 		"enemy_fallen": enemy_fallen, "enemy_defeated": enemy_defeated, "time": time,
 		"hero_kills": hero.kills if hero else 0, "companions_down": companions_down, "duel": duel_summary(),
-		"hero_unhorsed": hero != null and hero_horse_max > 0.0 and hero_horse_hp <= 0.0 }
+		"hero_unhorsed": hero != null and hero_horse_max > 0.0 and hero_horse_hp <= 0.0, "tag_fallen": tag_fallen }
 
 
 static func _yaw(v: Vector2) -> float:

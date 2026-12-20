@@ -30,6 +30,11 @@ var sieges: Dictionary = {}       # data/sieges.json: oblężenia (załogi, obó
 var chronicle: Dictionary = {}   # kronika 1648-49 i wojna armii
 var campaign: Dictionary = {}    # kampania 1648-51 (data/campaign.json): rozdziały, bitwy historyczne, łańcuchy zadań
 var infection_cfg: Dictionary = {}   # Pomiot: zakażenie, wyprawy roju, odbijanie grodów
+var bielsko_cfg: Dictionary = {}     # Bielsko-Biała, twierdza górska (data/bielsko.json): werbunek, wypady
+var orcs_cfg: Dictionary = {}        # Orkowie z Sudetów (data/orcs.json): wyprawy, załogi, odbijanie
+
+var angels: Dictionary = {}      # data/angels.json: anioły (sanktuarium, zstąpienie w bitwie)
+var duels: Dictionary = {}       # data/duels.json: pojedynki honorowe w karczmie
 
 var errors: PackedStringArray = []
 
@@ -58,6 +63,8 @@ func load_all() -> bool:
 	campaign = _read_json("campaign.json")
 	sieges = _read_json("sieges.json")
 	infection_cfg = _read_json("infection.json")
+	orcs_cfg = _read_json("orcs.json")
+	bielsko_cfg = _read_json("bielsko.json")
 	companions = _index(companions_cfg.get("companions", []))
 	lords_data = _read_json("lords.json")
 	lords = _index(lords_data.get("lords", []))
@@ -65,12 +72,16 @@ func load_all() -> bool:
 	goods_cfg = _read_json("goods.json")
 	world_events = _read_json("world_events.json")
 	career = _read_json("career.json")
+	duels = _read_json("duels.json")
+	angels = _read_json("angels.json")
 	errors.append_array(DataValidator.validate_hero(hero, items, companions, locations))
 	errors.append_array(DataValidator.validate_battle(battle, units, factions))
 	errors.append_array(MapEvents.validate(map_events, units, factions, items))
 	errors.append_array(WorldEvents.validate(world_events, units, factions))
 	errors.append_array(Lords.validate(lords_data, factions, locations))
 	errors.append_array(DataValidator.validate(factions, units, locations, balance))
+	errors.append_array(Duels.validate(duels, units))
+	errors.append_array(Angels.validate(angels, units, locations))
 	for e in errors:
 		push_error("DataDB: " + e)
 	return errors.is_empty()

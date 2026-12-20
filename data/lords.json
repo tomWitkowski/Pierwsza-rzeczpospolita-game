@@ -2,7 +2,7 @@
   "version": 1,
   "_comment": "Wodzowie z imienia. Historyczne id są stałe (inne systemy się do nich odwołują); drobni wodzowie są zmyśleni. traits: klucze z 'traits'. roam_weight: jak często dowodzą oddziałem na mapie (wielcy rzadziej). min_day: od którego dnia gry się pojawiają.",
   "config": {
-    "chance_by_faction": { "rp": 0.4, "kozacy": 0.45, "tatarzy": 0.4, "moskwa": 0.4, "dania": 0.35, "prusy": 0.35, "bandy": 0.0, "pomiot": 0.3 },
+    "chance_by_faction": { "rp": 0.4, "kozacy": 0.45, "tatarzy": 0.4, "moskwa": 0.4, "dania": 0.35, "prusy": 0.35, "bandy": 0.0, "pomiot": 0.3, "orkowie": 0.35 },
     "bandy_leader_unit": "watazka",
     "bandy_leader_chance": 0.9,
     "min_party_size": 5,
@@ -231,6 +231,14 @@
     { "id": "glos_gniazda", "name": "Głos Gniazda", "title": "zwiastun roju", "faction": "pomiot", "home": "gniazdo", "traits": ["mscisciwy"], "renown": 20, "roam_weight": 1.0, "monster": true,
       "bio": "Szept w głowach ludzi, który prowadzi larwy przez noc." },
     { "id": "lowca_cieni", "name": "Łowca Cieni", "title": "stwór z mgły", "faction": "pomiot", "home": "skagen", "traits": ["porywczy", "mscisciwy"], "renown": 24, "roam_weight": 1.0, "monster": true,
-      "bio": "Wyłania się z mgły i ściga ofiarę, którą raz upatrzy." }
+      "bio": "Wyłania się z mgły i ściga ofiarę, którą raz upatrzy." },
+    { "id": "wodz_klowiska", "name": "Gruzgot Krzywokieł", "title": "wódz z Kłowiska", "faction": "orkowie", "home": "klowisko", "traits": ["okrutny", "porywczy"], "renown": 40, "roam_weight": 0.0, "monster": true,
+      "bio": "Wielki jak byk ork o złamanym kle, który zebrał plemiona Sudetów pod jednym drągiem z czaszkami." },
+    { "id": "burzyk", "name": "Burzyk Łamikość", "title": "rębacz z Zębatej Bramy", "faction": "orkowie", "home": "zebata_brama", "traits": ["porywczy"], "renown": 22, "roam_weight": 1.0, "monster": true,
+      "bio": "Szarżuje pierwszy i nigdy nie oglądał się za siebie. Dlatego ma tyle blizn na plecach od własnych." },
+    { "id": "zgrzyta", "name": "Zgrzyta Szarooka", "title": "szamanka wilków", "faction": "orkowie", "home": "klowisko", "traits": ["mscisciwy", "ostrozny"], "renown": 24, "roam_weight": 1.0, "monster": true,
+      "bio": "Mówi do wilków, a wilki ją słuchają. Ludzi traktuje jak ścierwo, które trzeba oczyścić z drogi." },
+    { "id": "kamienna_pieta", "name": "Kamienna Pięta", "title": "pogromca bram", "faction": "orkowie", "home": "zebata_brama", "traits": ["okrutny"], "renown": 26, "roam_weight": 0.8, "monster": true,
+      "bio": "Troll, którego orkowie prowadzą na łańcuchu do murów. Gdy go spuszczą, mury przestają mieć znaczenie." }
   ]
 }

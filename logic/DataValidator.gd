@@ -4,7 +4,7 @@ extends RefCounted
 
 const UNIT_FIELDS := ["id", "name", "faction", "tier", "hp", "attack", "defense", "speed",
 	"range", "reload", "mounted", "recruit_cost", "weekly_wage", "xp_to_upgrade", "upgrades_to"]
-const LOCATION_TYPES := ["city", "town", "fort", "village", "nest"]
+const LOCATION_TYPES := ["city", "town", "fort", "village", "nest", "orc_hold"]
 
 
 static func validate(factions: Dictionary, units: Dictionary, locations: Dictionary,
@@ -44,7 +44,7 @@ static func validate(factions: Dictionary, units: Dictionary, locations: Diction
 
 static func validate_battle(battle: Dictionary, units: Dictionary, factions: Dictionary) -> PackedStringArray:
 	var errs := PackedStringArray()
-	for key in ["field", "hero", "combat", "morale", "result", "auto_resolve", "terrain", "map_parties", "formations", "spacing", "squad", "volley", "flank", "charge_impact", "terrain_mods"]:
+	for key in ["field", "hero", "combat", "morale", "result", "auto_resolve", "terrain", "map_parties", "allies", "formations", "spacing", "squad", "volley", "flank", "charge_impact", "terrain_mods"]:
 		if not battle.has(key):
 			errs.append("battle.json: brak sekcji %s" % key)
 	var tb: Dictionary = battle.get("test_battle", {})

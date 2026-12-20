@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "_comment": "Anioły: rzadka, potężna jednostka strony polskiej. Sanktuarium (pielgrzymka), zstąpienie w bitwie, rzadko w wielkich armiach królewskich.",
+  "unit": "aniol_straznik",
+  "archangel": "archaniol",
+  "sanctuary": {
+    "location": "czestochowa",
+    "min_fame": 350,
+    "min_relation": 10,
+    "donation": 1500,
+    "vigil_days": 3,
+    "max_in_party": 2,
+    "max_grants": 3
+  },
+  "descent": {
+    "check_interval_s": 5.0,
+    "min_time_s": 45.0,
+    "min_fighters": 70,
+    "losing_ratio": 0.55,
+    "foe_factions": ["pomiot", "orkowie"],
+    "foe_share_min": 0.3,
+    "chance": 0.3,
+    "archangel_chance": 0.12,
+    "max_per_battle": 1,
+    "morale_max": true
+  },
+  "map_armies": {
+    "factions": ["rp", "korona"],
+    "min_day": 120,
+    "min_units": 60,
+    "chance": 0.05,
+    "max_per_army": 1
+  },
+  "texts": {
+    "descend": "Z nieba zstępuje anioł!",
+    "vigil_start": "Złożyłeś ofiarę na Jasnej Górze. Przeorowi kazano ci czuwać przez %d dni, a potem wrócić.",
+    "granted": "Po nocy modlitwy na Jasnej Górze dołącza do ciebie Anioł Stróż.",
+    "not_yet": "Czuwanie jeszcze trwa. Wróć za %d dni."
+  }
+}

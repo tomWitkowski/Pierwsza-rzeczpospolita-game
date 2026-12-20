@@ -29,6 +29,10 @@ func show_report(report: Dictionary, title_override := "") -> void:
 		lines.append("Padłeś z konia i ledwo uszedłeś z życiem. Wrogowie złupili tabor.")
 		if int(report.get("gold_lost", 0)) > 0:
 			lines.append("Stracone złoto: %d zł" % report.gold_lost)
+	if String(report.get("horse_lost", "")) != "":
+		lines.append("Koń przepadł: %s." % report.horse_lost)
+	elif bool(report.get("hero_unhorsed", false)) and won:
+		lines.append("Zrzucony z siodła, ale po bitwie odnalazłeś rumaka.")
 	var dead := _count(report.get("dead", {}))
 	var wounded := _count(report.get("wounded", {}))
 	lines.append("Twoje straty: %d poległych, %d rannych" % [dead, wounded] if dead + wounded > 0 else "Twoje straty: brak")
@@ -39,6 +43,8 @@ func show_report(report: Dictionary, title_override := "") -> void:
 		text(detail.strip_edges(), 21, UiTheme.PARCHMENT_DIM)
 	if String(report.get("lord_note", "")) != "":
 		text(String(report.lord_note), 23, UiTheme.GOLD)
+	for l in report.get("ally_lines", []):
+		text(String(l), 20, UiTheme.PARCHMENT_DIM)
 	if not report.get("companions_injured", []).is_empty():
 		text("Ranni towarzysze: %s. Wrócą do sił po kilku dniach." % ", ".join(PackedStringArray(report.companions_injured)), 20, UiTheme.PARCHMENT_DIM)
 	if not report.get("companions_dead", []).is_empty():
@@ -48,6 +54,33 @@ func show_report(report: Dictionary, title_override := "") -> void:
 	if wounded > 0:
 		text("Ranni dochodzą do siebie w taborze i wracają do szeregu po kilku dniach.", 20, UiTheme.PARCHMENT_DIM)
 	var ok := UiTheme.make_button(report.get("button", "Dalej"), 0, true)
+	ok.pressed.connect(func():
+		close()
+		done.emit())
+	button_row([ok])
+	open_anim()
+
+
+## Podsumowanie pojedynku w karczmie (logic/Duels.gd): res = win | lose | draw, o = Duels.outcome.
+func show_duel(offer: Dictionary, res: String, o: Dictionary) -> void:
+	clear_body()
+	var won := res == "win"
+	header("Pojedynek: %s" % offer.get("name", ""), "Zwycięstwo!" if won else ("Remis" if res == "draw" else "Przegrana"), 52)
+	card.accent = Color("3f8a3a") if won else UiTheme.CRIMSON
+	card.queue_redraw()
+	text(String(o.get("text", "")), 24, UiTheme.PARCHMENT)
+	var parts := []
+	if int(o.get("gold", 0)) != 0:
+		parts.append("Złoto: %+d zł" % int(o.gold))
+	if int(o.get("fame", 0)) != 0:
+		parts.append("Sława: %+d" % int(o.fame))
+	if int(o.get("relation", 0)) != 0:
+		parts.append("Szacunek szlachty: %+d" % int(o.relation))
+	if not parts.is_empty():
+		text("   ·   ".join(PackedStringArray(parts)), 24, UiTheme.GOLD)
+	if String(o.get("item", "")) != "":
+		text("Zdobyczna szabla: %s" % o.item, 24, UiTheme.GOLD)
+	var ok := UiTheme.make_button("Wróć do karczmy", 0, true)
 	ok.pressed.connect(func():
 		close()
 		done.emit())

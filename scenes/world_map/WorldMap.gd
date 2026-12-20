@@ -31,6 +31,10 @@ var _chase_id := -1               # id oddziału, który gracz świadomie ściga
 var nav_map: RID
 var roads: Roads
 var follow_party := true
+var _night_acc := 0.0             # godziny od ostatniego losowania nocnej zasadzki (logic/Ambush.gd)
+var _ambush_mark: MeshInstance3D
+var _ambush_ui_t := 0.0
+var _springing := false
 var chronicle_screen: ChronicleScreen
 var infection_overlay: InfectionOverlay
 var chapter_card: ChapterCard           # kampania 1648-51: karty rozdziałów, oferty, bitwy historyczne
@@ -100,6 +104,7 @@ func _ready() -> void:
 	hud = MapHUD.new()
 	add_child(hud)
 	hud.menu_pressed.connect(_on_menu)
+	hud.ambush_pressed.connect(_toggle_ambush)
 	hud.center_pressed.connect(func():
 		follow_party = true
 		rig.look_at_point(party.position))
@@ -148,6 +153,7 @@ func _ready() -> void:
 	_sync_ally_nodes()
 	_init_chronicle()
 	EventBus.time_advanced.connect(_on_time_advanced)
+	_refresh_ambush.call_deferred()
 
 	EventBus.day_passed.connect(func(_d): hud.refresh())
 	for sig in [EventBus.gold_changed, EventBus.food_changed, EventBus.morale_changed]:
@@ -184,6 +190,7 @@ func power_busy() -> bool:
 
 
 func _process(delta: float) -> void:
+	_ambush_process(delta)
 	if party.is_moving():
 		# odświeżanie interfejsu i pory dnia ~10 razy na sekundę zamiast co klatkę
 		_ui_t += delta
@@ -241,6 +248,7 @@ func _spawn_bandits(announce: bool) -> void:
 		MapAI.scale_party(d, MapAI.growth(GameState.day, GameState.party_size(), int(GameState.hero.get("level", 1)), GameState.fame, sc),
 			DataDB.units, sc, GameState.rng)
 	Lords.assign(d, GameState.rng, GameState.map_parties)
+	Angels.maybe_join_army(DataDB.angels, d, GameState.day, GameState.rng.randf())   # rzadko: anioł w wielkiej armii królewskiej
 	GameState.next_party_id += 1
 	GameState.map_parties.append(d)
 	_add_bandit_node(d)
@@ -346,7 +354,7 @@ func _player_strength() -> float:
 func _on_time_advanced(dh: float) -> void:
 	var cfg := _mp_cfg()
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
-	var safe := GameState.current_location != "" or MapAI.is_safe_spot(player, DataDB.locations.values(), cfg)
+	var safe := GameState.current_location != "" or MapAI.is_safe_spot(player, DataDB.locations.values(), cfg) or GameState.ambush_hidden
 	var strength := _player_strength()
 	var all_data: Array = GameState.map_parties
 	for n in bandits:
@@ -367,6 +375,7 @@ func _on_time_advanced(dh: float) -> void:
 		_check_encounters.call_deferred()
 	_event_tick(dh)
 	_check_site_reach()
+	_ambush_tick(dh, player)
 
 
 # --- zdarzenia losowe (data/map_events.json) ---
@@ -511,10 +520,34 @@ func _check_encounters() -> void:
 
 
 func _battle_terrain(p: Vector2) -> String:
+	# miasto przy miastach i twierdzach, kaniony i góry w strefach górskich (BattleMaps)
+	return BattleMaps.pick_terrain(_base_terrain(p), p, DataDB.locations.values(), DataDB.battle, randf(), randf())
+
+
+func _base_terrain(p: Vector2) -> String:
+	var base := "forest" if p.y < float(geo.terrain.get("battle_steppe_from_z", 22.0)) else "steppe"
 	for loc in DataDB.locations.values():
 		if loc.type == "village" and p.distance_to(Vector2(loc.x, loc.z)) < 6.0:
-			return "village"
-	return "forest" if p.y < float(geo.terrain.get("battle_steppe_from_z", 22.0)) else "steppe"
+			base = "village"
+			break
+	return base
+
+
+## Pobliskie oddziały dołączające do starcia (BattleAllies): { allies, foes }.
+func _collect_allies(enemy: Dictionary) -> Dictionary:
+	var career_fac := String(GameState.career.get("faction", ""))
+	var friend := func(f: String) -> bool:
+		return f == GameState.player_faction or f == career_fac or GameState.relation(f) >= 0
+	var foe := func(f: String) -> bool:
+		return GameState.is_hostile(f)
+	var lord_names := {}
+	for lid in Lords.defs():
+		lord_names[lid] = String(Lords.defs()[lid].name)
+	var colors := {}
+	for fid in DataDB.factions:
+		colors[fid] = String(DataDB.get_faction(fid).get("color", ""))
+	return BattleAllies.collect(enemy, Vector2(GameState.party_position.x, GameState.party_position.z), GameState.map_parties,
+		GameState.detachments, DataDB.battle.get("allies", {}), friend, foe, lord_names, colors)
 
 
 func _open_encounter(n: MapParty) -> void:
@@ -534,7 +567,15 @@ func _open_encounter(n: MapParty) -> void:
 	var parts := []
 	for uid in d.units:
 		parts.append("%d× %s" % [int(d.units[uid]), DataDB.get_unit(uid).get("name", uid)])
-	if d.has("garrison_of"):
+	if d.has("garrison_of") and fac == Orcs.FACTION:
+		var oname: String = DataDB.get_location(String(d.garrison_of)).get("name", "")
+		if Orcs.is_home(String(d.garrison_of)):
+			encounter.header("Kłowisko: legowisko orków", "Wódz strzeże twierdzy", 54)
+			encounter.text("Z palisady wylewa się cała horda: " + ", ".join(parts) + ". Zabij wodza, a orkowie na długo ucichną.", 25, UiTheme.PARCHMENT)
+		else:
+			encounter.header("Odbij miejsce: " + oname, d.name, 54)
+			encounter.text("Bramę zajęli orkowie. Przed nią czeka: " + ", ".join(parts) + ". Rozbij załogę, a miejsce wróci do swoich.", 25, UiTheme.PARCHMENT)
+	elif d.has("garrison_of"):
 		var gname: String = DataDB.get_location(String(d.garrison_of)).get("name", "")
 		if Infection.is_nest(String(d.garrison_of)):
 			encounter.header("Serce roju: " + gname, "Matka Roju strzeże gniazda", 54)
@@ -542,6 +583,9 @@ func _open_encounter(n: MapParty) -> void:
 		else:
 			encounter.header("Odbij gród: " + gname, d.name, 54)
 			encounter.text("Mury należą do Pomiotu. Przed bramą czeka: " + ", ".join(parts) + ". Rozbij załogę, a miasto wróci do swoich.", 25, UiTheme.PARCHMENT)
+	elif fac == Orcs.FACTION:
+		encounter.header("Orkowie na szlaku!", d.name, 54)
+		encounter.text("Z gór schodzą zielonoskórzy: " + ", ".join(parts) + ". Słychać bębny i wycie wilków.", 25, UiTheme.PARCHMENT)
 	elif fac == "pomiot":
 		encounter.header("Rój na szlaku!", d.name, 54)
 		encounter.text("Ziemia drży, a z mgły wypełzają stwory: " + ", ".join(parts) + ".", 25, UiTheme.PARCHMENT)
@@ -580,11 +624,17 @@ func _open_encounter(n: MapParty) -> void:
 		verdict = "Siły są wyrównane."
 		kind_col = Color("f2c15a")
 	encounter.text("Twoi: %d ludzi i ty · Wrogów: %d. %s" % [GameState.party_size(), MapAI.size_of(d), verdict], 23, kind_col)
+	var joined := _collect_allies(d)
+	if not joined.allies.is_empty():
+		encounter.text("Po twojej stronie: " + BattleAllies.describe(joined.allies), 21, Color("b9dc8a"))
+	if not joined.foes.is_empty():
+		encounter.text("Po stronie wroga: " + BattleAllies.describe(joined.foes), 21, Color("f08a7a"))
 	var fight := UiTheme.make_button("Do boju!", 0, true)
 	fight.icon_name = "sword"
 	fight.pressed.connect(func():
 		var p := n.flat_pos()
 		GameState.start_battle(int(d.id), _battle_terrain(p))
+		GameState.pending_battle["allies"] = joined.allies + joined.foes
 		SaveSystem.autosave()
 		Router.go(Router.BATTLE))
 	var auto := UiTheme.make_button("Rozstrzygnij szybko")
@@ -917,6 +967,7 @@ func _location_at(screen_pos: Vector2) -> Node3D:
 # --- miasta ---
 
 func _on_party_started() -> void:
+	_set_ambush(false)
 	if not GameState.player_siege.is_empty():
 		EventBus.notify.emit("Zwinęliście obóz oblężniczy.", "info")
 		SiegeRules.lift(GameState)
@@ -935,6 +986,10 @@ func _on_party_arrived(location_id: String) -> void:
 	hud.refresh()
 	if location_id != "" and Infection.is_pomiot_held(GameState, location_id):
 		_open_garrison(location_id)
+		_update_status()
+		return
+	if location_id != "" and Orcs.is_held(GameState, location_id):
+		_open_orc_garrison(location_id)
 		_update_status()
 		return
 	if location_id != "" and DataDB.get_location(location_id).get("type", "") == "nest":
@@ -975,6 +1030,29 @@ func _open_garrison(location_id: String) -> void:
 	_open_encounter(n)
 
 
+## Dotarliśmy do miejsca zajętego przez orków: z bramy wychodzi załoga (Kłowisko ma wodza i całe wojsko).
+func _open_orc_garrison(location_id: String) -> void:
+	var loc := DataDB.get_location(location_id)
+	if Orcs.is_home(location_id) and Orcs.is_down(GameState):
+		EventBus.notify.emit("Kłowisko jest wyludnione: spalone szałasy i zimne paleniska. Orkowie wrócą dopiero za jakiś czas.", "info")
+		return
+	var d := Infection.find_garrison(GameState.map_parties, location_id)
+	if d.is_empty():
+		d = Orcs.make_garrison(location_id, GameState.next_party_id, Vector2(party.position.x, party.position.z), GameState.rng)
+		if d.is_empty():
+			return
+		GameState.next_party_id += 1
+		GameState.map_parties.append(d)
+	var n: MapParty = null
+	for b in bandits:
+		if is_instance_valid(b) and b.data == d:
+			n = b
+	if n == null:
+		n = _add_bandit_node(d)
+	EventBus.notify.emit("Brama %s jest w rękach orków." % loc.get("name", ""), "warn")
+	_open_encounter(n)
+
+
 func _on_leave_town() -> void:
 	town_menu.close()
 	_update_status()
@@ -990,6 +1068,144 @@ func _update_status() -> void:
 		hud.set_status("Obóz pod: " + DataDB.get_location(GameState.current_location).get("name", ""))
 	else:
 		hud.set_status("Dotknij mapę lub miasto, by ruszyć")
+
+
+# --- zasadzka i zaskoczenie (logic/Ambush.gd, data/battle.json "ambush") ---
+
+func _ambush_cfg() -> Dictionary:
+	return Ambush.cfg(DataDB.battle)
+
+
+func _ambush_here() -> bool:
+	var p := Vector2(party.position.x, party.position.z)
+	return Ambush.can_hide(_base_terrain(p), _ambush_cfg())
+
+
+## Pokazuje przycisk „Zasadzka” tylko w lesie, gdy oddział stoi w polu.
+func _refresh_ambush() -> void:
+	if hud == null or party == null:
+		return
+	var ok: bool = GameState.current_location == "" and not party.is_moving() and _ambush_here()
+	hud.set_ambush(ok, GameState.ambush_hidden)
+	if GameState.ambush_hidden and (GameState.current_location != "" or party.is_moving()):
+		_set_ambush(false)
+	_update_ambush_mark()
+
+
+func _toggle_ambush() -> void:
+	if GameState.ambush_hidden:
+		_set_ambush(false)
+		EventBus.notify.emit("Wychodzicie z ukrycia.", "info")
+	elif GameState.current_location == "" and not party.is_moving() and _ambush_here():
+		_set_ambush(true)
+		EventBus.notify.emit("Zasadzka! Ludzie kryją się w lesie – czas płynie, czekajcie na wroga.", "good")
+
+
+func _set_ambush(on: bool) -> void:
+	if GameState.ambush_hidden == on:
+		return
+	GameState.ambush_hidden = on
+	_refresh_ambush()
+	_update_status()
+
+
+func _update_ambush_mark() -> void:
+	if GameState.ambush_hidden and _ambush_mark == null and party != null:
+		_ambush_mark = MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.28
+		cm.height = 0.6
+		cm.radial_segments = 6
+		_ambush_mark.mesh = cm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.12, 0.28, 0.12)
+		_ambush_mark.material_override = mat
+		_ambush_mark.position = Vector3(0, 1.4, 0)
+		party.add_child(_ambush_mark)
+	elif not GameState.ambush_hidden and _ambush_mark != null:
+		_ambush_mark.queue_free()
+		_ambush_mark = null
+
+
+## Czekanie w ukryciu: czas płynie sam, a przycisk odświeża się co chwilę.
+func _ambush_process(delta: float) -> void:
+	if party == null or hud == null:
+		return
+	_ambush_ui_t += delta
+	if _ambush_ui_t >= 0.4:
+		_ambush_ui_t = 0.0
+		_refresh_ambush()
+	if GameState.ambush_hidden and not party.is_moving() and not _modal_open() and not _springing:
+		GameState.advance_time(delta * float(_ambush_cfg().get("hours_per_sec", 0.5)))
+		hud.refresh()
+		scenery.set_time_of_day(GameState.hours)
+
+
+## Po każdym kroku czasu: ukryty oddział wpada na wroga albo noc zaskakuje podróżnych.
+func _ambush_tick(dh: float, player: Vector2) -> void:
+	if _springing or GameState.current_location != "" or _modal_open():
+		return
+	var c := _ambush_cfg()
+	if GameState.ambush_hidden:
+		var best: MapParty = null
+		var bd := INF
+		for n in bandits:
+			if not is_instance_valid(n) or n.data.has("garrison_of") or not GameState.is_hostile(n.data.get("faction", "bandy")):
+				continue
+			var dd: float = n.flat_pos().distance_to(player)
+			if dd < bd:
+				bd = dd
+				best = n
+		if best == null:
+			return
+		var res := Ambush.spring(bd, GameState.rng.randf(), c)
+		if res == "ambush":
+			_spring_battle(best, Ambush.ENEMY_SURPRISED)
+		elif res == "spotted":
+			_set_ambush(false)
+			EventBus.notify.emit("Wróg wypatrzył waszą zasadzkę!", "warn")
+			_open_encounter.call_deferred(best)
+		return
+	if GameState.now_hours() < GameState.immune_until or MapAI.is_safe_spot(player, DataDB.locations.values(), _mp_cfg()):
+		return
+	_night_acc += dh
+	if _night_acc < Ambush.night_interval(c):
+		return
+	_night_acc = 0.0
+	if GameState.rng.randf() >= Ambush.night_chance(GameState.hours, GameState.perk("scout"), c):
+		return
+	var near: MapParty = null
+	var nd := float(c.get("night_hostile_radius", 14.0))
+	for n in bandits:
+		if is_instance_valid(n) and not n.data.has("garrison_of") and GameState.is_hostile(n.data.get("faction", "bandy")):
+			var dd2: float = n.flat_pos().distance_to(player)
+			if dd2 < nd:
+				nd = dd2
+				near = n
+	if near != null:
+		_spring_battle(near, Ambush.PLAYER_SURPRISED)
+
+
+func _spring_battle(n: MapParty, mode: String) -> void:
+	_springing = true
+	_spring_battle_deferred.call_deferred(n, mode)
+
+
+func _spring_battle_deferred(n: MapParty, mode: String) -> void:
+	if not is_instance_valid(n) or not GameState.map_parties.has(n.data):
+		_springing = false
+		return
+	_chase = null
+	_chase_id = -1
+	party.stop()
+	_set_ambush(false)
+	var ban := Ambush.banner(mode)
+	if not ban.is_empty():
+		EventBus.notify.emit(String(ban[0]), "good" if mode == Ambush.ENEMY_SURPRISED else "bad")
+	GameState.start_battle(int(n.data.id), _battle_terrain(Vector2(party.position.x, party.position.z)), mode)
+	SaveSystem.autosave()
+	Router.go(Router.BATTLE)
 
 
 func _on_menu() -> void:

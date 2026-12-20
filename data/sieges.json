@@ -19,6 +19,10 @@
   },
   "fortresses": {
     "_comment": "Twierdze: nadpisania wg id miejsca. size/food_days nadpisują załogę, units (frakcja -> wagi) składają ją z wyższych szczebli, thick_mult/height_mult/gate_hp_mult wzmacniają mury, extra_towers (1-2) dokłada baszty, bastion: dwie baszty przy bramie, level 1-3 i title do menu miasta.",
+    "bielsko": { "title": "Górska Twierdza Bielsko-Biała", "level": 3, "size": [150, 190], "food_days": 24, "thick_mult": 2.0, "height_mult": 1.4, "gate_hp_mult": 3.6, "extra_towers": 2, "bastion": true,
+      "war_siege_mult": 3.0, "outworks": { "wing_len": 16, "wing_angle": 38, "towers_on_wings": true }, "inner_ring": { "scale": 0.5, "thick_mult": 1.3, "height_mult": 1.5 },
+      "terrain": { "hills": 7, "relief": 1.6, "forests": 2, "ground": "#7d8a4c", "ground_dark": "#5e6a38" },
+      "units": { "rp": { "piechota_lanowa": 2, "muszkieter": 4, "arkebuzer": 4, "gorol_strzelec": 5, "gorol_ciupagarz": 3, "pancerny": 2, "dragon": 1 } } },
     "kamieniec": { "title": "Twierdza Kamieniec", "level": 3, "size": [90, 130], "food_days": 14, "thick_mult": 1.5, "height_mult": 1.2, "gate_hp_mult": 2.2, "extra_towers": 2, "bastion": true,
       "units": { "rp": { "piechota_lanowa": 3, "muszkieter": 4, "arkebuzer": 3, "pancerny": 2, "dragon": 1 } } },
     "zbaraz": { "title": "Zamek Zbaraski", "level": 3, "size": [80, 120], "food_days": 10, "thick_mult": 1.4, "height_mult": 1.15, "gate_hp_mult": 2.0, "extra_towers": 2, "bastion": true,

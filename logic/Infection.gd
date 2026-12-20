@@ -45,7 +45,8 @@ static func region(gs = null) -> Array:
 			if _pos(String(id)).distance_to(_pos(h)) < fr:
 				out.append(String(id))
 				break
-	return out
+	# twierdze orków (Kłowisko, Zębata Brama) nie ulegają zarazie ani rojowi
+	return out.filter(func(id): return String(_db().get_location(String(id)).get("faction", "")) != "orkowie")
 
 
 static func is_nest(loc_id: String) -> bool:
@@ -329,7 +330,7 @@ static func launch(gs, rng: RandomNumberGenerator) -> Dictionary:
 			busy[String(p.goal)] = true
 	var cands: Array = []
 	for id in region(gs):
-		if is_pomiot_held(gs, id) or busy.has(id) or is_nest(id):
+		if is_pomiot_held(gs, id) or busy.has(id) or is_nest(id) or String(_db().get_location(id).get("faction", "")) == "orkowie":
 			continue
 		if not (_db().get_location(id).get("type", "") in w.get("target_types", ["town"])):
 			continue

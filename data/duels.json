@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "_comment": "Pojedynki honorowe w karczmie (logic/Duels.gd). Postacie wymyślone. Sława bohatera wybiera poziom przeciwnika; stawka i skutki w polach tiers/outcomes.",
+  "config": {
+    "enabled": true,
+    "chance": 0.22,
+    "cooldown_days": 6,
+    "min_fame": 0,
+    "terrain": "village",
+    "hero_speed": 7.0,
+    "foe_speed": 6.6,
+    "famous_chance": 0.1,
+    "famous_min_fame": 150,
+    "famous_mult": 1.35,
+    "item_chance": 0.3,
+    "yield_note_frac": 0.25
+  },
+  "first_names": ["Jan", "Stanisław", "Hieronim", "Krzysztof", "Maciej", "Adam", "Bogusław", "Andrzej", "Samuel", "Walenty", "Mikołaj", "Remigian"],
+  "surnames": ["Zagłoba-Orzechowski", "Pstrokoński", "Łoś-Wiślicki", "Czarnecki-Mrozek", "Gąsiorowski", "Wolski-Brzeziński", "Kruszyna", "Komorowski", "Dębiński", "Trzaska", "Wierzbowski", "Bielecki"],
+  "epithets": ["Rębajło", "Wąsal", "Krzykacz", "Cięty", "Zawadiaka", "Kociubiński", "Szczerbiec"],
+  "insults": [
+    "%s podchodzi do twojego stołu, trąca kufel i parska: „Co to za pan, że siedzi w tej karczmie jak u siebie? Widywałem lepszych na targu psów!”",
+    "%s mierzy cię od stóp do głów: „Szabla u pasa, a fama chyba tylko od chłopów. Pokaż no, co umiesz, jeśli się nie boisz!”",
+    "%s uderza dłonią w ławę: „Mości panie, zająłeś miejsce mojego przyjaciela. Przeproś albo wyjdź na dziedziniec!”",
+    "%s syczy przez zęby: „Słyszałem, że twoi ludzie więcej piją, niż biją. Gotów jesteś to udowodnić inaczej?”"
+  ],
+  "tiers": [
+    { "id": "zawadiaka", "min_fame": 0, "uid": "banita_konny", "label": "zawadiaka", "hp_mult": 0.9, "attack_mult": 0.85, "defense_mult": 0.9, "reward_gold": 40, "reward_fame": 6, "item_tier": 1 },
+    { "id": "szlachcic", "min_fame": 40, "uid": "jezdziec_kozacki", "label": "szlachcic z wąsem", "hp_mult": 1.0, "attack_mult": 1.0, "defense_mult": 1.0, "reward_gold": 90, "reward_fame": 12, "item_tier": 2 },
+    { "id": "rębajło", "min_fame": 120, "uid": "kozak_zaporoski", "label": "sławny rębajło", "hp_mult": 1.15, "attack_mult": 1.15, "defense_mult": 1.1, "reward_gold": 170, "reward_fame": 22, "item_tier": 3 }
+  ],
+  "famous_names": ["Szlachcic-Szermierz Mikołaj Dobrzyński", "Pan Hieronim Szczerbiec", "Rotmistrz Bogdan Kosa-Staniszewski"],
+  "outcomes": {
+    "ignore": { "fame": -2, "relation": 0, "morale": -2, "text": "Udajesz, że nie słyszysz. Przy sąsiednich stołach ktoś parska śmiechem, a awanturnik odchodzi zadowolony." },
+    "apologise": { "gold": 30, "fame": -4, "relation": 0, "text": "Kładziesz na stole garść monet i mruczysz przeprosiny. Szlachcic łaskawie kiwa głową, ale ludzie to zapamiętają." },
+    "win": { "fame_mult": 1.0, "gold_mult": 1.0, "relation": 1, "text": "Szabla przeciwnika leci w kąt sali. Karczma wiwatuje na twoją cześć!" },
+    "lose": { "gold": 40, "fame": -6, "relation": 0, "morale": -3, "text": "Ustępujesz z raną na ramieniu. Przegrana boli bardziej niż cięcie, ale żyjesz." },
+    "draw": { "fame": 2, "relation": 0, "text": "Pojedynek nie przyniósł rozstrzygnięcia. Obaj kłaniacie się i wracacie do kufli." }
+  }
+}

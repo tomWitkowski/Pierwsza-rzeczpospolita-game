@@ -7,6 +7,8 @@ signal menu_pressed
 signal center_pressed
 signal party_pressed
 signal hero_pressed
+signal ambush_pressed
+var _ambush_btn: EpicButton
 
 var _day: Label
 var _time: Label
@@ -106,9 +108,14 @@ func _ready() -> void:
 	var bottom := HBoxContainer.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom)
-	var bl := Control.new()
+	var bl := HBoxContainer.new()
 	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ambush_btn = UiTheme.make_button("Zasadzka")
+	_ambush_btn.icon_name = "tent"
+	_ambush_btn.visible = false
+	_ambush_btn.pressed.connect(func(): ambush_pressed.emit())
+	bl.add_child(_ambush_btn)
 	bottom.add_child(bl)
 	bottom.add_child(_status_panel)
 	# "wróć do oddziału" rzadko potrzebny: przycisk w prawym dolnym rogu
@@ -163,6 +170,12 @@ static func _part_of_day(h: int) -> String:
 	if h < 21:
 		return "zmierzch"
 	return "noc"
+
+
+## Przycisk zasadzki: widoczny w lesie (albo gdy już się ukrywamy).
+func set_ambush(available: bool, hidden: bool) -> void:
+	_ambush_btn.visible = available or hidden
+	_ambush_btn.text = "Wyjdź z ukrycia" if hidden else "Zasadzka"
 
 
 func set_status(text: String) -> void:

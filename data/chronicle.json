@@ -159,6 +159,30 @@
       "title": "Duńscy posłowie proszą o pomoc",
       "text": "Do Warszawy dotarło poselstwo króla Fryderyka. Posłowie nie ukrywają strachu: zaraza z Jutlandii zjada wyspy jedna po drugiej, a duńskie chorągwie nie dają rady. Za pomoc obiecują wdzięczność korony i pokaźną nagrodę każdemu, kto odbije choć jeden gród i zabije Matkę roju.",
       "effects": { "relations": { "dania": 6 }, "fame": 2 }
+    },
+    {
+      "id": "orkowie_dym",
+      "day": 22,
+      "kicker": "Wieści z południa",
+      "title": "Dym nad Sudetami",
+      "text": "Kupcy z Węgier mówią, że w górach nad Zębatą Bramą od tygodnia płoną ogniska, a w nocy słychać bębny. Drogi pustoszeją, a wilki podchodzą pod wsie. Starzy ludzie żegnają się i milczą.",
+      "effects": { "morale": -1 }
+    },
+    {
+      "id": "orkowie_zeszli",
+      "day": 28,
+      "kicker": "Wieści z południa",
+      "title": "Z gór zeszli orkowie",
+      "text": "Z gór zeszli orkowie. Całe plemiona zielonoskórych, z wilkami, ogrami i szamanami, wylały się przez Zębatą Bramę i palą wsie na pograniczu Śląska i Małopolski. Starosta cieszyński prosi o pomoc, a z Kłowiska, ich legowiska w Sudetach, ciągną następne zagony. Zbrojni znajdą tam i chwałę, i grób.",
+      "effects": { "morale": -1, "fame": 1 }
+    },
+    {
+      "id": "orkowie_wodz",
+      "day": 70,
+      "kicker": "Wieści z południa",
+      "title": "Wódz z Kłowiska wzywa hordę",
+      "text": "Zbiegli chłopi z Raciborza mówią, że w Kłowisku zasiadł wódz o złamanym kle. Zwołał wszystkie plemiona i obiecał im bramy miast. Jeśli nikt go nie powstrzyma, jesienią horda ruszy dalej na Kraków.",
+      "effects": { "relations": { "rp": 2 } }
     }
   ],
   "war": {

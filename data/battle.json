@@ -78,6 +78,27 @@
     "recover_per_sec": 0.6,
     "flee_threshold": 0
   },
+  "ambush": {
+    "_comment": "Zasadzka i zaskoczenie na mapie. terrains: typy pola bitwy, w których można się ukryć; hours_per_sec: tempo czasu podczas czekania; trigger_radius: odległość, z jakiej wróg wpada w zasadzkę; spot_chance: szansa, że wróg dostrzeże ukryty oddział. night_*: zasadzka wroga na gracza nocą (night_from..night_to w godzinach), scout_reduction: o ile perk zwiadu zmniejsza szansę (mnożnik). surprise_*: skutki w bitwie (morale, skrócenie dystansu, darmowe sekundy dla zaskoczonego).",
+    "terrains": ["forest"],
+    "hours_per_sec": 0.5,
+    "trigger_radius": 2.4,
+    "spot_chance": 0.12,
+    "night_from": 21,
+    "night_to": 5,
+    "night_check_hours": 3.0,
+    "night_chance": 0.18,
+    "night_hostile_radius": 14.0,
+    "scout_reduction": 4.0,
+    "scout_max_reduction": 0.8,
+    "surprise": {
+      "morale_penalty": 22,
+      "gap_shift": 24.0,
+      "free_seconds": 7.0,
+      "encircle_z": 14.0,
+      "encircle_x": 26.0
+    }
+  },
   "enemy_ai": {
     "advance_delay": 2.0,
     "cav_wait": 7.0,
@@ -151,6 +172,36 @@
       "villages": 3,
       "river_chance": 0.5,
       "relief": 0.6
+    },
+    "kanion": {
+      "ground": "#8c7b5e",
+      "ground_dark": "#6c5c44",
+      "forests": 0,
+      "hills": 0,
+      "huts": 0,
+      "villages": 0,
+      "river_chance": 0.0,
+      "relief": 0.35
+    },
+    "gory": {
+      "ground": "#7a8450",
+      "ground_dark": "#5b6538",
+      "forests": 0,
+      "hills": 0,
+      "huts": 0,
+      "villages": 0,
+      "river_chance": 0.0,
+      "relief": 0.5
+    },
+    "miasto": {
+      "ground": "#8e8a6a",
+      "ground_dark": "#716d52",
+      "forests": 0,
+      "hills": 0,
+      "huts": 0,
+      "villages": 0,
+      "river_chance": 0.0,
+      "relief": 0.15
     }
   },
   "test_battle": {
@@ -168,6 +219,14 @@
       "kozak_rejestrowy": 5
     },
     "enemy_name": "Zagon kozacki"
+  },
+  "allies": {
+    "_comment": "Oddziały z mapy dołączają do bitwy: w promieniu join_radius od razu, do reinforce_radius jako posiłki po reinforce_delay_s (do 2x dalej). max_joined: ile oddziałów na stronę; loot_share: ułamek łupów i sławy dla gracza, gdy obcy sojusznicy stanowią całą siłę.",
+    "join_radius": 5.0,
+    "reinforce_radius": 10.0,
+    "reinforce_delay_s": 25.0,
+    "max_joined": 3,
+    "loot_share": 0.6
   },
   "map_parties": {
     "max_parties": 32,
@@ -341,8 +400,63 @@
           "plwacz": [2, 4],
           "mackowiec": [1, 2]
         }
-      }
-,
+      },
+      {
+        "name": "Orcze zgrupowanie",
+        "faction": "orkowie",
+        "weight": 2,
+        "min_day": 28,
+        "spawn_faction": "orkowie",
+        "units": {
+          "ork_topornik": [8, 14],
+          "ork_lucznik": [3, 6],
+          "ork_wilczy_jezdziec": [1, 3]
+        }
+      },
+      {
+        "name": "Wilczy zagon orków",
+        "faction": "orkowie",
+        "weight": 1,
+        "min_day": 32,
+        "spawn_faction": "orkowie",
+        "units": {
+          "ork_wilczy_jezdziec": [6, 12],
+          "ork_topornik": [4, 8],
+          "ork_szaman": [0, 1]
+        }
+      },
+      {
+        "name": "Orcza wataha",
+        "faction": "orkowie",
+        "weight": 1,
+        "min_day": 40,
+        "spawn_faction": "orkowie",
+        "units": {
+          "ork_topornik": [20, 32],
+          "ork_lucznik": [8, 14],
+          "ork_tarczownik": [4, 8],
+          "ork_wilczy_jezdziec": [4, 8],
+          "ork_szaman": [1, 2],
+          "ork_ogr": [1, 2]
+        }
+      },
+      {
+        "name": "Wielka horda z Kłowiska",
+        "faction": "orkowie",
+        "weight": 1,
+        "min_day": 55,
+        "big": true,
+        "spawn_faction": "orkowie",
+        "units": {
+          "ork_topornik": [55, 80],
+          "ork_lucznik": [22, 35],
+          "ork_tarczownik": [14, 22],
+          "ork_wilczy_jezdziec": [14, 24],
+          "ork_szaman": [3, 6],
+          "ork_ogr": [4, 8],
+          "ork_troll": [2, 4]
+        }
+      },
       {
         "name": "Chorągiew kwarciana",
         "faction": "rp",
@@ -737,7 +851,7 @@
     "champion_mult": 1.5,
     "renown_k": 0.002,
     "renown_max": 0.5,
-    "champion_uid": { "rp": "towarzysz_husarski", "kozacy": "kozak_zaporoski", "tatarzy": "bej_tatarski", "moskwa": "bojar_konny", "bandy": "banita_konny", "pomiot": "mackowiec", "dania": "dunski_rajtar", "prusy": "prusy_rajtar", "default": "kozak_zaporoski" },
+    "champion_uid": { "rp": "towarzysz_husarski", "kozacy": "kozak_zaporoski", "tatarzy": "bej_tatarski", "moskwa": "bojar_konny", "bandy": "banita_konny", "pomiot": "mackowiec", "orkowie": "ork_wodz", "dania": "dunski_rajtar", "prusy": "prusy_rajtar", "default": "kozak_zaporoski" },
     "gap": 30.0,
     "yield_frac": 0.25,
     "max_time": 90.0,
@@ -756,6 +870,8 @@
       "wagon": { "block_foot": true, "block_cav": true, "cover": 0.6, "melee_def": 1.45, "charge_mult": 0.0, "height": 1.9, "thick": 1.5, "hp": 170 },
       "earthwork": { "block_foot": false, "block_cav": true, "slow_foot": 0.45, "cover": 0.55, "melee_def": 1.35, "charge_mult": 0.0, "height": 1.5, "thick": 2.4 },
       "fence": { "block_foot": false, "block_cav": false, "avoid_cav": true, "slow_foot": 0.7, "slow_cav": 0.3, "cover": 0.15, "melee_def": 1.1, "charge_mult": 0.2, "height": 1.1, "thick": 0.3 },
+      "rock": { "block_foot": true, "block_cav": true, "cover": 0.5, "melee_def": 1.3, "charge_mult": 0.0, "height": 8.0, "thick": 1.6 },
+      "house": { "block_foot": true, "block_cav": true, "cover": 0.7, "melee_def": 1.4, "charge_mult": 0.0, "height": 4.5, "thick": 0.9 },
       "hedge": { "block_foot": false, "block_cav": false, "avoid_cav": true, "slow_foot": 0.55, "slow_cav": 0.25, "cover": 0.35, "melee_def": 1.15, "charge_mult": 0.2, "height": 1.6, "thick": 1.0 }
     },
     "bucket": 8.0,
@@ -800,6 +916,38 @@
     "ridge_radius": [7.0, 9.5],
     "dominant_height": 7.5,
     "dominant_radius": 17.0
+  },
+  "terrain_types": {
+    "_comment": "Wybór pola bitwy na mapie świata (logic/BattleMaps.gd pick_terrain): bitwa w promieniu town_radius od miasta/twierdzy daje miasto z szansą town_chance; w strefach górskich (x,z,r na mapie świata) kanion albo góry z szansą mountain_chance. weights: wagi wariantów.",
+    "town_types": ["town", "city", "fort"],
+    "town_radius": 3.0,
+    "town_chance": 0.75,
+    "mountain_chance": 0.65,
+    "mountain_zones": [
+      { "x": -34.0, "z": 7.5, "r": 6.5 },
+      { "x": -32.9, "z": 9.1, "r": 6.0 },
+      { "x": -27.2, "z": 11.3, "r": 6.0 },
+      { "x": -48.0, "z": 6.6, "r": 7.0 },
+      { "x": -42.5, "z": 8.3, "r": 6.0 },
+      { "x": -50.4, "z": 0.7, "r": 6.0 }
+    ],
+    "weights": {
+      "mountain": { "kanion": 1.0, "gory": 1.0 },
+      "town": { "miasto": 1.0 }
+    }
+  },
+  "battle_maps": {
+    "_comment": "Pola taktyczne kanion/gory/miasto (logic/BattleMaps.gd, BattlePaths.gd). band_margin: ile m przed strefą rozstawienia kończy się układ; cell/clearance/budget/cache: siatka dróg; cav_mult: tempo jazdy w ciasnocie; slope_k: spowolnienie pod górę (na m wysokości na 1,5 m drogi), slope_min: dolna granica.",
+    "band_margin": 6.0,
+    "cell": 2.5,
+    "clearance": 0.9,
+    "budget": 1,
+    "cache": 24,
+    "slope_min": 0.45,
+    "cam_clearance": 1.2,
+    "kanion": { "width_main": 16.0, "width_side": 10.0, "amp": [6.0, 9.0], "pocket_depth": 20.0, "ledge_h": 3.4, "rock_h": [8.0, 11.0], "boulders": 2, "cav_mult": 0.8, "slope_k": 0.5 },
+    "gory": { "hill_h": [9.0, 12.0], "hill_r": [24.0, 30.0], "knoll_h": 5.5, "outcrops": 10, "pass_half": 13.0, "cav_mult": 0.85, "slope_k": 0.9 },
+    "miasto": { "half_width": 76.0, "street_w": [6.2, 7.6], "cross_w": 6.2, "block_w": [13.0, 19.0], "empty_block": 0.07, "alley": 0.0, "cav_mult": 0.6, "slope_k": 0.0 }
   },
   "terrain_layouts": {
     "_comment": "Budowle i rzeźba pola wg wariantu terenu (scenes/battle/BattleField.gd): liczby [od, do] albo szansa 0..1. tabor: szansa taboru, gdy wróg z listy frakcji.",

@@ -37,13 +37,17 @@ static func battle_stats(hero: Dictionary, base: Dictionary, hcfg: Dictionary, i
 	s["hp"] = float(base.hp) + _above(hero, "sila", hcfg) * float(at.sila.hp) + float(a.get("hp", 0)) + float(h.get("hp", 0))
 	s["attack"] = float(base.attack) + _above(hero, "sila", hcfg) * float(at.sila.attack) + float(w.get("attack", 0))
 	s["defense"] = float(base.defense) + _above(hero, "zrecznosc", hcfg) * float(at.zrecznosc.defense) + float(a.get("defense", 0))
-	s["speed"] = float(base.speed) + float(h.get("speed", 0)) + float(a.get("speed", 0))
+	s["speed"] = (float(base.speed) + float(h.get("speed", 0)) + float(a.get("speed", 0))) * float(h.get("speed_mult", 1.0))
+	if h.is_empty():
+		s["mounted"] = false
+	else:
+		s["horse_hp_bonus"] = float(h.get("horse_hp", 0))
 	s["reload"] = float(base.reload) * float(w.get("reload_mult", 1.0)) * maxf(0.5, 1.0 + _above(hero, "zrecznosc", hcfg) * float(at.zrecznosc.reload_mult))
 	s["range"] = float(w.get("range", base.range))
 	s["pistol_attack"] = float(base.pistol_attack) + float(p.get("pistol_attack", 0)) + _above(hero, "zrecznosc", hcfg) * float(at.zrecznosc.pistol_attack)
 	s["pistol_reload"] = float(p.get("pistol_reload", base.pistol_reload))
 	s["pistol_range"] = float(p.get("pistol_range", base.pistol_range))
-	s["trample_damage"] = float(base.trample_damage) + float(w.get("trample", 0)) + float(h.get("trample", 0))
+	s["trample_damage"] = float(base.trample_damage) + float(w.get("trample", 0)) + float(h.get("trample", 0)) + float(h.get("charge", 0))
 	s["weapon_kind"] = w.get("kind", "sabre")
 	if not hero.get("perks", []).is_empty():
 		_apply_perks(s, hero, base, pcfg)

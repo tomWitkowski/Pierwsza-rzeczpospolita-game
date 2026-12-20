@@ -10,7 +10,7 @@ signal party_pressed
 signal siege_pressed(location_id: String)
 signal defend_pressed(location_id: String)
 
-const TYPE_NAMES := { "city": "Miasto", "town": "Miasteczko", "fort": "Twierdza", "village": "Wieś", "nest": "Gniazdo" }
+const TYPE_NAMES := { "city": "Miasto", "town": "Miasteczko", "fort": "Twierdza", "village": "Wieś", "nest": "Gniazdo", "orc_hold": "Twierdza orków" }
 const BLURBS := {
 	"city": "Za murami gwar kupców i cechów. Oddział rozbił obóz przed bramą.",
 	"town": "Rynek, karczma i kilka kramów. Ludzie odpoczywają przy ogniskach.",
@@ -21,11 +21,15 @@ const BLURBS := {
 var location_id := ""
 var page := "home"
 var _rumor := ""
+var _duel: Dictionary = {}          # zaczepka szlachcica w karczmie (logic/Duels.gd)
+var _duel_rolled := false
 
 
 func open(p_location_id: String) -> void:
 	location_id = p_location_id
 	_rumor = ""
+	_duel = {}
+	_duel_rolled = false
 	card.accent = DataDB.faction_color(GameState.location_faction(location_id))
 	card.queue_redraw()
 	_show_page("home")
@@ -52,6 +56,7 @@ func _show_page(p: String) -> void:
 		"rest": _page_rest()
 		"armory": _page_armory()
 		"service": _page_service()
+		"sanctuary": _page_sanctuary()
 		"trade": _page_trade()
 		_: _page_home()
 
@@ -109,6 +114,8 @@ func _page_home() -> void:
 		["Kupiec", "coin", "trade", "towary: %d/%d ładunku" % [Trade.cargo_weight(DataDB.goods_cfg, GameState.cargo), Trade.capacity(DataDB.goods_cfg, GameState.party_size() + 1)]],
 		["Służba", "flag", "service", _service_subtitle()],
 	]
+	if GameState.sanctuary_status(location_id) != "":
+		tiles.append(["Sanktuarium", "flag", "sanctuary", _sanctuary_subtitle()])
 	var ready := GameState.completable_quests(location_id)
 	if not ready.is_empty():
 		tiles[1][3] = "zlecenie do oddania!"
@@ -139,6 +146,26 @@ func _page_home() -> void:
 	leave.pressed.connect(func(): leave_pressed.emit())
 	button_row([party, leave])
 	_siege_buttons()
+	_bielsko_button()
+
+
+## Bielsko-Biała: "Wypad z twierdzy" (załoga na wyprawę przeciw orkom, logic/Bielsko.gd).
+func _bielsko_button() -> void:
+	if not Bielsko.is_bielsko(location_id) or not Bielsko.held_by_crown(GameState):
+		return
+	var tx: Dictionary = Bielsko.cfg().get("texts", {})
+	var err := Bielsko.sortie_error(GameState, GameState.relation(String(Bielsko.cfg().get("faction", "rp"))))
+	var b := UiTheme.make_button(String(tx.get("button", "Wypad z twierdzy")), 0, true)
+	b.icon_name = "sword"
+	var tgt := Bielsko.nearest_target(GameState, float(Bielsko.cfg().get("player_sortie", {}).get("reach", 45.0)))
+	b.subtitle = err if err != "" else "cel: %s" % String(DataDB.get_location(tgt).get("name", "?"))
+	b.disabled = err != ""
+	b.pressed.connect(func():
+		var e := GameState.bielsko_sortie()
+		if e != "":
+			EventBus.notify.emit(e, "warn")
+		refresh())
+	button_row([b])
 
 
 ## "Oblegaj" pod wrogim miastem, "Broń miasta", gdy przyjazne miasto oblega armia z mapy.
@@ -278,6 +305,49 @@ func _recruit_row(list: VBoxContainer, uid: String, available: int) -> void:
 	row.add_child(all)
 
 
+# --- sanktuarium (Angels) ---
+
+func _sanctuary_subtitle() -> String:
+	match GameState.sanctuary_status(location_id):
+		"offer": return "pielgrzymka i ofiara"
+		"vigil": return "trwa czuwanie"
+		"ready": return "czuwanie dobiegło końca"
+		"locked": return "wymaga sławy"
+		_: return "cud już się wydarzył"
+
+
+func _page_sanctuary() -> void:
+	var cfg: Dictionary = DataDB.angels
+	var s: Dictionary = cfg.get("sanctuary", {})
+	var tx: Dictionary = cfg.get("texts", {})
+	header(_kicker(), "Sanktuarium na Jasnej Górze", 44)
+	text("Pielgrzymi mówią, że komu wiara i zasługi starczą, tego nocą nawiedzają posłańcy z nieba. Przeor przyjmie twoją ofiarę i każe ci czuwać przed obrazem.", 23)
+	text(_status_line(), 22, UiTheme.GOLD)
+	var st := GameState.sanctuary_status(location_id)
+	var acts := []
+	match st:
+		"offer":
+			var b := UiTheme.make_button("Złóż ofiarę · %d zł" % int(s.get("donation", 0)), 0, true)
+			b.subtitle = "potem czuwanie przez %d dni" % int(s.get("vigil_days", 3))
+			b.disabled = GameState.gold < int(s.get("donation", 0))
+			b.pressed.connect(func():
+				var err := GameState.sanctuary_donate()
+				_act(err, String(tx.get("vigil_start", "")) % int(s.get("vigil_days", 3))))
+			acts.append(b)
+		"vigil":
+			text(String(tx.get("not_yet", "")) % Angels.vigil_days_left(cfg, GameState.angel_state, GameState.day), 24, UiTheme.PARCHMENT)
+		"ready":
+			var b := UiTheme.make_button("Przyjmij błogosławieństwo", 0, true)
+			b.pressed.connect(func(): _act(GameState.sanctuary_claim(), String(tx.get("granted", ""))))
+			acts.append(b)
+		"locked":
+			text("Zakonnicy nie znają jeszcze twojego imienia. Potrzebna sława: %d i życzliwość Korony." % int(s.get("min_fame", 0)), 24, UiTheme.PARCHMENT)
+		_:
+			text("Nie możesz już prosić o więcej. Anioł już nad tobą czuwa.", 24, UiTheme.PARCHMENT)
+	acts.append(_back_button())
+	button_row(acts)
+
+
 # --- karczma ---
 
 func _page_tavern() -> void:
@@ -302,7 +372,8 @@ func _page_tavern() -> void:
 	listen.pressed.connect(func():
 		_rumor = GameState.random_rumor()
 		_go("tavern"))
-	var list := scroll_list(250)
+	_duel_card()
+	var list := scroll_list(250 if _duel.is_empty() else 120)
 	for q in GameState.completable_quests(location_id):
 		_quest_row(list, q, true)
 	for q in GameState.tavern_offers(location_id):
@@ -312,6 +383,44 @@ func _page_tavern() -> void:
 	if list.get_child_count() == 0:
 		list.add_child(UiTheme.label("Nikt nie ma dziś dla ciebie roboty. Zajrzyj za tydzień.", 22, UiTheme.PARCHMENT_DIM))
 	button_row([round, listen, _back_button()])
+
+
+## Zadziorny szlachcic: raz na wizytę losujemy zaczepkę (Duels.should_offer); wybór: ignoruj / przeproś / na szable.
+func _duel_card() -> void:
+	if not _duel_rolled:
+		_duel_rolled = true
+		var d: Dictionary = DataDB.duels
+		if Duels.should_offer(d, GameState.fame, GameState.day, GameState.duel_last_day, GameState.rng.randf()):
+			_duel = Duels.make_offer(d, GameState.fame, GameState.location_faction(location_id), GameState.rng)
+			GameState.duel_last_day = GameState.day
+	if _duel.is_empty():
+		return
+	text(String(_duel.insult), 22, Color("f0c078"))
+	var fight := UiTheme.make_button("Na szable!", 0, true)
+	fight.subtitle = "do poddania"
+	fight.pressed.connect(func():
+		GameState.pending_battle = Duels.make_ctx(DataDB.duels, _duel)
+		_duel = {}
+		SaveSystem.autosave()
+		Router.go(Router.BATTLE))
+	var apo := UiTheme.make_button("Przeproś")
+	apo.subtitle = "−%d zł, −%d sławy" % [int(DataDB.duels.outcomes.apologise.gold), -int(DataDB.duels.outcomes.apologise.fame)]
+	apo.disabled = GameState.gold < int(DataDB.duels.outcomes.apologise.gold)
+	apo.pressed.connect(func(): _duel_resolve("apologise"))
+	var ign := UiTheme.make_button("Zignoruj")
+	ign.subtitle = "−%d sławy" % -int(DataDB.duels.outcomes.ignore.fame)
+	ign.pressed.connect(func(): _duel_resolve("ignore"))
+	button_row([fight, apo, ign])
+
+
+func _duel_resolve(choice: String) -> void:
+	var o := Duels.apply(GameState, DataDB.duels, choice, _duel, GameState.rng, DataDB.items, int(DataDB.economy().get("morale_max", 100)))
+	_duel = {}
+	EventBus.gold_changed.emit(GameState.gold)
+	EventBus.morale_changed.emit(GameState.morale)
+	EventBus.notify.emit(String(o.text), "info")
+	EventBus.party_changed.emit()
+	_go("tavern")
 
 
 func _quest_row(list: VBoxContainer, q: Dictionary, done: bool) -> void:
@@ -366,13 +475,26 @@ func _companion_row(list: VBoxContainer, cid: String) -> void:
 
 # --- zbrojownia ---
 
+var _armory_filter := ""   ## "" = wszystko, inaczej miejsce przedmiotu (np. "horse")
+
+
 func _page_armory() -> void:
 	header(_kicker(), "Zbrojownia", 44)
 	text("Złoto: %d zł   ·   upust z handlu: %d%%" % [GameState.gold, int(round(GameState.trade_discount() * 100))], 22, UiTheme.GOLD)
-	var list := scroll_list(330)
+	var filters := []
+	for f in [["", "Wszystko"], ["weapon", "Broń"], ["armor", "Zbroje"], ["horse", "Konie"]]:
+		var fb := UiTheme.make_button(("● " if _armory_filter == f[0] else "") + f[1])
+		fb.pressed.connect(func():
+			_armory_filter = f[0]
+			_go("armory"))
+		filters.append(fb)
+	button_row(filters)
+	var list := scroll_list(280)
 	var slots: Dictionary = DataDB.hero.slots
 	for id in GameState.shop_items(location_id):
 		var it: Dictionary = DataDB.items[id]
+		if _armory_filter != "" and it.slot != _armory_filter:
+			continue
 		var pr := ModalLayer.list_row()
 		list.add_child(pr[0])
 		var row: HBoxContainer = pr[1]
@@ -433,6 +555,8 @@ static func item_stats(it: Dictionary) -> String:
 			parts.append(k[1] % (v if k[0] == "speed" else int(v)))
 	if it.has("reload_mult") and float(it.reload_mult) != 1.0:
 		parts.append("tempo cięć %+d%%" % int(round((1.0 - float(it.reload_mult)) * 100)))
+	if it.get("slot", "") == "horse" and Horses.stat_text(it) != "":
+		parts.append(Horses.stat_text(it))
 	return ", ".join(parts) if not parts.is_empty() else "podstawowy"
 
 

@@ -33,7 +33,7 @@
     "party_limit_base": 25,
     "party_limit_per_fame": 0.2,
     "recruit_min_relation": -30,
-    "never_recruit_factions": ["pomiot"],
+    "never_recruit_factions": ["pomiot", "orkowie"],
     "recruit_price_relation_factor": 0.004,
     "dismiss_morale_penalty": 1,
     "pool": {

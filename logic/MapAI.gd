@@ -122,7 +122,7 @@ static func goal(p: Dictionary, mode: String, player_pos: Vector2, cfg: Dictiona
 static func are_enemies(fa: String, fb: String, factions: Dictionary, cfg := {}) -> bool:
 	if fa == fb:
 		return false
-	if fa == "bandy" or fb == "bandy" or fa == "pomiot" or fb == "pomiot":
+	if fa == "bandy" or fb == "bandy" or fa == "pomiot" or fb == "pomiot" or fa == "orkowie" or fb == "orkowie":
 		return true
 	var rel := int(factions.get(fa, {}).get("relations", {}).get(fb, 0))
 	return rel <= int(cfg.get("rival_relation", -40))

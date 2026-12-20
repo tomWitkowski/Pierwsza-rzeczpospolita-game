@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "_comment": "Orkowie z Sudetów (logic/Orcs.gd): twierdza Kłowisko i Zębata Brama na południowym zachodzie, wyprawy wojenne na pobliskie wsie i miasta, odbijanie zajętych miejsc. Stan gry: GameState.orcs. Wszystkie liczby tutaj.",
+  "faction": "orkowie",
+  "defender": "rp",
+  "home": "klowisko",
+  "gate": "zebata_brama",
+  "start_day": 28,
+  "war": {
+    "_comment": "launch_chance_per_day: szansa dziennie na nową wyprawę; reach: jak daleko od miejsc orków (jednostki mapy) szukają celów; home_range: najdalej tyle od Kłowiska (żeby inwazja nie zjadła całej mapy); max_places: ile miejsc naraz mogą trzymać poza twierdzą; city_min_day: od kiedy wielka horda może uderzyć w miasto.",
+    "launch_chance_per_day": 0.26,
+    "max_armies": 3,
+    "max_places": 7,
+    "reach": 34.0,
+    "home_range": 36.0,
+    "target_types": ["village", "town", "fort"],
+    "city_min_day": 120,
+    "templates": [
+      { "id": "orkowie_banda", "weight": 4, "min_day": 0 },
+      { "id": "orkowie_wyprawa", "weight": 3, "min_day": 32 },
+      { "id": "orkowie_horda", "weight": 2, "min_day": 44 }
+    ],
+    "pick_nearest": 2
+  },
+  "capture": {
+    "capture_relation_penalty": -3
+  },
+  "retake": {
+    "fame": 40,
+    "relation": 10,
+    "defender_relation": 8,
+    "recruit_pool_reset": true
+  },
+  "stronghold_defeat": {
+    "down_days": 40,
+    "fame": 150,
+    "relation": 22
+  },
+  "templates": {
+    "orkowie_banda": {
+      "name": "Orcze zgrupowanie",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [12, 20], "ork_lucznik": [5, 9], "ork_wilczy_jezdziec": [2, 4], "ork_szaman": [0, 1] }
+    },
+    "orkowie_wyprawa": {
+      "name": "Orcze wojsko",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [28, 42], "ork_lucznik": [12, 20], "ork_tarczownik": [6, 10], "ork_wilczy_jezdziec": [6, 10], "ork_szaman": [1, 3], "ork_ogr": [1, 2], "ork_troll": [0, 1] }
+    },
+    "orkowie_horda": {
+      "name": "Orcze mrowie",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [55, 80], "ork_lucznik": [22, 35], "ork_tarczownik": [14, 22], "ork_wilczy_jezdziec": [14, 24], "ork_szaman": [3, 6], "ork_ogr": [4, 8], "ork_troll": [2, 4] }
+    }
+  },
+  "garrisons": {
+    "offset": 1.8,
+    "default": {
+      "name": "Załoga orków",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [14, 24], "ork_lucznik": [6, 10], "ork_tarczownik": [4, 8], "ork_szaman": [0, 1], "ork_ogr": [0, 1], "ork_troll": [0, 1] }
+    },
+    "gate": {
+      "name": "Straż Zębatej Bramy",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [26, 38], "ork_lucznik": [10, 16], "ork_tarczownik": [8, 14], "ork_wilczy_jezdziec": [4, 8], "ork_szaman": [1, 2], "ork_ogr": [2, 3], "ork_troll": [1, 1] }
+    },
+    "home": {
+      "name": "Wojsko Kłowiska",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [50, 70], "ork_lucznik": [20, 30], "ork_tarczownik": [14, 22], "ork_wilczy_jezdziec": [10, 16], "ork_szaman": [4, 6], "ork_ogr": [6, 10], "ork_troll": [3, 4], "ork_wodz": [1, 1] }
+    }
+  },
+  "visual": {
+    "flag_color": "#4a6b2a",
+    "glow_color": "#9be23a"
+  }
+}

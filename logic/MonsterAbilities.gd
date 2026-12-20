@@ -13,6 +13,7 @@ static var data: Dictionary = {}
 var _acc := 0.0
 var _any := false
 var _poisoned: Array = []
+var _raged: Array = []
 
 
 static func load_data() -> Dictionary:
@@ -72,7 +73,9 @@ func on_death(sim, t, _src) -> void:
 
 
 func swarm_mult(u) -> float:
-	return float(u.ab.get("swarm_mult", 1.0)) if not u.ab.is_empty() else 1.0
+	if u.ab.is_empty():
+		return 1.0
+	return float(u.ab.get("swarm_mult", 1.0)) * float(u.ab.get("rage_mult", 1.0))
 
 
 ## Po strzale: zdarzenie "spit" (zielony pocisk) i zatrucie trafionego celu.
@@ -111,8 +114,10 @@ func tick(sim, dt: float) -> void:
 	_burrow(sim, mons)
 	_regen_aura(sim, mons, d)
 	_terror(sim, mons, d)
+	_holy(sim, mons, d)
 	_swarm(sim, mons)
 	_giants_leapers(sim, mons, d)
+	_warcry(sim, mons, d)
 
 
 func _poison(sim, d: float) -> void:
@@ -135,6 +140,40 @@ func _poison(sim, d: float) -> void:
 		else:
 			t.ab.erase("poison")
 	_poisoned = keep
+
+
+## Okrzyk szamana orków: sojusznicy w pobliżu zyskują na kilka sekund premię do ataku i morale.
+func _warcry(sim, mons: Array, d: float) -> void:
+	var keep := []
+	for u in _raged:
+		u.ab["rage_left"] = float(u.ab.get("rage_left", 0.0)) - d
+		if u.ab.rage_left <= 0.0 or not u.alive():
+			u.ab.erase("rage_mult")
+			u.ab.erase("rage_left")
+		else:
+			keep.append(u)
+	_raged = keep
+	for m in mons:
+		var wc: Dictionary = m.ab.cfg.get("warcry", {})
+		if wc.is_empty() or not m.alive():
+			continue
+		m.ab["wc_cd"] = float(m.ab.get("wc_cd", float(m.id % 4))) - d
+		if float(m.ab.wc_cd) > 0.0:
+			continue
+		m.ab["wc_cd"] = float(wc.interval)
+		var r2 := float(wc.radius) * float(wc.radius)
+		var n := 0
+		for o in sim.units:
+			if o.side != m.side or not o.alive() or o.pos.distance_squared_to(m.pos) > r2:
+				continue
+			if not o.ab.has("rage_mult"):
+				_raged.append(o)
+			o.ab["rage_mult"] = float(wc.attack_mult)
+			o.ab["rage_left"] = float(wc.duration)
+			o.morale = minf(o.morale_max, o.morale + float(wc.morale))
+			n += 1
+		if n > 0:
+			sim.events.append({ "type": "warcry", "unit": m })
 
 
 func _burrow(sim, mons: Array) -> void:
@@ -229,6 +268,43 @@ func _terror(sim, mons: Array, d: float) -> void:
 						fear[h] = fear.get(h, 0.0) + tf
 	for h in fear:
 		h.morale -= minf(float(fear[h]), cap) * rate * d
+
+
+## Mnożnik obrażeń anioła wobec wrogów z listy frakcji (Pomiot, orkowie).
+func holy_mult(u, t) -> float:
+	var h: Dictionary = u.ab.get("cfg", {}).get("holy", {}) if not u.ab.is_empty() else {}
+	if h.is_empty() or not (String(t.faction) in h.get("foe_factions", [])):
+		return 1.0
+	return float(h.get("damage_mult_vs_foes", 1.0))
+
+
+## Aura aniołów: swoi w promieniu odzyskują morale i powoli zdrowie (i nie uciekną z pola),
+## a Pomiot i orkowie w pobliżu tracą odwagę. Anioły są odporne na trwogę (nie ma ich w siatce trwogi).
+func _holy(sim, mons: Array, d: float) -> void:
+	for m in mons:
+		if not m.alive():
+			continue
+		var h: Dictionary = m.ab.cfg.get("holy", {})
+		if h.is_empty():
+			continue
+		var r2 := float(h.radius) * float(h.radius)
+		var foes: Array = h.get("foe_factions", [])
+		var thr := float(sim.cfg.morale.flee_threshold)
+		for o in sim.units:
+			if not o.alive() or o.reserve:
+				continue
+			if o.pos.distance_squared_to(m.pos) > r2:
+				continue
+			if o.side == m.side:
+				var floor_m := maxf(float(o.morale_max) * float(h.get("ally_floor", 0.3)), thr + 3.0)
+				o.morale = minf(o.morale_max, o.morale + float(h.ally_morale_per_sec) * d)
+				if o.morale < floor_m:
+					o.morale = floor_m
+				if o.state == "flee":
+					o.state = "form"
+				o.hp = minf(o.max_hp, o.hp + float(h.get("ally_hp_per_sec", 0.0)) * d)
+			elif String(o.faction) in foes:
+				o.morale -= float(h.foe_morale_per_sec) * d
 
 
 func _swarm(sim, mons: Array) -> void:

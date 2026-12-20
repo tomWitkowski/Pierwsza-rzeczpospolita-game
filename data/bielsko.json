@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "_comment": "Bielsko-Biała: górska twierdza Korony przeciw orkom (logic/Bielsko.gd). Obrona: data/sieges.json -> fortresses.bielsko. Tu: werbunek górali (tylko w Bielsku), wypady własnych armii na miejsca orków i 'Wypad z twierdzy' gracza (wypożyczona załoga). Stan gry: GameState.bielsko.",
+  "location": "bielsko",
+  "faction": "rp",
+  "recruit": {
+    "_comment": "Tygodniowa pula górali [min, max] na jednostkę; ceny i żołd w units.json (pole recruit_at). Zwykła pula miasta zostaje.",
+    "units": { "gorol_strzelec": [4, 8], "gorol_ciupagarz": [5, 10], "jazda_gorska": [2, 5] }
+  },
+  "sortie": {
+    "_comment": "Wypady własnych armii: launch_chance_per_day – szansa dziennie; reach – jak daleko od Bielska szukają miejsc zajętych przez orków; pick_nearest – losują spośród tylu najbliższych; min_day – od kiedy; cooldown_days – przerwa po wypadzie.",
+    "launch_chance_per_day": 0.22,
+    "max_armies": 2,
+    "min_day": 12,
+    "reach": 40.0,
+    "pick_nearest": 2,
+    "cooldown_days": 5,
+    "templates": [
+      { "id": "bielsko_wypad", "weight": 4, "min_day": 0 },
+      { "id": "bielsko_wielki_wypad", "weight": 2, "min_day": 45 }
+    ]
+  },
+  "templates": {
+    "bielsko_wypad": {
+      "name": "Wypad z Bielska",
+      "faction": "rp",
+      "units": { "gorol_strzelec": [14, 22], "gorol_ciupagarz": [16, 26], "jazda_gorska": [6, 10], "muszkieter": [6, 12] }
+    },
+    "bielsko_wielki_wypad": {
+      "name": "Wielki wypad z Bielska",
+      "faction": "rp",
+      "units": { "gorol_strzelec": [30, 44], "gorol_ciupagarz": [34, 50], "jazda_gorska": [14, 22], "arkebuzer": [10, 18], "pancerny": [8, 14] }
+    }
+  },
+  "player_sortie": {
+    "_comment": "Wypad z twierdzy: komendant wypożycza graczowi załogę na duration_days dni (wraca do twierdzy; poległych nie odtwarza), potem cooldown_days przerwy. min_relation: stosunki z Koroną, reach: jak daleko szuka celu.",
+    "troops": { "gorol_strzelec": 14, "gorol_ciupagarz": 18, "jazda_gorska": 8 },
+    "duration_days": 10,
+    "cooldown_days": 14,
+    "min_relation": 10,
+    "reach": 45.0
+  },
+  "texts": {
+    "button": "Wypad z twierdzy",
+    "no_target": "Orkowie nie zajmują dziś żadnego miejsca w zasięgu twierdzy.",
+    "cooldown": "Załoga odpoczywa po poprzednim wypadzie (jeszcze %d dni).",
+    "relation": "Komendant nie powierzy załogi komuś, kogo Korona ledwie zna.",
+    "loaned": "Komendant oddaje ci załogę na %d dni. Cel: %s.",
+    "returned": "Wypożyczona załoga wraca do Bielska.",
+    "sortie_march": "%s wyrusza na %s."
+  }
+}

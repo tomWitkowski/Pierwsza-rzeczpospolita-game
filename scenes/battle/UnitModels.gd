@@ -49,6 +49,12 @@ const LOOKS := {
 	"rejtar_moskiewski": ["helmet", "sabre", true, "boyar"], "strzelec_carski": ["strzelec", "musket", false, "streltsy"],
 	"chlop_buntownik": ["cap", "scythe", false, "peasant"],
 	"_hero": ["kolpak", "sabre", false, "hero"],
+	"gorol_strzelec": ["fur", "musket", false, "kontusz"], "gorol_ciupagarz": ["fur", "axe", false, "kontusz"],
+	"jazda_gorska": ["fur", "sabre", false, "kontusz"],
+	# orkowie (OrcModels): własne siatki, tu tylko rodzaj broni dla animacji ramienia
+	"ork_topornik": ["", "axe", false, "orc"], "ork_lucznik": ["", "bow", false, "orc"], "ork_tarczownik": ["", "axe", true, "orc"],
+	"ork_wilczy_jezdziec": ["", "sabre", false, "orc"], "ork_szaman": ["", "spear", false, "orc"], "ork_ogr": ["", "axe", false, "orc"],
+	"ork_troll": ["", "axe", false, "orc"], "ork_wodz": ["", "axe", true, "orc"],
 }
 
 ## Słowa kluczowe w id, gdy jednostki nie ma w LOOKS: [fragment, wygląd].
@@ -107,6 +113,8 @@ static func look(uid: String) -> Array:
 
 ## Ile wariantów ubioru ma jednostka (kozacy: żupan czerwony albo niebieski).
 static func variant_count(uid: String) -> int:
+	if OrcModels.is_orc(uid):
+		return OrcModels.variant_count(uid)
 	return 2 if look(uid)[3] == "sharo" else 1
 
 
@@ -213,6 +221,8 @@ static func _blade(b: MeshBuilder, p0: Vector3, ang: float, length: float, w: fl
 
 ## lod 0 = siatka bliska, 1 = daleka.
 static func body(uid: String, mounted: bool, main: Color, second: Color, variant := 0, lod := 0) -> ArrayMesh:
+	if OrcModels.is_orc(uid):
+		return OrcModels.body(uid, mounted, main, second, variant, lod)
 	var lk := look(uid)
 	return _build(uid, mounted, main, second, variant, lod, lk[1])
 

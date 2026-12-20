@@ -192,6 +192,15 @@ NEW_LOCATIONS = [
 	("orzel", "Orzeł", "fort", "moskwa", 52.97, 36.07),
 	("wielkie_luki", "Wielkie Łuki", "fort", "moskwa", 56.34, 30.52),
 	("rylsk", "Rylsk", "town", "moskwa", 51.57, 34.68),
+	# Południowy zachód: orkowie z Sudetów (fikcyjne Kłowisko i Zębata Brama) i okoliczne miejscowości
+	("klowisko", "Kłowisko", "orc_hold", "orkowie", 49.9, 17.0),
+	("zebata_brama", "Zębata Brama", "fort", "orkowie", 49.75, 17.8),
+	("cieszyn", "Cieszyn", "town", "rp", 49.75, 18.63),
+	("klodzko", "Kłodzko", "town", "rp", 50.43, 16.65),
+	("raciborz", "Racibórz", "village", "rp", 50.09, 18.22),
+	("zywiec", "Żywiec", "village", "rp", 49.68, 19.2),
+	("nowy_targ", "Nowy Targ", "village", "rp", 49.48, 20.03),
+	("bielsko", "Bielsko-Biała", "fort", "rp", 49.82, 19.04),
 ]
 
 # Gościńce: elementy to id miejsc, (szer., dł.) punkty pośrednie albo ("cw", nazwa grobli)
@@ -236,4 +245,8 @@ ROADS = [
 	["roskilde", "kopenhaga"], ["kopenhaga", "elsynor"],
 	["ribe", (55.49, 9.47), (55.71, 9.54), (55.86, 9.85), "aarhus"],
 	["aarhus", (56.46, 10.04), (56.64, 9.8), "aalborg"], ["aalborg", (57.44, 10.5), "skagen"], ["skagen", "gniazdo"],
+	# Południowy zachód: szlak orków z Kłowiska przez Zębatą Bramę na Śląsk i do Krakowa
+	["krakow", "nowy_targ"], ["krakow", "zywiec"], ["zywiec", "cieszyn"], ["cieszyn", "raciborz"],
+	["raciborz", "zebata_brama"], ["zebata_brama", "klowisko"], ["klowisko", "klodzko"], ["czestochowa", "raciborz"],
+	["zywiec", "bielsko"], ["bielsko", "cieszyn"], ["krakow", "bielsko"],
 ]

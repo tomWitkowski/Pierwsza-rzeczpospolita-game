@@ -86,6 +86,12 @@ func _ready() -> void:
 				player_units[uid] = int(player_units.get(uid, 0)) + int(ctx.ally_units[uid])
 		hero_stats = GameState.hero_battle_stats()
 		companions = GameState.battle_companions()
+		if ctx.has("duel_only"):    # pojedynek w karczmie: bez wojska i towarzyszy, pieszo, na szable
+			player_units = {}
+			companions = []
+			hero_stats["mounted"] = false
+			hero_stats["weapon_kind"] = "sabre"
+			hero_stats["speed"] = float(Duels.cfg(DataDB.duels).get("hero_speed", 7.0))
 	title = ctx.get("enemy_name", "Bitwa")
 
 	_environment()
@@ -101,10 +107,17 @@ func _ready() -> void:
 	sim.setup(player_units, enemy_units, DataDB.units, b, rng, (GameState.morale + int(Hero.battle_morale_bonus(GameState.hero, DataDB.hero))) if ctx.source == "map" else 70, true,
 		field.obstacles, hero_stats, companions, enemy_form)
 	Perks.apply_battle(sim, hero_stats)
+	_join_allies()   # BattleAllies: pobliskie oddziały z mapy po obu stronach
+	if ctx.source == "map" and not ctx.has("duel_only"):
+		sim.prepare_angel_descent(DataDB.angels, DataDB.units)   # Angels: anioł w rezerwie
 	sim.phase = "deploy"
 	sim.apply_faction(ctx.get("enemy_faction", ""))
+	Ambush.apply(sim, String(ctx.get("surprise", "")), Ambush.cfg(b))   # zasadzka / zaskoczenie
 	field.attach_sim(sim, ctx.get("enemy_faction", ""), rng)   # rzeźba, mury, tabor kozacki
 	sim.prepare_duel(ctx.get("enemy_lord", {}), DataDB.units, ctx.get("enemy_faction", ""))   # wyzwanie dowódcy (HeroCombat)
+	if ctx.has("duel_only"):
+		var foe_uid := String(ctx.duel_only.get("uid", ""))
+		sim.prepare_duel_foe(Duels.foe_stats(DataDB.duels, ctx.duel_only, DataDB.units.get(foe_uid, {})), foe_uid)
 	if ctx.has("siege"):
 		_siege_start()
 
@@ -141,9 +154,10 @@ func _ready() -> void:
 	var hint_banner := HintBanner.new()
 	hint_banner.at_top = true
 	add_child(hint_banner)
-	EventBus.hint_trigger.emit.call_deferred("deploy")
+	if not ctx.has("duel_only"):
+		EventBus.hint_trigger.emit.call_deferred("deploy")
 	hud.power_pressed.connect(sim.hero_power_strike)
-	if sim.duel_pending():
+	if sim.duel_pending() and not ctx.has("duel_only"):
 		DuelPrompt.attach(self)
 	hud.shoot_pressed.connect(func():
 		if not sim.hero_shoot():
@@ -169,7 +183,14 @@ func _ready() -> void:
 	var wmsg := BattleWeather.describe(weather, DataDB.battle)
 	if wmsg != "":
 		EventBus.notify.emit(wmsg, "info")
-	EventBus.notify.emit("Rozstaw chorągwie, podziel je i daj dowódców. Potem: Do boju!", "info")
+	if not ctx.has("duel_only"):
+		EventBus.notify.emit("Rozstaw chorągwie, podziel je i daj dowódców. Potem: Do boju!", "info")
+	var amb := Ambush.banner(sim.surprise)
+	if not amb.is_empty():
+		var sb := SurpriseBanner.new()
+		add_child(sb)
+		sb.show_banner(amb[0], amb[1], sim.surprise == Ambush.PLAYER_SURPRISED)
+		EventBus.notify.emit(amb[0], "bad" if sim.surprise == Ambush.PLAYER_SURPRISED else "good")
 
 
 static func test_context() -> Dictionary:
@@ -248,6 +269,12 @@ func begin() -> void:
 	_set_cam_mode(str(Settings.get_value("battle_view", "third")))
 	audio.play("shout", sim.hero.pos if sim.hero else Vector2.ZERO)
 	EventBus.notify.emit("Do boju! Zaznacz chorągiew, by wydać jej rozkaz.", "good")
+	var ally_names := []
+	for sq in sim.squads:
+		if sq.tag >= 0 and sq.reserve_t < 0.0 and sq.side == BattleSim.PLAYER and not ally_names.has(sq.label):
+			ally_names.append(sq.label)
+	if not ally_names.is_empty():
+		EventBus.notify.emit("Po twojej stronie: %s." % ", ".join(PackedStringArray(ally_names)), "good")
 
 
 var _hero_fell_noted := false
@@ -298,6 +325,10 @@ func _process(delta: float) -> void:
 	audio.listener = Vector2(_cam_target.x, _cam_target.z)
 	audio.on_events(view.frame_events)
 	for e in view.frame_events:
+		if e.type == "reinforce":
+			EventBus.notify.emit("Nadciągają posiłki: %s" % e.squad.label, "good" if e.squad.side == BattleSim.PLAYER else "bad")
+		if e.type == "angel_descend":
+			EventBus.notify.emit(String(DataDB.angels.get("texts", {}).get("descend", "Z nieba zstępuje anioł!")), "good")
 		if e.type == "commander_down" and e.squad.side == BattleSim.PLAYER:
 			EventBus.notify.emit("%s padł! %s bez dowódcy." % [e.unit.name, e.squad.base_name], "bad")
 	_shake = maxf(_shake, view.shake)
@@ -307,7 +338,9 @@ func _process(delta: float) -> void:
 	hud.refresh(sim, title, _banner_screen())
 	if siege_rules != null:
 		_siege_update()
-	if sim.result != "" and not _done:
+	if ctx.has("duel_only") and not _done:
+		_duel_only_tick(delta)
+	elif sim.result != "" and not _done:
 		if _end_t < 0.0:
 			_end_t = 0.0
 			hud.select([])
@@ -621,9 +654,54 @@ func _open_pause() -> void:
 	pause_menu.open_anim()
 
 
+## Pojedynek w karczmie: start zaraz po wczytaniu sceny, koniec po rozstrzygnięciu (albo odwrocie z pauzy).
+func _duel_only_tick(delta: float) -> void:
+	if sim.duel_pending() and sim.phase == "deploy":
+		if sim.accept_duel():
+			hud.set_deploy(false)
+			_set_cam_mode("hero")
+			EventBus.notify.emit("Na szable! Karczma robi miejsce.", "warn")
+		return
+	if sim.duel_result == "" and sim.result != "loss":
+		return
+	if _end_t < 0.0:
+		_end_t = 0.0
+		hud.select([])
+		var won := sim.duel_result == "won"
+		EventBus.notify.emit("Przeciwnik prosi o łaskę!" if won else "Ustępujesz pola.", "good" if won else "bad")
+	_end_t += delta
+	if _end_t > 1.8:
+		_finish()
+
+
+func _finish_duel_only() -> void:
+	var res := "lose"
+	if sim.result != "loss":
+		res = { "won": "win", "lost": "lose" }.get(sim.duel_result, "draw")
+	var o := Duels.apply(GameState, DataDB.duels, res, ctx.duel_only, GameState.rng, DataDB.items, int(DataDB.economy().get("morale_max", 100)))
+	GameState.pending_battle = {}
+	SaveSystem.autosave()
+	summary.show_duel(ctx.duel_only, res, o)
+
+
+## Oddziały z mapy dołączone do bitwy (ctx.allies, BattleAllies): dodatkowe chorągwie z AI.
+func _join_allies() -> void:
+	for e in ctx.get("allies", []):
+		var ent: Dictionary = e.duplicate()
+		var hex := String(ent.get("color", ""))
+		if hex != "":
+			ent["color"] = Color(hex)
+		else:
+			ent.erase("color")
+		sim.add_party(int(ent.get("side", 0)), ent, int(ent.get("tag", 0)), DataDB.units)
+
+
 func _finish() -> void:
 	_done = true
 	hud.blocked = true
+	if ctx.has("duel_only"):
+		_finish_duel_only()
+		return
 	var s := sim.summary()
 	var report: Dictionary
 	if ctx.source == "map":
@@ -694,7 +772,7 @@ func _setup_third(hero_colors: Array) -> void:
 	aim_hud.has_combat_api = sim.has_method("hero_fire_aimed")
 	if sim.hero and ResourceLoader.exists("res://scenes/battle/HeroModel.gd"):
 		var hm_script: Script = load("res://scenes/battle/HeroModel.gd")
-		hero_model = hm_script.new(hero_colors[0], hero_colors[1])
+		hero_model = hm_script.new(hero_colors[0], hero_colors[1], Horses.coat(GameState.hero, DataDB.items))
 		add_child(hero_model)
 		EventBus.hero_unhorsed.connect(_on_hero_unhorsed)
 		var hmm = view.get("_hero_mm")
@@ -708,7 +786,7 @@ func _on_hero_unhorsed() -> void:
 		return
 	hero_model.call("play", "fall")
 	_unhorse_t = float((DataDB.battle.get("hero_combat", {}).get("horse", {}) as Dictionary).get("unhorse_stun", 1.2)) + 0.4
-	var horse: Node3D = (hero_model.get_script() as Script).new(_hero_colors[0], _hero_colors[1])
+	var horse: Node3D = (hero_model.get_script() as Script).new(_hero_colors[0], _hero_colors[1], Horses.coat(GameState.hero, DataDB.items))
 	add_child(horse)
 	horse.call("set_mounted", true)
 	var r = horse.get("_rider")
@@ -1085,7 +1163,9 @@ func _third_settings_buttons() -> Array:
 ## (atakiem lub obroną kieruje SiegeRules).
 func _siege_cfg(b: Dictionary) -> Dictionary:
 	var out := b.duplicate(true)
-	out.terrain["siege"] = DataDB.sieges.get("terrain", out.terrain.steppe)
+	out.terrain["siege"] = DataDB.sieges.get("terrain", out.terrain.steppe).duplicate()
+	# twierdze górskie mają własny teren (wzgórza, urwiska): data/sieges.json -> fortresses.<id>.terrain
+	out.terrain["siege"].merge(SiegeRules.fortress(String(ctx.siege.get("loc_id", ""))).get("terrain", {}), true)
 	out.enemy_ai.advance_delay = 1.0e9
 	return out
 

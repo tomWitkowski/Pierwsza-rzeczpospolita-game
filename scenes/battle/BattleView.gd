@@ -41,6 +41,7 @@ var _hero_ring: MeshInstance3D
 var _leader_flag: Node3D
 var _time := 0.0
 var _mfx: MonsterFX
+var _afx: AngelFX
 var _near := PackedByteArray()       # unit.id -> 1 gdy jednostka jest w siatce bliskiej (histereza)
 var _fade := PackedFloat32Array()    # unit.id -> udział siatki bliskiej 0..1 (przenikanie LOD)
 var _vis := PackedByteArray()        # unit.id -> 1 gdy narysowana w tej klatce
@@ -53,6 +54,13 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 	# colors: [[główny, drugi] gracza, [główny, drugi] wroga]
 	for u in sim.units:
 		if u.is_hero:
+			continue
+		if AngelModels.is_angel(u.uid):  # anioły (AngelModels): jedna siatka, własny shader
+			var akey: String = "a|" + u.uid
+			if not _groups.has(akey):
+				_groups[akey] = { "mesh": AngelModels.body(u.uid), "units": [], "mat": AngelModels.material(u.uid) }
+			_slots[u.id] = [akey, _groups[akey].units.size(), "", 0]
+			_groups[akey].units.append(u)
 			continue
 		if MonsterModels.is_monster(u.uid):  # potwory (MonsterModels): bez broni, własny shader
 			var mkey: String = "m|" + u.uid
@@ -104,6 +112,9 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 	_mfx = MonsterFX.new()  # potwory (MonsterFX): pociski jadu, kurz zakopanych
 	_mfx.view = self
 	add_child(_mfx)
+	_afx = AngelFX.new()  # anioły (AngelFX): słup światła, pierścienie
+	_afx.view = self
+	add_child(_afx)
 	_colors = colors
 	for sq in sim.squads:
 		_make_banner(sq)
@@ -129,6 +140,8 @@ func _make_banner(sq) -> void:
 	if sq.kind == "hero" or _banners.has(sq.id):
 		return
 	var col: Array = _colors[sq.side]
+	if sq.banner_col != null:
+		col = [sq.banner_col, col[1]]
 	var node := Node3D.new()
 	var pole := MeshBuilder.new()
 	pole.cylinder(0.04, 3.4, UnitModels.WOOD, Vector3(0, 1.7, 0), -1.0, 5)
@@ -137,6 +150,17 @@ func _make_banner(sq) -> void:
 	var fl := Decor.banner(1.3, 0.8, col[1] if sq.side == 0 else col[0], col[0] if sq.side == 0 else col[1], 0.25)
 	fl.position = Vector3(0.66, 3.0, 0)
 	node.add_child(fl)
+	if sq.label != "":
+		var lb := Label3D.new()
+		lb.text = sq.label
+		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lb.no_depth_test = true
+		lb.font_size = 40
+		lb.outline_size = 10
+		lb.pixel_size = 0.012
+		lb.position = Vector3(0.6, 4.2, 0)
+		lb.font = UiTheme.bold_font()
+		node.add_child(lb)
 	add_child(node)
 	_banners[sq.id] = node
 
@@ -323,9 +347,12 @@ func update(delta: float) -> void:
 	_update_bars()
 	_update_effects(delta)
 	_mfx.update(delta)
+	_afx.update(delta)
 
 
 func _custom(u: BattleSim.Unit, pose := Vector2.ZERO, cov := 1.0, far := false) -> Color:
+	if AngelModels.is_angel(u.uid):  # anioły (AngelModels)
+		return AngelModels.custom(u)
 	if MonsterModels.is_monster(u.uid):  # potwory (MonsterModels)
 		return MonsterModels.custom(u)
 	var amp := 0.0
@@ -426,7 +453,7 @@ func _update_units(delta: float) -> void:
 				continue
 			var pose := _weapon_pose(u, wkind)
 			var tint := _tint(u)
-			var sc := 0.96 + 0.08 * float((id * 37) % 11) / 10.0
+			var sc := (0.96 + 0.08 * float((id * 37) % 11) / 10.0) * OrcModels.scale_of(u.uid)
 			if f > 0.0:
 				_put(buf, nn, xf, sc, tint, _custom(u, pose, f, false))
 				nn += 1
@@ -446,6 +473,8 @@ func _update_units(delta: float) -> void:
 func _body_xform(u: BattleSim.Unit) -> Transform3D:
 	if u.state == "fled":
 		return Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
+	if AngelModels.is_angel(u.uid):  # anioły (AngelModels)
+		return AngelModels.pose(u, Vector3(u.pos.x, _h(u.pos), u.pos.y))
 	if MonsterModels.is_monster(u.uid):  # potwory (MonsterModels)
 		return MonsterModels.pose(u, Vector3(u.pos.x, _h(u.pos), u.pos.y))
 	var basis := Basis(Vector3.UP, u.facing)
@@ -523,7 +552,7 @@ func _update_bars() -> void:
 			_bars.set_instance_transform(i * 2 + 1, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 			_shadows.set_instance_transform(i, _shadow_xform(u))
 			continue
-		var top := Vector3(u.pos.x, _h(u.pos) + MonsterModels.bar_height(u.uid, 2.75 if u.mounted else 2.15) + (0.2 if u.is_hero else 0.0), u.pos.y)
+		var top := Vector3(u.pos.x, _h(u.pos) + AngelModels.bar_height(u.uid, MonsterModels.bar_height(u.uid, (2.75 if u.mounted else 2.15) * OrcModels.scale_of(u.uid))) + (0.2 if u.is_hero else 0.0), u.pos.y)
 		var ratio := clampf(u.hp / u.max_hp, 0.0, 1.0)
 		var w := BAR_W * (1.4 if u.is_hero else 1.0)
 		var bg := Transform3D(cam_basis * Basis.from_scale(Vector3(w + 0.08, BAR_H + 0.06, 1.0)), top)
@@ -546,7 +575,7 @@ func _update_bars() -> void:
 func _shadow_xform(u: BattleSim.Unit) -> Transform3D:
 	if u.state == "fled" or u.state == "burrowed":
 		return Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
-	var s := MonsterModels.shadow_size(u.uid, 2.2 if u.mounted else 1.1)
+	var s := AngelModels.shadow_size(u.uid, MonsterModels.shadow_size(u.uid, (2.2 if u.mounted else 1.1) * OrcModels.scale_of(u.uid)))
 	var b := Basis(Vector3.UP, u.facing).scaled(Vector3(s * (0.7 if u.mounted else 1.0), 1, s * (1.2 if u.mounted else 1.0)))
 	return Transform3D(b, Vector3(u.pos.x, _h(u.pos) + 0.05, u.pos.y))
 
@@ -557,6 +586,8 @@ func _consume_events() -> void:
 		match e.type:
 			"spit", "emerge", "poison":  # potwory (MonsterFX)
 				_mfx.on_event(e)
+			"angel_descend", "stomp":  # anioły (AngelFX)
+				_afx.on_event(e)
 			"shot":
 				var u: BattleSim.Unit = e.unit
 				if MonsterModels.is_monster(u.uid):

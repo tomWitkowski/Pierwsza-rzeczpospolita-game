@@ -55,7 +55,20 @@
     "larwa_pancerna": "Larwa w kościstej skorupie, od której odbijają się kule i strzały. Idzie powoli, ale bardzo trudno ją zatrzymać z daleka. Lepiej sprawdza się na nią ciężka broń i bliski bój.",
     "pozeracz": "Olbrzymi robal z paszczą szeroką jak brama. Chwyta żołnierza z szeregu, połyka w całości i od razu się po tym goi. Im dłużej żyje, tym trudniej go zabić, więc warto uderzyć całą siłą od razu.",
     "kolos": "Prawdziwy kolos, wielki jak kościelna wieża, który sunie przez pole jak ruchoma ściana. Każdy jego krok tratuje i odrzuca całe oddziały. Pojawia się rzadko, ale kto go widział, nie zapomni.",
-    "matka": "Matka Roju, ogromna jak wieża w Kopenhadze, pulsująca i powolna. Rani rany, rodzi nowe larwy i jednym swoim krzykiem podnosi odwagę całego roju. Mówi się, że gdy ona padnie, rój traci głowę."
+    "aniol_straznik": "Skrzydlaty wojownik w białej szacie, z płonącym mieczem i aureolą nad głową. Zstępuje rzadko: raz za ofiarę i czuwanie na Jasnej Górze, raz w godzinie największej potrzeby. Swoich krzepi i leczy, Pomiot i orków napełnia lękiem, a ich samych bije podwójnie. Żołdu nie bierze, ale padnie jak każdy, więc nie rzucaj go na oślep.",
+    "archaniol": "Wielki jak wieża skrzydlaty rycerz nieba, którego blask widać z drugiego końca pola. Uderzeniem miecza o ziemię powala wrogów wokół siebie, a jego sama obecność przywraca ducha całym chorągwiom. Mówią, że ukazuje się tylko tam, gdzie zawisło los całego kraju.",
+    "matka": "Matka Roju, ogromna jak wieża w Kopenhadze, pulsująca i powolna. Rani rany, rodzi nowe larwy i jednym swoim krzykiem podnosi odwagę całego roju. Mówi się, że gdy ona padnie, rój traci głowę.",
+    "ork_topornik": "Zielonoskóry rębacz z Sudetów, z toporem i niewielką ilością rozumu. Pojedynczo nie budzi grozy, ale zawsze przychodzi całą gromadą, a w ciasnym szyku gryzie jak wilk.",
+    "ork_lucznik": "Orczy łucznik strzela z krzywego łuku z rogu i żył, krótko, ale gęsto. Szybko się męczy i jest wątły w zwarciu: dopadnij go jazdą, zanim obsypie szyk strzałami.",
+    "ork_tarczownik": "Orkowie w żelaznych nakrywkach, z tarczami zbitymi z desek i blach. Idą powoli, ale strzały po nich spływają, a ich ciosy są ciężkie. Lepiej obejść ich z boku albo użyć siły ognia.",
+    "ork_wilczy_jezdziec": "Ork na wielkim, kudłatym wilku, który tnie szerokim tasakiem. Szybki jak tatarska jazda, ale bez ładu: złamany natarciem, rozbiega się po polu. Wilki bywają dzikie nawet dla swoich panów.",
+    "ork_szaman": "Orczy szaman z czaszką na kosturze. Jego okrzyk wzmaga siłę ataku pobliskich wojowników i dodaje im animuszu. Zabij go pierwszego, bo reszta zrobi się spokojniejsza.",
+    "ork_ogr": "Dziwnie mądry, olbrzymi ork z maczugą zrobioną z pnia. Pojedynczo przebija szyk jak taran. Walka z nim to wielu na jednego i ciosy w plecy.",
+    "gorol_strzelec": "Góral z długą rusznicą, celny jak orzeł i spokojny jak skała. Z grani bije w orków z daleka, a w razie potrzeby sięga po ciupagę. Zaciąg tylko w Bielsku-Białej.",
+    "gorol_ciupagarz": "Piechur górski z ciupagą i w ciężkim kożuchu. Zwinny na stokach, trudny do obejścia. Zaciąg tylko w Bielsku-Białej.",
+    "jazda_gorska": "Lekka jazda górska na kudłatych koniach, które pewnie biegają po urwiskach. Szybka w pościgu i na zagonach. Zaciąg tylko w Bielsku-Białej.",
+    "ork_troll": "Troll górski, prawdziwa ruchoma skała porośnięta mchem. Wielki jak wieża, wolny, ale każdy jego krok rzuca ludzi na ziemię, a uderzenie pnia zmiata całe szeregi. Regeneruje rany. Zwalczaj go masą ognia i nie pozwól mu wejść w tłum.",
+    "ork_wodz": "Wódz orków w kościanej zbroi i płaszczu z ludzkiej skóry. Jego okrzyk niesie całą hordę, a jego topór łamie każdą chorągiew. Padnie, i horda zawaha się na długo."
   },
   "factions": {
     "prusy": "Prusy Książęce: lenno Rzeczypospolitej z Królewcem jako stolicą, ziemia luteranów i dobrego rzemiosła nad Pregołą. Książę składa hołd polskiemu królowi, ale własną armię i własne interesy ma. Dla przybyszów z Korony bywa uczciwym kontrahentem.",
@@ -65,7 +78,8 @@
     "moskwa": "Carstwo Moskiewskie: strzelcy, bojarska jazda i długa granica na północnym wschodzie. Nie bierze udziału w zamieszkach, ale pilnuje swoich interesów.",
     "bandy": "Rozbójnicy, zbiegli chłopi i wojenni dezerterzy. Nikt ich nie lubi i nikt nie chroni, a droga bez eskorty bywa dla nich zaproszeniem.",
     "dania": "Królestwo Duńskie na dalekiej północy. Flota, kupcy i dumni szlachcice, którzy tym razem walczą o własne miasta z wrogiem, jakiego nikt nie widział. Obiecują wdzięczność każdemu, kto im pomoże.",
-    "pomiot": "Pomiot: obce, żarłoczne robaki, które wylazły z morza nad Danią. Zakażają ziemię wokół swoich gniazd, a grody, które padną, zmieniają w żywe ule. Nie handlują, nie układają się, nie biorą jeńców. Można ich tylko wypalić. Odbity gród cofa zarazę, a gdy zginie Matka Roju, rój na długo cichnie."
+    "pomiot": "Pomiot: obce, żarłoczne robaki, które wylazły z morza nad Danią. Zakażają ziemię wokół swoich gniazd, a grody, które padną, zmieniają w żywe ule. Nie handlują, nie układają się, nie biorą jeńców. Można ich tylko wypalić. Odbity gród cofa zarazę, a gdy zginie Matka Roju, rój na długo cichnie.",
+    "orkowie": "Orkowie z Sudetów: zielonoskórzy łupieżcy, którzy zeszli z gór ze swojego Kłowiska i Zębatej Bramy. Nie handlują i nie układają się. Napadają na wsie, oblegają miasteczka i brną dalej, a gdzie zdobędą bramę, tam stawiają załogę. Odbij miejsce rozbiciem załogi, a gdy padnie wódz w Kłowisku, horda rozpierzchnie się na wiele tygodni. Nienawidzą wszystkich: także Pomiotu."
   },
   "locations": {
     "warszawa": "Stolica Rzeczypospolitej nad Wisłą, siedziba króla i sejmu. Zamek, pałace magnatów i gwarne targowiska; kto tu nie zwerbuje ludzi, ten nie zwerbuje nigdzie.",
@@ -144,7 +158,15 @@
     "ribe": "Najstarsze miasto Danii, osada pośród bagien i wiatraków. Nikt tu jeszcze nie widział robaków, ale wszyscy już ich słuchają.",
     "aalborg": "Miasto nad fiordem na północy Jutlandii. Zaraza zjadła je pierwsze. Bramy stoją otworem, w oknach nie ma świateł, a pod rynkiem coś powoli się porusza. Ziemia wokół jest fioletowa i ciepła.",
     "skagen": "Rybacka wieś na końcu Jutlandii, gdzie dwa morza biją o siebie. Stąd wyszły pierwsze robaki. Łodzie gniją przy brzegu, a sieci wciągają tylko śluz.",
-    "gniazdo": "Serce Pomiotu: ogromne, pulsujące gniazdo wyrosłe z pogrzebanej wsi. W ciepłych tunelach śpi Matka Roju. Kto ją zabije, da całej Danii kilka tygodni spokoju."
+    "gniazdo": "Serce Pomiotu: ogromne, pulsujące gniazdo wyrosłe z pogrzebanej wsi. W ciepłych tunelach śpi Matka Roju. Kto ją zabije, da całej Danii kilka tygodni spokoju.",
+    "klowisko": "Legowisko orków wyrosłe w górskiej dolinie: palisada z czarnych pni, czaszki na palach i ognisko, które nie gaśnie. Tu siedzi wódz plemion. Bez zabicia go orkowie nie ustaną.",
+    "zebata_brama": "Skalna przełęcz między Sudetami a Morawami, zamknięta orczą palisadą. Stąd spływają zagony na Śląsk i Ziemię Krakowską. Kto ją odbije, odetnie orkom drogę.",
+    "cieszyn": "Księstwo cieszyńskie nad Olzą, pogranicze polskie i czeskie. Pierwsze na drodze orków z Zębatej Bramy.",
+    "klodzko": "Górskie miasto w Kotlinie Kłodzkiej, strzeżone twierdzą. Od zachodu sąsiaduje z doliną, z której wychodzą orkowie.",
+    "raciborz": "Wieś nad Odrą, tuż pod Zębatą Bramą. Chłopi coraz częściej widzą nocą ogniska w górach.",
+    "zywiec": "Podgórska wieś w Beskidach, gdzie kupcy chowają towar przed zagonami z gór.",
+    "nowy_targ": "Targowa wieś pod Tatrami, ostatni przystanek na szlaku z Węgier. Orkowie wiedzą o niej od dawna.",
+    "bielsko": "Górska twierdza u podnóża Beskidów, bastion Korony przeciw orkom z Sudetów. Trzy pierścienie murów na skalnym wzgórzu, baszty z działami i załoga góralskich strzelców. Stąd ruszają wypady na orcze zagony, a tylko tu werbuje się górali."
   },
   "hints": {
     "map": ["Mapa Rusi", "Dotknij miejsca na mapie, aby wyruszyć. Wróg i bandy są widoczne na drogach; oddział z żołdem i prowiantem trzeba utrzymywać."],

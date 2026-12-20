@@ -45,7 +45,9 @@ static func siege_hours(loc: Dictionary, army: Dictionary, c := {}) -> float:
 	var ref := float(w.get("siege_size_ref", 70))
 	var cl: Array = w.get("siege_size_clamp", [0.6, 1.5])
 	var factor := clampf(sqrt(ref / maxf(float(MapAI.size_of(army)), 1.0)), float(cl[0]), float(cl[1]))
-	return days * 24.0 * factor
+	# twierdze (sieges.json -> fortresses.<id>.war_siege_mult) wytrzymują dłużej niż zwykłe miejsca tego typu
+	var hold := float(SiegeRules.fortress(String(loc.get("id", ""))).get("war_siege_mult", 1.0)) if loc.has("id") and c.is_empty() else 1.0
+	return days * 24.0 * factor * hold
 
 
 static func besieger_of(parties: Array, loc_id: String) -> Dictionary:
@@ -161,7 +163,7 @@ static func pick_target(faction: String, from: Vector2, retake_only: bool, ctx: 
 		if not (l.type in c.get("target_types", ["town"])) or busy.has(id):
 			continue
 		var own := owner_of(id, ctx.owners, locs)
-		if own == faction or own == "pomiot":
+		if own == faction or own == "pomiot" or (own == "orkowie" and String(l.faction) == "orkowie"):
 			continue
 		if retake_only:
 			if l.faction != faction:

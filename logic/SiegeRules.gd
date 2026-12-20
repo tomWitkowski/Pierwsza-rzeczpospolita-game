@@ -36,7 +36,7 @@ static func cfg() -> Dictionary:
 ## Czy da się oblegać to miejsce (wrogie miasto, miasteczko albo twierdza).
 static func can_besiege(loc: Dictionary, owner: String, hostile: bool, c := {}) -> bool:
 	var s: Dictionary = c if not c.is_empty() else cfg()
-	return hostile and owner != "pomiot" and loc.get("type", "") in s.get("target_types", ["town", "city", "fort"])
+	return hostile and owner != "pomiot" and owner != "orkowie" and loc.get("type", "") in s.get("target_types", ["town", "city", "fort"])
 
 
 ## Wpis twierdzy (data/sieges.json -> fortresses) dla miejsca albo {}.
