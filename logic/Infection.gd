@@ -18,11 +18,33 @@ static func nest_id() -> String:
 	return String(cfg().get("nest", "gniazdo"))
 
 
-static func region() -> Array:
+## Obszar, po którym rozlewa się zaraza: północ z danych plus (gdy podano stan gry)
+## każde miejsce Pomiotu, każde już zakażone i pas frontu wokół zajętych grodów –
+## rój, który zdobywa miasta na południu, niesie zarazę ze sobą.
+static func region(gs = null) -> Array:
 	var out: Array = []
 	for id in cfg().get("region", []):
 		if _db().locations.has(id):
 			out.append(String(id))
+	if gs == null:
+		return out
+	var held: Array = []
+	for id in _db().locations:
+		if owner_of(gs, String(id)) == FACTION:
+			held.append(String(id))
+			if not out.has(String(id)):
+				out.append(String(id))
+	for id in gs.infection.keys():
+		if _db().locations.has(id) and not out.has(String(id)):
+			out.append(String(id))
+	var fr := float(cfg().get("spread", {}).get("frontier_radius", 30.0))
+	for id in _db().locations:
+		if out.has(String(id)):
+			continue
+		for h in held:
+			if _pos(String(id)).distance_to(_pos(h)) < fr:
+				out.append(String(id))
+				break
 	return out
 
 
@@ -44,7 +66,7 @@ static func level(gs, loc_id: String) -> float:
 
 static func pomiot_places(gs) -> Array:
 	var out: Array = []
-	for id in region():
+	for id in region(gs):
 		if is_pomiot_held(gs, id):
 			out.append(id)
 	return out
@@ -86,8 +108,10 @@ static func step_day(gs) -> Array:
 	if c.is_empty():
 		return events
 	ensure_start(gs)
-	var ids := region()
+	var ids := region(gs)
+	var base := region()
 	var sp: Dictionary = c.get("spread", {})
+	var outer := float(sp.get("outer_rate_mult", 0.45))
 	var down := nest_down(gs)
 	var snapshot := {}
 	for id in ids:
@@ -114,6 +138,8 @@ static func step_day(gs) -> Array:
 				if d >= radius:
 					continue
 				gain += rate * float(snapshot[sid]) * (1.0 - d / radius)
+		if not base.has(id):
+			gain *= outer  # poza północą zaraza pełznie wolniej
 		gain = minf(gain, cap)
 		if lv > 0.0 or gain > 0.0:
 			var dec := decay
@@ -144,6 +170,9 @@ static func _can_fall(gs, id: String, cp: Dictionary) -> bool:
 	for p in gs.map_parties:
 		if p.get("faction", "") == FACTION and Vector2(float(p.x), float(p.z)).distance_to(here) <= float(cp.get("army_radius", 5.0)):
 			return true
+	# poza północą grody (nie wsie) padają tylko pod wojskiem roju – samą zarazą nie
+	if not region().has(id) and String(_db().get_location(id).get("type", "")) != "village":
+		return false
 	for sid in pomiot_places(gs):
 		if sid != id and _pos(sid).distance_to(here) <= float(cp.get("adjacent_radius", 16.0)):
 			return true
@@ -299,7 +328,7 @@ static func launch(gs, rng: RandomNumberGenerator) -> Dictionary:
 		if WarSim.is_army(p) and String(p.get("goal", "")) != "":
 			busy[String(p.goal)] = true
 	var cands: Array = []
-	for id in region():
+	for id in region(gs):
 		if is_pomiot_held(gs, id) or busy.has(id) or is_nest(id):
 			continue
 		if not (_db().get_location(id).get("type", "") in w.get("target_types", ["town"])):

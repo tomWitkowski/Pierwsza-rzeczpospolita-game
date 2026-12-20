@@ -381,13 +381,13 @@
     "goal": "Połącz siły przeciw Pomiotowi i zniszcz Matkę Roju, zanim rój wyniszczy kraj.",
     "surge": {
       "days": 150,
-      "template": "pomiot_roj",
+      "template": "pomiot_roj_wielki",
       "origin": "gniazdo",
       "targets": ["malbork", "elblag", "gdansk", "torun", "poznan", "krolewiec"],
-      "initial_armies": 2,
-      "max_armies": 5,
-      "daily_chance": 0.2,
-      "infection_boost": 0.05,
+      "initial_armies": 4,
+      "max_armies": 9,
+      "daily_chance": 0.4,
+      "infection_boost": 0.08,
       "relations_boost": { "rp": 5, "kozacy": 5, "tatarzy": 5 },
       "flags": { "zaciag": { "days": 90 } }
     }

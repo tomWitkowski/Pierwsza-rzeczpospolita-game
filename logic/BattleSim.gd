@@ -1323,11 +1323,25 @@ func counts(side: int) -> Vector2i:
 
 # --- krok symulacji ---
 
+## Liczniki animacji poległych (upadek, wygaszenie błysku) poza zwykłym krokiem walki.
+func _tick_fallen(dt: float, flash: bool) -> void:
+	for u in units:
+		if flash:
+			u.hit_t += dt
+		if u.state == "dead":
+			u.died_t += dt
+			if not flash:
+				u.hit_t += dt
+
+
 func step(dt: float) -> void:
-	if result != "":
+	if result != "" or (phase != "battle" and phase != "duel"):
+		# po rozstrzygnięciu (i poza walką) polegli muszą jeszcze upaść, a błysk trafienia zgasnąć
+		_tick_fallen(dt, true)
 		return
 	if phase == "duel" and duel_champion != null and hero != null:
 		_duel_step(dt)
+		_tick_fallen(dt, false)
 		return
 	if phase != "battle":
 		return

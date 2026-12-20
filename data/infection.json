@@ -10,16 +10,16 @@
   "never_capture": ["gniazdo"],
   "spread": {
     "radius": 48.0,
-    "rate_per_day": 0.05,
+    "rate_per_day": 0.07,
     "min_source": 0.35,
-    "max_daily": 0.14,
-    "natural_decay": 0.012,
+    "max_daily": 0.2, "frontier_radius": 60.0, "outer_rate_mult": 0.45,
+    "natural_decay": 0.007,
     "types": ["city", "town", "fort", "village"]
   },
   "capture": {
     "level": 0.995,
     "army_radius": 5.0,
-    "adjacent_radius": 16.0,
+    "adjacent_radius": 24.0,
     "types": ["city", "town", "fort", "village"]
   },
   "retake": {
@@ -39,12 +39,12 @@
     "recede_all_per_day": 0.08
   },
   "war": {
-    "start_day": 18,
-    "launch_chance_per_day": 0.09,
-    "max_armies": 2,
+    "start_day": 12,
+    "launch_chance_per_day": 0.3,
+    "max_armies": 5,
     "target_types": ["city", "town", "fort", "village"],
     "templates": ["pomiot_roj", "pomiot_roj_maly", "pomiot_roj_wielki"],
-    "template_weights": [2, 3, 1]
+    "template_weights": [3, 2, 2]
   },
   "templates": {
     "pomiot_roj": {

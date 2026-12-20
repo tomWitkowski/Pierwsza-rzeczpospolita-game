@@ -681,7 +681,7 @@ static func surge_step(gs) -> void:
 	if day > int(st.finale) + int(sg.get("days", 150)):
 		return
 	var boost := float(sg.get("infection_boost", 0.05))
-	for id in Infection.region():
+	for id in Infection.region(gs):
 		var lv := float(gs.infection.get(id, 0.0))
 		if lv > 0.15 and lv < 1.0:
 			gs.infection[id] = minf(1.0, lv + boost)
@@ -701,6 +701,12 @@ static func _spawn_surge_army(gs, sg: Dictionary) -> bool:
 		if not _db().get_location(String(t)).is_empty() and not Infection.is_pomiot_held(gs, String(t)):
 			targets.append(String(t))
 	var origin: Dictionary = _db().get_location(String(sg.get("origin", "gniazdo")))
+	if targets.is_empty():
+		# pierwsze cele padły: fala idzie dalej na każdy gród na froncie zarazy
+		for id in Infection.region(gs):
+			var t: Dictionary = _db().get_location(String(id))
+			if not Infection.is_pomiot_held(gs, String(id)) and not Infection.is_nest(String(id)) and String(t.get("type", "")) in ["city", "town", "fort"]:
+				targets.append(String(id))
 	if targets.is_empty() or origin.is_empty():
 		return false
 	var goal: String = targets[gs.rng.randi() % targets.size()]
