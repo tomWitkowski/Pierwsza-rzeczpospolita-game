@@ -567,6 +567,7 @@ static func defend(gs, loc_id: String) -> bool:
 		"enemy_faction": String(army.get("faction", "bandy")), "enemy_units": army.get("units", {}).duplicate(), "terrain": "siege",
 		"siege": { "loc_id": loc_id, "attacker": "enemy", "walls": walls_of(String(loc.get("type", "town"))), "garrison": 0,
 			"type": String(loc.get("type", "town")), "food": 1.0 } }
+	SiegeInside.decorate_defence(gs, loc_id, gs.pending_battle)   # wyłom z podkopu
 	return true
 
 
@@ -575,6 +576,8 @@ static func after_battle(gs, result: Dictionary, report: Dictionary) -> void:
 	var sc: Dictionary = gs.pending_battle.get("siege", {})
 	var loc_id := String(sc.get("loc_id", ""))
 	var c := cfg()
+	if String(sc.get("attacker", "player")) != "player":
+		SiegeInside.on_defence_end(gs, loc_id)
 	if String(sc.get("attacker", "player")) == "player":
 		var st: Dictionary = gs.player_siege
 		if st.is_empty() or String(st.get("loc", "")) != loc_id:

@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "_comment": "Ogniska i charakter towarzyszy. Sceny wieczorne: who = towarzysze obecni w poczcie (wszyscy muszą być zdrowi), min_loyalty/max_loyalty dotyczą pierwszego z listy who, once = jednorazowa, quarrel = kłótnia (może skończyć się odejściem). Wybory: loyalty = {id: zmiana}, gold, morale, leave = [id]. Lojalność 0-100.",
+  "loyalty_start": 50,
+  "loyalty_max": 100,
+  "loyalty_leave_at": 8,
+  "loyalty_warn_at": 22,
+  "scene_chance_per_day": 0.28,
+  "scene_min_gap_days": 2,
+  "perk_scale_per_loyalty": 0.006,
+  "perk_scale_min": 0.7,
+  "perk_scale_max": 1.3,
+  "drama": {
+    "chance_down": 0.14,
+    "death_share": 0.5,
+    "wound_days_mult": 2.0,
+    "wound_loyalty": 10,
+    "default": {
+      "death_title": "Poległ towarzysz",
+      "death": "%s poległ na polu bitwy. Pochowano go z honorami przy drodze, a ty dalej niesiesz jego sprawę.",
+      "wound_title": "Ciężka rana",
+      "wound": "%s jest ciężko ranny. Wymaga długiego leczenia, ale żyje i uparcie powtarza, że wróci."
+    }
+  },
+  "scenes": [
+    {
+      "id": "bajda_opowiesc", "who": ["bajda"], "once": true, "title": "Opowieść Bajdy",
+      "text": "Wieczorem Bajda siada bliżej ognia i zaczyna: «A pod Beresteczkiem, panie, to ja sam jeden...». Reszta ogniska zaczyna się śmiać, ale w jego oczach przemyka coś ostrzejszego niż wesołość. Zdaje się, że bajka ma drugie dno.",
+      "choices": [
+        { "text": "Słuchaj do końca i dopytuj o szczegóły.", "loyalty": { "bajda": 6 }, "result": "Bajda dokłada ci pod głowę kawał derki i dodaje szczegóły, o których nikt nie słyszał. Wygląda na to, że był tam naprawdę." },
+        { "text": "Przerwij żartem i każ iść spać.", "loyalty": { "bajda": -3 }, "result": "Bajda urywa w pół słowa i długo patrzy w ogień. «Jak wasza miłość uważa» — mamrocze." }
+      ]
+    },
+    {
+      "id": "wol_chleb", "who": ["wol"], "once": true, "title": "Chleb Woła",
+      "text": "Wół wyjmuje z juków bochen własnego wypieku i dzieli go na równe części, starannie, jakby ważył. Kiedy dochodzi do ciebie, pyta cicho: «Wasza miłość, czy my robimy dobrze? Czy tylko mamy rację, bo mamy siłę?»",
+      "choices": [
+        { "text": "„Robimy dobrze. Chronimy słabszych.”", "loyalty": { "wol": 7 }, "result": "Wół kiwa głową i uśmiecha się nieśmiało. «To wystarczy, panie. Na razie».", "morale": 2 },
+        { "text": "„Siła daje rację. Taki świat.”", "loyalty": { "wol": -6 }, "result": "Wół milknie i długo nie rusza chleba. «Niech będzie» — mówi w końcu. Ale już nie tak jak wcześniej." }
+      ]
+    },
+    {
+      "id": "niemy_cisza", "who": ["niemy"], "once": true, "title": "Milczenie szermierza",
+      "text": "Niemy siedzi na uboczu i ostrzy szablę. Gdy podchodzisz, bez pytania podaje ci ją rękojeścią. «Spróbuj. Cięcie z przegubu, nie z ramienia». Po raz pierwszy mówi więcej niż trzy słowa.",
+      "choices": [
+        { "text": "Weź szablę i wykonaj cięcie.", "loyalty": { "niemy": 6 }, "result": "Niemy poprawia twój chwyt dwoma palcami. «Lepiej. Jutro jeszcze lepiej». Ognisko milknie z szacunkiem.", "morale": 2 },
+        { "text": "Podziękuj, ale odmów. Masz ważniejsze sprawy.", "loyalty": { "niemy": -2 }, "result": "Niemy chowa szablę bez słowa. Cisza przy ognisku robi się gęstsza." }
+      ]
+    },
+    {
+      "id": "burza_koniec", "who": ["burza"], "once": true, "title": "Burza przy ognisku",
+      "text": "Burza podskakuje przy ogniu i opowiada, jak ucieka ciotce przez komin. Reszta ryczy ze śmiechu. Nagle cichnie. «A co, jak nas tu wszystkich pobiją? Zostanę sama?» — pyta, patrząc na ciebie.",
+      "choices": [
+        { "text": "„Nie zostaniesz. Jesteśmy razem.”", "loyalty": { "burza": 7 }, "result": "Burza wzdycha z ulgą i pokazuje ci, jak rozpiąć popręg jedną ręką. Reszta ogniska znów się śmieje." },
+        { "text": "„Walcz tak, żeby nie musieć pytać.”", "loyalty": { "burza": 2 }, "result": "Burza kiwa głową, ale zerka w bok. Pewnie liczyła na coś cieplejszego." }
+      ]
+    },
+    {
+      "id": "bajda_niemy", "who": ["bajda", "niemy"], "title": "Bajda i Niemy",
+      "text": "Bajda od godziny próbuje wyciągnąć od Niemego choć jedno zdanie o jego pojedynkach. Niemy odpowiada mruknięciem. Wreszcie Bajda mówi: «To ja opowiem za ciebie!». Niemy powoli unosi wzrok.",
+      "choices": [
+        { "text": "Pozwól Bajdzie opowiadać, rozbawi obóz.", "loyalty": { "bajda": 4, "niemy": -3 }, "result": "Bajda opowiada tak, że nawet Niemy parska. Ale potem długo patrzy na ciebie z wyrzutem." },
+        { "text": "Każ Bajdzie zamilknąć. Niemy zasługuje na spokój.", "loyalty": { "bajda": -3, "niemy": 4 }, "result": "Niemy kiwa głową z wdzięcznością. Bajda mamrocze coś o braku szacunku dla sztuki." }
+      ]
+    },
+    {
+      "id": "wol_burza", "who": ["wol", "burza"], "title": "Wół i Burza",
+      "text": "Burza próbuje zwalić Woła na ziemię w zapasach. Wół stoi jak skała i uśmiecha się łagodnie, a ona coraz bardziej się złości. «Pokażę ci!» — wrzeszczy. «Nie chcę ci zrobić krzywdy» — odpowiada Wół.",
+      "choices": [
+        { "text": "Pozwól im skończyć zapasy. Niech się wyszumi.", "loyalty": { "burza": 4, "wol": 2 }, "result": "Burza wreszcie ląduje na plecach, wybucha śmiechem i prosi o rewanż. Od tej pory stoją za sobą murem." },
+        { "text": "Przerwij i każ Burzy uspokoić się.", "loyalty": { "burza": -4, "wol": 3 }, "result": "Burza fuka i odchodzi do koni. Wół patrzy za nią z lekkim wstydem." }
+      ]
+    },
+    {
+      "id": "ostroga_wilczur", "who": ["ostroga", "wilczur"], "title": "Spór o szlak",
+      "text": "Ostroga chce jechać skrótem przez wzgórza, Wilczur uparcie powtarza, że tam czeka zasadzka. Rozmowa robi się coraz głośniejsza. Obaj patrzą na ciebie.",
+      "choices": [
+        { "text": "Posłuchaj Wilczura i zmień trasę.", "loyalty": { "wilczur": 5, "ostroga": -4 }, "result": "Ostroga burczy, ale jedzie dalej. Wilczur nie komentuje. Po godzinie okazuje się, że miał rację." },
+        { "text": "Posłuchaj Ostrogi, skracamy drogę.", "loyalty": { "ostroga": 5, "wilczur": -4 }, "result": "Wilczur zamyka się i jedzie z tyłu. Trochę wiatru zawsze dobrze robi." }
+      ]
+    },
+    {
+      "id": "mirosz_niemy", "who": ["mirosz", "niemy"], "title": "Ręka mistrza",
+      "text": "Mirosz opatruje starą bliznę na ręce Niemego i cicho zauważa, że szwy ktoś założył w pośpiechu. «To nie szwy, to wspomnienie» — mówi Niemy i po raz pierwszy w jego głosie jest coś miękkiego.",
+      "choices": [
+        { "text": "Poproś Niemego o opowieść o bliźnie.", "loyalty": { "niemy": 4, "mirosz": 3 }, "result": "Niemy opowiada krótko, w czterech zdaniach. Mirosz kończy opatrunek w skupieniu, jakby słuchał spowiedzi." },
+        { "text": "Zostaw ich samych.", "loyalty": { "niemy": 2, "mirosz": 2 }, "result": "Dwaj ludzie siedzą w ciszy, która wydaje się dobrą ciszą." }
+      ]
+    },
+    {
+      "id": "kulesza_wol", "who": ["kulesza", "wol"], "title": "Chorągiew i beczka",
+      "text": "Kulesza wspomina chorągiew straconą pod Żółtymi Wodami. Wół słucha w milczeniu, a potem mówi: «Ja bym chciał, żeby nikt już nie musiał tracić chorągwi». Kulesza patrzy na niego długo.",
+      "choices": [
+        { "text": "Powiedz, że bez zemsty nie ma spokoju.", "loyalty": { "kulesza": 4, "wol": -3 }, "result": "Kulesza kiwa głową. Wół wzdycha i odwraca wzrok w ciemność." },
+        { "text": "Powiedz, że spokój też wymaga odwagi.", "loyalty": { "wol": 4, "kulesza": -2 }, "result": "Wół dziękuje skinieniem. Kulesza milczy, ale w końcu poprawia ognisko." }
+      ]
+    },
+    {
+      "id": "klotnia_bajda_burza", "who": ["bajda", "burza"], "quarrel": true, "max_loyalty": 45, "title": "Kłótnia o wozy",
+      "text": "Burza zarzuca Bajdzie, że ukrył się za wozem w ostatniej potyczce. Bajda odpowiada, że rozsądek nie jest tchórzostwem. Dziewczyna chwyta za szablę, starzec za bukłak. Cały obóz patrzy na ciebie.",
+      "choices": [
+        { "text": "Przywołaj ich do porządku obu.", "loyalty": { "bajda": 1, "burza": 1 }, "result": "Mruczą, ale spuszczają głowy. Dziś nikt nie wyjdzie z obozu z urażoną dumą." },
+        { "text": "Stań po stronie Burzy.", "loyalty": { "burza": 5, "bajda": -7 }, "result": "Bajda pakuje juki ze spokojną godnością.", "leave_if_below": { "bajda": 8 } },
+        { "text": "Stań po stronie Bajdy.", "loyalty": { "bajda": 5, "burza": -7 }, "result": "Burza wskakuje na konia i znika w ciemnościach, a potem wraca nad ranem, naburmuszona.", "leave_if_below": { "burza": 8 } }
+      ]
+    },
+    {
+      "id": "klotnia_niemy_ostroga", "who": ["ostroga", "niemy"], "quarrel": true, "max_loyalty": 55, "title": "Dwie szable",
+      "text": "Ostroga, dumny fechmistrz, nie może znieść, że Niemy nigdy się nie chwali. «Pokaż, co umiesz, milczku!» — woła. Niemy odpowiada tylko spojrzeniem. Napięcie rośnie z każdą chwilą.",
+      "choices": [
+        { "text": "Zarządź sparing na drewniane szable.", "loyalty": { "ostroga": 2, "niemy": 2 }, "result": "Sparing trwa dwie minuty i kończy się remisem. Ostroga rechocze, Niemy po raz pierwszy się uśmiecha." },
+        { "text": "Zabroń walki i rozdziel ich.", "loyalty": { "ostroga": -3, "niemy": 1 }, "result": "Ostroga rzuca rękawicę o ziemię, ale w końcu odchodzi do koni." }
+      ]
+    },
+    {
+      "id": "klotnia_zarzut", "who": ["kulesza", "ostroga"], "quarrel": true, "max_loyalty": 50, "title": "Pijacka kłótnia",
+      "text": "Ostroga i Kulesza po kilku kubkach zaczynają wymieniać zarzuty: kto w której bitwie uciekł pierwszy. Wkrótce chwytają się za kontusze. Reszta oddziału patrzy z lękiem.",
+      "choices": [
+        { "text": "Rozlej im wodę na głowy.", "loyalty": { "ostroga": 1, "kulesza": 1 }, "result": "Parskają zgodnie i wracają do swoich koców. Rano nikt nic nie pamięta." },
+        { "text": "Wymierz grzywnę obu.", "loyalty": { "ostroga": -4, "kulesza": -4 }, "result": "Płacą bez słowa, ale spoglądają na ciebie z urazą.", "gold": 20 }
+      ]
+    }
+  ]
+}

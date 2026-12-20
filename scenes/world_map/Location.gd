@@ -124,7 +124,9 @@ func refresh_war() -> void:
 
 
 func update_label(camera_distance: float) -> void:
-	label.visible = camera_distance <= LABEL_MAX_DISTANCE.get(location_type, INF)
+	# Bielsko-Biała to twierdza wyjątkowa: jej nazwa widać zawsze, jak nazwy stolic
+	var maxd: float = INF if Bielsko.is_bielsko(location_id) else float(LABEL_MAX_DISTANCE.get(location_type, INF))
+	label.visible = camera_distance <= maxd
 
 
 # --- modele ---

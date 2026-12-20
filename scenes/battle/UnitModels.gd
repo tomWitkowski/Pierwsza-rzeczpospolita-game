@@ -51,10 +51,19 @@ const LOOKS := {
 	"_hero": ["kolpak", "sabre", false, "hero"],
 	"gorol_strzelec": ["fur", "musket", false, "kontusz"], "gorol_ciupagarz": ["fur", "axe", false, "kontusz"],
 	"jazda_gorska": ["fur", "sabre", false, "kontusz"],
+	# Szwedzi (Swedes): niebiesko-żółte kaftany, filcowe kapelusze z piórem, skórzane kurty
+	"szwedzki_pikinier": ["kapelusz", "spear", true, "swede"], "szwedzki_muszkieter": ["kapelusz", "musket", false, "swede"],
+	"szwedzki_dragon": ["kapelusz", "musket", false, "swede"], "szwedzki_rajtar": ["helmet", "sabre", true, "swede"],
+	"szwedzka_artyleria": ["kapelusz", "spear", false, "swede_gun"], "gwardia_szwedzka": ["kapelusz", "sabre", true, "swede_guard"],
 	# orkowie (OrcModels): własne siatki, tu tylko rodzaj broni dla animacji ramienia
 	"ork_topornik": ["", "axe", false, "orc"], "ork_lucznik": ["", "bow", false, "orc"], "ork_tarczownik": ["", "axe", true, "orc"],
 	"ork_wilczy_jezdziec": ["", "sabre", false, "orc"], "ork_szaman": ["", "spear", false, "orc"], "ork_ogr": ["", "axe", false, "orc"],
 	"ork_troll": ["", "axe", false, "orc"], "ork_wodz": ["", "axe", true, "orc"],
+	# czarodzieje frakcji (WizardModels): własne siatki, tu tylko rodzaj broni dla animacji ramienia
+	"zakonnik_egzorcysta": ["", "spear", false, "wizard"], "charakternik": ["", "spear", false, "wizard"], "szaman_stepowy": ["", "spear", false, "wizard"],
+	"wolchw": ["", "spear", false, "wizard"], "runiarz": ["", "spear", false, "wizard"], "astrolog": ["", "spear", false, "wizard"],
+	"wiedzma": ["", "spear", false, "wizard"], "larwa_umysl": ["", "spear", false, "wizard"], "ork_wrozbita": ["", "spear", false, "wizard"],
+	"alchemik_szwedzki": ["", "spear", false, "wizard"],
 }
 
 ## Słowa kluczowe w id, gdy jednostki nie ma w LOOKS: [fragment, wygląd].
@@ -70,7 +79,8 @@ const GUESS := [
 	["rejtar", ["helmet", "sabre", true, "boyar"]], ["rajtar", ["misiurka", "sabre", true, "mail"]], ["pancern", ["misiurka", "sabre", true, "mail"]],
 	["arkebuz", ["kolpak", "musket", false, "bandolier"]], ["muszkiet", ["kolpak", "musket", false, "bandolier"]],
 	["dragon", ["kolpak", "musket", false, "bandolier"]], ["lucz", ["fur", "bow", false, "quiver"]],
-	["chlop", ["cap", "axe", false, "peasant"]], ["czelad", ["cap", "axe", false, "peasant"]],
+	["szwed", ["kapelusz", "musket", false, "swede"]],
+		["chlop", ["cap", "axe", false, "peasant"]], ["czelad", ["cap", "axe", false, "peasant"]],
 ]
 
 ## Barki: punkt obrotu ramienia z bronią (piechur / jeździec). Zgodne z shaderem.
@@ -115,6 +125,8 @@ static func look(uid: String) -> Array:
 static func variant_count(uid: String) -> int:
 	if OrcModels.is_orc(uid):
 		return OrcModels.variant_count(uid)
+	if WizardModels.is_wizard(uid):
+		return 1
 	return 2 if look(uid)[3] == "sharo" else 1
 
 
@@ -223,6 +235,8 @@ static func _blade(b: MeshBuilder, p0: Vector3, ang: float, length: float, w: fl
 static func body(uid: String, mounted: bool, main: Color, second: Color, variant := 0, lod := 0) -> ArrayMesh:
 	if OrcModels.is_orc(uid):
 		return OrcModels.body(uid, mounted, main, second, variant, lod)
+	if WizardModels.is_wizard(uid):
+		return WizardModels.body(uid, mounted, main, second, variant, lod)
 	var lk := look(uid)
 	return _build(uid, mounted, main, second, variant, lod, lk[1])
 
@@ -381,8 +395,8 @@ static func _head(b: MeshBuilder, style: String, y0: float, tt: float, near: boo
 		hair = Color("6b4220")
 	elif style == "sharo" or style == "tatar" or style == "quiver":
 		hair = Color("181210")
-	elif style == "kontusz" or style == "bandolier" or style == "hero":
-		hair = Color("5a3c22")
+	elif style == "kontusz" or style == "bandolier" or style == "hero" or style.begins_with("swede"):
+		hair = Color("c9a45c") if style.begins_with("swede") else Color("5a3c22")
 	_ball(b, Vector3(0, hy, 0.01), Vector3(0.122, 0.136, 0.13), _ct(skin, tt), 8 if near else 5, 4 if near else 2)
 	if not near:
 		return
@@ -399,7 +413,7 @@ static func _head(b: MeshBuilder, style: String, y0: float, tt: float, near: boo
 		_tbox(b, Vector3(0.014, 0.02, 0.01), _ct(Color("2a1c14"), tt), Vector3(sx * 0.047, hy + 0.025, 0.133))
 		_ball(b, Vector3(sx * 0.07, hy - 0.03, 0.09), Vector3(0.03, 0.025, 0.03), _ct(skin.lightened(0.04), tt), 4, 2)
 	_tbox(b, Vector3(0.05, 0.012, 0.012), _ct(skin.darkened(0.35), tt), Vector3(0, hy - 0.078, 0.128))
-	if style == "kontusz" or style == "bandolier" or style == "hero":
+	if style == "kontusz" or style == "bandolier" or style == "hero" or style.begins_with("swede"):
 		for sx in [-1.0, 1.0]:  # bakenbardy
 			_tbox(b, Vector3(0.016, 0.06, 0.03), _ct(hair, tt), Vector3(sx * 0.115, hy - 0.04, 0.05))
 	# wąsy: poziomy pas i opadające końce
@@ -423,6 +437,14 @@ static func _hat(b: MeshBuilder, kind: String, main: Color, second: Color, hy: f
 				_ball(b, Vector3(0.07, hy + 0.15, 0.125), Vector3(0.026, 0.026, 0.02), _ct(GOLD, tt), 5, 2)  # broszka
 				_limb(b, Vector3(0.07, hy + 0.17, 0.1), Vector3(0.13, hy + 0.5, 0.0), 0.012, 0.004, _ct(CREAM, CLOTH), 4)  # pióro czapli
 				_limb(b, Vector3(0.07, hy + 0.17, 0.1), Vector3(0.09, hy + 0.44, 0.07), 0.01, 0.003, _ct(CREAM.darkened(0.1), CLOTH), 4)
+		"kapelusz":
+			# filcowy kapelusz z szerokim rondem, wywiniętym z boku, i piórem
+			_tube(b, Vector3(0, hy + 0.07, 0), 0.27, 0.25, 0.025, _ct(Color("3a2e22"), tt), seg)
+			_tube(b, Vector3(0, hy + 0.17, 0), 0.16, 0.135, 0.2, _ct(Color("3a2e22"), tt), seg)
+			if near:
+				_tube(b, Vector3(0, hy + 0.12, 0), 0.165, 0.165, 0.035, _ct(second, tt), seg, 1.0, 1.0, false)  # żółta tasiemka
+				_limb(b, Vector3(-0.14, hy + 0.16, 0.05), Vector3(-0.24, hy + 0.34, -0.1), 0.014, 0.005, _ct(CREAM, CLOTH), 4)  # pióro
+				_limb(b, Vector3(-0.14, hy + 0.16, 0.05), Vector3(-0.2, hy + 0.3, 0.05), 0.012, 0.004, _ct(CREAM.darkened(0.1), CLOTH), 4)
 		"helmet":
 			_ball(b, Vector3(0, hy + 0.06, 0), Vector3(0.152, 0.145, 0.158), _ct(STEEL, tt), seg, 4)
 			_cone(b, Vector3(0, hy + 0.2, 0), 0.035, 0.15, _ct(STEEL, tt), 5 if near else 4)
@@ -524,6 +546,23 @@ static func _dress(b: MeshBuilder, style: String, mounted: bool, coat: Color, se
 			if near:
 				for r in 4:
 					_tbox(b, Vector3(0.3, 0.03, 0.025), _ct(CREAM, tt), Vector3(0, y0 + 1.1 + r * 0.08, 0.2))  # sznurowania
+		"swede", "swede_gun", "swede_guard":
+			# skórzana kurta (buff coat), żółta szarfa przez pierś, dwanaście apostołów na bandolecie
+			var buff := Color("b88b52") if style != "swede_guard" else Color("d8c8a0")
+			_tube(b, Vector3(0, y0 + 1.22, 0), 0.215, 0.27, 0.44, _ct(buff, tt), seg, 1.14, 0.8, false)
+			_tbox(b, Vector3(0.085, 0.86, 0.04), _ct(second, tt), Vector3(0, y0 + 1.08, 0.2), Basis(Vector3.BACK, -0.62))
+			if near:
+				for a in 5:
+					_tbox(b, Vector3(0.03, 0.09, 0.035), _ct(Color("d9c9a0"), tt), Vector3(0.2 - a * 0.08, y0 + 0.78 + a * 0.1, 0.23), Basis(Vector3.BACK, -0.62))
+			if style == "swede_guard":
+				_tube(b, Vector3(0, y0 + 1.46, 0), 0.27, 0.25, 0.07, _ct(GOLD, tt), seg, 1.14, 0.85)  # kołnierz-gorget
+				_tbox(b, Vector3(0.5, 0.7, 0.04), _ct(coat.lightened(0.1), tt), Vector3(0, y0 + 1.0, -0.27))  # płaszcz
+			elif style == "swede_gun":
+				# armata pułkowa przy nodze: lufa na drewnianej łożu z kołami
+				_tbox(b, Vector3(0.22, 0.12, 0.8), _ct(WOOD, tt), Vector3(0.62, y0 + 0.38, 0.35))
+				_limb(b, Vector3(0.62, y0 + 0.5, 0.0), Vector3(0.62, y0 + 0.5, 0.95), 0.1, 0.075, _ct(Color("4a4238"), tt), seg, true)
+				for sx in [-1.0, 1.0]:
+					_disc(b, 0.26, 0.05, _ct(WOOD.darkened(0.15), tt), Vector3(0.62 + sx * 0.14, y0 + 0.28, 0.3), seg)
 		"bandolier":
 			_tbox(b, Vector3(0.07, 0.8, 0.035), _ct(LEATHER, tt), Vector3(0, y0 + 1.1, 0.19), Basis(Vector3.BACK, 0.65))
 			if near:

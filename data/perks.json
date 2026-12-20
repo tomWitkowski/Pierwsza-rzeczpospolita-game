@@ -5,7 +5,8 @@
   "branches": {
     "knight": { "name": "Rycerz", "desc": "Walka wręcz, jazda i pistolet" },
     "leader": { "name": "Wódz", "desc": "Dowodzenie ludźmi i towarzyszami" },
-    "steward": { "name": "Gospodarz", "desc": "Prowiant, handel i podróż" }
+    "steward": { "name": "Gospodarz", "desc": "Prowiant, handel i podróż" },
+    "arcane": { "name": "Tajemne sztuki", "desc": "Czary bohatera: mana, moc i nowe zaklęcia" }
   },
   "perks": [
     { "id": "ciezka_reka", "branch": "knight", "name": "Ciężka ręka", "desc": "Cięcia i potężne uderzenie: +5 do ataku.", "req": { "attr": { "sila": 4 } }, "effects": { "attack": 5 } },
@@ -24,6 +25,10 @@
     { "id": "zwiadowca", "branch": "steward", "name": "Zwiadowca", "desc": "Szybsza jazda po mapie: +12% tempa.", "req": { "attr": { "handel": 3 }, "level": 2 }, "effects": { "scout": 0.12 } },
     { "id": "kupiec", "branch": "steward", "name": "Kupiec", "desc": "Lepsze ceny: dodatkowy upust 5% w handlu.", "req": { "attr": { "handel": 4 } }, "effects": { "trade": 0.05 } },
     { "id": "cyrulik", "branch": "steward", "name": "Cyrulik", "desc": "Ranni wracają do szeregu szybciej (+15% szansy dziennie).", "req": { "perk": "kwatermistrz" }, "effects": { "heal": 0.15 } },
-    { "id": "lupiezca", "branch": "steward", "name": "Łupieżca", "desc": "Po wygranej bitwie zbierasz o 25% więcej złota.", "req": { "perk": "kupiec", "attr": { "sila": 4 } }, "effects": { "loot": 0.25 } }
+    { "id": "lupiezca", "branch": "steward", "name": "Łupieżca", "desc": "Po wygranej bitwie zbierasz o 25% więcej złota.", "req": { "perk": "kupiec", "attr": { "sila": 4 } }, "effects": { "loot": 0.25 } },
+    { "id": "iskra_wiedzy", "branch": "arcane", "name": "Iskra wiedzy", "desc": "Uczysz się czaru Ognista kula i zyskujesz +25 many w bitwie.", "req": { "level": 2 }, "effects": { "spell_ognista_kula": 1, "mana": 25 } },
+    { "id": "szeptane_modlitwy", "branch": "arcane", "name": "Szeptane modlitwy", "desc": "Uczysz się czarów Tarcza wiary i Uzdrowienie.", "req": { "level": 3 }, "effects": { "spell_tarcza_wiary": 1, "spell_uzdrowienie": 1 } },
+    { "id": "gniew_niebios", "branch": "arcane", "name": "Gniew niebios", "desc": "Uczysz się czaru Błyskawica; czary są o 15% mocniejsze.", "req": { "perk": "iskra_wiedzy", "level": 4 }, "effects": { "spell_blyskawica": 1, "spell_power": 0.15 } },
+    { "id": "glos_grozy", "branch": "arcane", "name": "Głos grozy", "desc": "Uczysz się Okrzyku grozy; czary odnawiają się o 20% szybciej.", "req": { "perk": "szeptane_modlitwy", "level": 4 }, "effects": { "spell_okrzyk_grozy": 1, "spell_cd": 0.2 } }
   ]
 }

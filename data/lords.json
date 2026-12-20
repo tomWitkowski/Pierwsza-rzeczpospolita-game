@@ -2,7 +2,7 @@
   "version": 1,
   "_comment": "Wodzowie z imienia. Historyczne id są stałe (inne systemy się do nich odwołują); drobni wodzowie są zmyśleni. traits: klucze z 'traits'. roam_weight: jak często dowodzą oddziałem na mapie (wielcy rzadziej). min_day: od którego dnia gry się pojawiają.",
   "config": {
-    "chance_by_faction": { "rp": 0.4, "kozacy": 0.45, "tatarzy": 0.4, "moskwa": 0.4, "dania": 0.35, "prusy": 0.35, "bandy": 0.0, "pomiot": 0.3, "orkowie": 0.35 },
+    "chance_by_faction": { "rp": 0.4, "kozacy": 0.45, "tatarzy": 0.4, "moskwa": 0.4, "dania": 0.35, "prusy": 0.35, "bandy": 0.0, "pomiot": 0.3, "orkowie": 0.35, "szwecja": 0.5 },
     "bandy_leader_unit": "watazka",
     "bandy_leader_chance": 0.9,
     "min_party_size": 5,
@@ -239,6 +239,12 @@
     { "id": "zgrzyta", "name": "Zgrzyta Szarooka", "title": "szamanka wilków", "faction": "orkowie", "home": "klowisko", "traits": ["mscisciwy", "ostrozny"], "renown": 24, "roam_weight": 1.0, "monster": true,
       "bio": "Mówi do wilków, a wilki ją słuchają. Ludzi traktuje jak ścierwo, które trzeba oczyścić z drogi." },
     { "id": "kamienna_pieta", "name": "Kamienna Pięta", "title": "pogromca bram", "faction": "orkowie", "home": "zebata_brama", "traits": ["okrutny"], "renown": 26, "roam_weight": 0.8, "monster": true,
-      "bio": "Troll, którego orkowie prowadzą na łańcuchu do murów. Gdy go spuszczą, mury przestają mieć znaczenie." }
+      "bio": "Troll, którego orkowie prowadzą na łańcuchu do murów. Gdy go spuszczą, mury przestają mieć znaczenie." },
+    { "id": "lilljeberg", "name": "Gustaf Lilljeberg", "title": "generał-lejtnant", "faction": "szwecja", "home": "szczecin", "traits": ["ostrozny", "honorowy"], "renown": 62, "roam_weight": 0.4, "min_day": 200,
+      "bio": "Doświadczony oficer, który przeszedł całą wojnę w Niemczech. Rozkazy wydaje cicho, a pułki wykonują je co do kroku." },
+    { "id": "stenbjorn", "name": "Erik Stenbjörn", "title": "pułkownik rajtarów", "faction": "szwecja", "home": "wolgast", "traits": ["porywczy", "chciwy"], "renown": 34, "roam_weight": 1.0, "min_day": 200,
+      "bio": "Prowadzi rajtarów pod Wolgastem. Lubi karakol i jeszcze bardziej lubi okupy." },
+    { "id": "falkenmark", "name": "Anders Falkenmark", "title": "mistrz artylerii", "faction": "szwecja", "home": "stralsund", "traits": ["ostrozny", "mscisciwy"], "renown": 28, "roam_weight": 1.0, "min_day": 200,
+      "bio": "Wierzy tylko w ogień armat i w porządek na papierze. Brak prochu uważa za osobistą obrazę." }
   ]
 }

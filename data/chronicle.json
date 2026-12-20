@@ -183,6 +183,22 @@
       "title": "Wódz z Kłowiska wzywa hordę",
       "text": "Zbiegli chłopi z Raciborza mówią, że w Kłowisku zasiadł wódz o złamanym kle. Zwołał wszystkie plemiona i obiecał im bramy miast. Jeśli nikt go nie powstrzyma, jesienią horda ruszy dalej na Kraków.",
       "effects": { "relations": { "rp": 2 } }
+    },
+    {
+      "id": "szwedzi_okrety",
+      "day": 170,
+      "kicker": "Wieści znad morza",
+      "title": "Okręty na Bałtyku",
+      "text": "Gdańscy kupcy donoszą o nietypowym ruchu na morzu: kapitanowie szwedzcy skupują żywność i proch w Stralsundzie, a w Szczecinie od tygodnia ćwiczą pułki. Starzy żeglarze kręcą głowami i mówią, że nad Bałtykiem znów pachnie wojną.",
+      "effects": { "morale": -1 }
+    },
+    {
+      "id": "szwedzi_wkroczyli",
+      "day": 200,
+      "kicker": "Wieści z północnego zachodu",
+      "title": "Szwedzi wkroczyli na Pomorze",
+      "text": "Z Pomorza Przedniego ciągną pułki szwedzkie pod błękitno-żółtymi chorągwiami, a pod Gdańskiem widziano okręty z desantem. To nie jest podjazd ani zagon, tylko regularna armia z armatami i Gwardią. Pod murami miast Rzeczypospolitej szykuje się wielka wojna, jakiej kraj nie widział od lat.",
+      "effects": { "morale": -2, "fame": 1 }
     }
   ],
   "war": {

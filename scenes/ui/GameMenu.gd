@@ -56,6 +56,7 @@ func _build() -> void:
 		"save": _slots(true)
 		"load": _slots(false)
 		"settings": _settings()
+		"deploy": DeploymentEditor.build(self)
 		_: _main()
 
 
@@ -222,6 +223,9 @@ func _settings() -> void:
 		Settings.set_value("look_sens", steps[i % steps.size()])
 		_go("settings"))
 	button_row([vb, sb])
+	var dep := UiTheme.make_button("Rozstawienie i grupy oddziałów")
+	dep.pressed.connect(_go.bind("deploy"))
+	button_row([dep])
 	var back := UiTheme.make_button("Wróć", 0, true)
 	back.pressed.connect(func():
 		if in_game:

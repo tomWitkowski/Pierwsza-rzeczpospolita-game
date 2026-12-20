@@ -40,7 +40,7 @@ func test_location_and_units():
 func test_strongest_fortress():
 	var b: Dictionary = SiegeRules.fortress("bielsko")
 	for k in DataDB.sieges.fortresses:
-		if k == "bielsko":
+		if k == "bielsko" or not (DataDB.sieges.fortresses[k] is Dictionary):
 			continue
 		var o: Dictionary = DataDB.sieges.fortresses[k]
 		assert_true(float(b.thick_mult) >= float(o.thick_mult), k)

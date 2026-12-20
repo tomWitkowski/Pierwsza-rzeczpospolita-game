@@ -9,6 +9,7 @@ signal party_pressed
 ## Oblężenia (logic/SiegeRules.gd): obóz pod wrogim miastem / obrona przyjaznego.
 signal siege_pressed(location_id: String)
 signal defend_pressed(location_id: String)
+signal inside_pressed(location_id: String)
 
 const TYPE_NAMES := { "city": "Miasto", "town": "Miasteczko", "fort": "Twierdza", "village": "Wieś", "nest": "Gniazdo", "orc_hold": "Twierdza orków" }
 const BLURBS := {
@@ -189,7 +190,11 @@ func _siege_buttons() -> void:
 		b.icon_name = "flag"
 		b.subtitle = "%s pod murami" % String(army.get("name", "wróg"))
 		b.pressed.connect(func(): defend_pressed.emit(location_id))
-		button_row([b])
+		var ib := UiTheme.make_button("Obrona od środka")
+		ib.icon_name = "moon"
+		ib.subtitle = "wypad, kontrmina, list"
+		ib.pressed.connect(func(): inside_pressed.emit(location_id))
+		button_row([b, ib])
 
 
 # --- służba (kariera, logic/Career.gd) ---
@@ -543,6 +548,7 @@ func _page_armory() -> void:
 		var sell := UiTheme.make_button("Sprzedaj · %d zł" % GameState.item_sell_price(id))
 		sell.pressed.connect(func(): _act(GameState.sell_item(id), "Sprzedano: %s" % it.name))
 		row.add_child(sell)
+	SpellBooks.add_rows(list, String(_loc().get("type", "village")), func(err: String, ok_text: String): _act(err, ok_text))   # księgi czarów
 	button_row([_back_button()])
 
 

@@ -127,5 +127,71 @@
     "villages": 0,
     "river_chance": 0.0,
     "relief": 0.25
+  },
+  "inside": {
+    "_comment": "Oblężenie od środka (logic/SiegeInside.gd). Nocny wypad: obóz oblegających z machinami do spalenia (camp_share: jaka część armii stoi w obozie, engines: ile machin, burn_*: tempo palenia, delay_per_engine_h: o ile godzin przedłuża się obrona za każdą spaloną). Kontrmina: wróg zaczyna kopać z szansą start_chance_per_day, dig_per_day: postęp (1.0 = podkop pod murem), counter_per_man: postęp przeciwkopu na człowieka dziennie, hear_at: od jakiego postępu słychać kopanie bez słuchaczy. List: trasy z szansą skradania (base), godzinami drogi, karą za patrole wroga w pobliżu i premią za perk zwiadu.",
+    "min_men": 12,
+    "sortie": {
+      "cooldown_days": 1,
+      "start_hour": 23.0,
+      "camp_share": 0.45,
+      "engines": [3, 4],
+      "burn_target": 3,
+      "burn_radius": 5.5,
+      "burn_s": 14.0,
+      "burn_hero_units": 5,
+      "burn_foe_weight": 1.5,
+      "burn_max_units": 14,
+      "retreat_radius": 16.0,
+      "retreat_share": 0.5,
+      "time_limit_s": 420,
+      "delay_per_engine_h": 20,
+      "fame_per_engine": 4,
+      "gate_y_off": 10.0,
+      "engine_y": [0.5, 0.75],
+      "kill_army_share": 1.0,
+      "ctx_surprise": "enemy"
+    },
+    "mine": {
+      "start_chance_per_day": 0.35,
+      "dig_per_day": [0.16, 0.26],
+      "counter_per_man": 0.012,
+      "max_men_share": 0.4,
+      "hear_at": 0.55,
+      "listen_bonus": 0.25,
+      "foil_kills": 0.2,
+      "foil_delay_h": 30,
+      "foil_fame": 12,
+      "breach_morale": -6,
+      "casualty_chance_per_day": 0.05
+    },
+    "letter": {
+      "cooldown_days": 3,
+      "depart_hour": 23.0,
+      "eta_days": [3, 5],
+      "scout_mult": 1.5,
+      "patrol_radius": 7.0,
+      "patrol_penalty": 0.08,
+      "min_chance": 0.1,
+      "max_chance": 0.9,
+      "fail_morale": -6,
+      "fail_fame": -8,
+      "fail_gold": 60,
+      "success_fame": 10,
+      "routes": {
+        "las": { "name": "Przez las", "desc": "Wolno i krętymi ścieżkami, ale z dala od wart.", "base": 0.5, "hours": 9 },
+        "droga": { "name": "Traktem", "desc": "Szybko, lecz patrole pilnują drogi.", "base": 0.3, "hours": 5 },
+        "rzeka": { "name": "Łodzią w dół rzeki", "desc": "Cicho, pod osłoną mgły nad wodą.", "base": 0.42, "hours": 7 }
+      },
+      "relief_templates": { "rp": "rp_odsiecz", "kozacy": "kozacy_odsiecz", "default": "siege_odsiecz" },
+      "relief_mult": 1.0
+    },
+    "texts": {
+      "mine_heard": "Pod murem słychać stukot kilofów. Wróg kopie podkop!",
+      "mine_foiled": "Wasz przeciwkop trafił w chodnik wroga! Podkop zawalony, saperzy zginęli pod ziemią.",
+      "mine_breach": "Podkop wybuchł! Mur pękł i wróg wali przez wyłom.",
+      "letter_ok": "List doszedł do rąk adresata. Odsiecz już wyrusza!",
+      "letter_fail": "Straże cię dopadły. Cudem uszedłeś z życiem, ale list przepadł."
+    }
   }
 }

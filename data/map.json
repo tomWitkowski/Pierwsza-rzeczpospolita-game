@@ -543,9 +543,21 @@
       ["aarhus", [-95.7, -66.4], [-97.3, -68.4], "aalborg"],
       ["aalborg", [-92.5, -77.3], "skagen"],
       ["skagen", "gniazdo"],
-      ["krakow", "nowy_targ"], ["krakow", "zywiec"], ["zywiec", "cieszyn"], ["cieszyn", "raciborz"],
-      ["raciborz", "zebata_brama"], ["zebata_brama", "klowisko"], ["klowisko", "klodzko"], ["czestochowa", "raciborz"],
-      ["zywiec", "bielsko"], ["bielsko", "cieszyn"], ["krakow", "bielsko"]
+      ["krakow", "nowy_targ"],
+      ["krakow", "zywiec"],
+      ["zywiec", "cieszyn"],
+      ["cieszyn", "raciborz"],
+      ["raciborz", "zebata_brama"],
+      ["zebata_brama", "klowisko"],
+      ["klowisko", "klodzko"],
+      ["czestochowa", "raciborz"],
+      ["zywiec", "bielsko"],
+      ["bielsko", "cieszyn"],
+      ["krakow", "bielsko"],
+      ["gdansk", "slupsk"],
+      ["slupsk", [-53.6, -41.1], [-57.6, -40.7], "szczecin"],
+      ["szczecin", "wolgast"],
+      ["wolgast", "stralsund"]
     ]
   }
 }

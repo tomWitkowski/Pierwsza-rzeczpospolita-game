@@ -14,6 +14,8 @@ signal aim_released
 signal swing(side: String)
 signal couch_pressed
 signal cycle_pressed
+signal spell_pressed          # krótkie dotknięcie CZAR: rzuć wybrany czar
+signal spell_cycle            # długie przytrzymanie CZAR: następny czar
 
 const TAP_MOVE := 22.0
 const TAP_TIME := 0.3
@@ -31,6 +33,7 @@ var couched := false
 var speed_k := 0.0
 var edge_marks: Array = []      # [{ pos: Vector2, ang: float, color: Color }]
 var has_combat_api := false     # czy symulacja ma nowe API walki bohatera
+var mana_k := -1.0              # mana bohatera 0..1 (< 0 = bohater nie zna czarów, bez przycisku)
 
 var _root: Control
 var _layer: Control
@@ -38,6 +41,9 @@ var _shoot: ActionButton
 var _swing: ActionButton
 var _couch: ActionButton
 var _cycle: ActionButton
+var _spell: ActionButton
+var _spell_down := 0.0
+var spell_hold_s := 0.45
 var _look_index := -1
 var _look_last := Vector2.ZERO
 var _look_start := Vector2.ZERO
@@ -69,6 +75,8 @@ func _ready() -> void:
 	_swing = _btn("sword", "CIĘCIE", 56, Vector2(-262, -74))
 	_couch = _btn("flag", "KOPIA", 46, Vector2(-206, -214))
 	_cycle = _btn("sword", "BROŃ", 40, Vector2(-82, -262))
+	_spell = _btn("star", "CZAR", 44, Vector2(-336, -204))
+	_spell.visible = false
 	set_active(false)
 
 
@@ -100,6 +108,13 @@ func set_buttons(shoot_cd: float, shoot_off: bool, swing_cd: float, alive: bool,
 	_cycle.icon_name = { "lance": "flag", "pistol": "pistol", "musket": "pistol", "bow": "target" }.get(weapon, "sword")
 	_cycle.set_caption(weapon_name if weapon_name != "" else "BROŃ")
 	_shoot.icon_name = "target" if weapon == "bow" else "pistol"
+
+
+## Przycisk czaru: podpis, odnowienie 0..1, wyłączenie. mana_k < 0 chowa przycisk.
+func set_spell(caption: String, cd: float, disabled: bool) -> void:
+	_spell.visible = mana_k >= 0.0
+	_spell.set_caption(caption)
+	_spell.set_state(cd, _spell.held, disabled)
 
 
 ## Trafienie zadane przez bohatera (kill = zabity).
@@ -148,7 +163,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _press(index: int, pos: Vector2) -> void:
-	for pair in [["shoot", _shoot], ["swing", _swing], ["couch", _couch], ["cycle", _cycle]]:
+	for pair in [["shoot", _shoot], ["swing", _swing], ["couch", _couch], ["cycle", _cycle], ["spell", _spell]]:
 		var b: ActionButton = pair[1]
 		if b.hit(pos):
 			_btn_touch[index] = [pair[0], pos]
@@ -157,6 +172,7 @@ func _press(index: int, pos: Vector2) -> void:
 				"shoot": aim_started.emit()
 				"couch": couch_pressed.emit()
 				"cycle": cycle_pressed.emit()
+				"spell": _spell_down = _clock
 			get_viewport().set_input_as_handled()
 			return
 	# przyciski i chorągwie BattleHUD mają pierwszeństwo
@@ -196,6 +212,12 @@ func _release(index: int, pos: Vector2) -> void:
 				_couch.set_state(0.0, false, _couch.disabled)
 			"cycle":
 				_cycle.set_state(0.0, false, _cycle.disabled)
+			"spell":
+				_spell.set_state(_spell.cooldown, false, _spell.disabled)
+				if _clock - _spell_down >= spell_hold_s:
+					spell_cycle.emit()
+				else:
+					spell_pressed.emit()
 		get_viewport().set_input_as_handled()
 
 
@@ -276,6 +298,9 @@ func _draw_layer() -> void:
 	var bp := Vector2((sz.x - bw) * 0.5, sz.y - 24.0)
 	_layer.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(bw + 4, 14)), Color(0, 0, 0, 0.45))
 	_layer.draw_rect(Rect2(bp, Vector2(bw * clampf(hp_k, 0.0, 1.0), 10)), Color("6fcf5a").lerp(Color("e0503c"), 1.0 - hp_k))
+	if mana_k >= 0.0:
+		_layer.draw_rect(Rect2(bp + Vector2(-2, 14), Vector2(bw + 4, 8)), Color(0, 0, 0, 0.45))
+		_layer.draw_rect(Rect2(bp + Vector2(0, 16), Vector2(bw * clampf(mana_k, 0.0, 1.0), 4)), Color("5a9aff"))
 	if weapon_name != "":
 		var f := UiTheme.bold_font()
 		var tw := f.get_string_size(weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x

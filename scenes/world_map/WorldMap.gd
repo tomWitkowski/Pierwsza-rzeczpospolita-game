@@ -16,6 +16,7 @@ var party: Node3D
 var hud: MapHUD
 var town_menu: TownMenu
 var siege_dialog: SiegeDialog
+var inside_card: SiegeInsideCard
 var party_screen: PartyScreen
 var character: CharacterScreen
 var game_menu: GameMenu
@@ -137,6 +138,7 @@ func _ready() -> void:
 	event_dialog.layer = 8
 	add_child(event_dialog)
 	event_dialog.finished.connect(_on_event_finished)
+	add_child(CampfireCard.new())  # towarzysze: ogniska, zadania osobiste
 	battle_summary = BattleSummary.new()
 	add_child(battle_summary)
 	battle_summary.done.connect(func():
@@ -247,6 +249,7 @@ func _spawn_bandits(announce: bool) -> void:
 		var sc: Dictionary = cfg.get("scaling", {})
 		MapAI.scale_party(d, MapAI.growth(GameState.day, GameState.party_size(), int(GameState.hero.get("level", 1)), GameState.fame, sc),
 			DataDB.units, sc, GameState.rng)
+		Spells.add_map_wizards(d, float(d.get("strength_k", 0.0)), GameState.day, DataDB.units, GameState.rng)   # rzadko: czarodziej w szeregach
 	Lords.assign(d, GameState.rng, GameState.map_parties)
 	Angels.maybe_join_army(DataDB.angels, d, GameState.day, GameState.rng.randf())   # rzadko: anioł w wielkiej armii królewskiej
 	GameState.next_party_id += 1
@@ -1353,6 +1356,21 @@ func _init_sieges() -> void:
 		if SiegeRules.defend(GameState, loc_id):
 			SaveSystem.autosave()
 			Router.go(Router.BATTLE))
+	inside_card = SiegeInsideCard.new()
+	inside_card.layer = 8
+	add_child(inside_card)
+	town_menu.inside_pressed.connect(func(loc_id: String):
+		town_menu.close()
+		inside_card.open_for(loc_id))
+	inside_card.sortie_pressed.connect(func():
+		SaveSystem.autosave()
+		Router.go(Router.BATTLE))
+	inside_card.finished.connect(func():
+		_refresh_war_labels()
+		hud.refresh()
+		_update_status()
+		if GameState.current_location != "":
+			town_menu.open(GameState.current_location))
 	siege_dialog.assault_pressed.connect(func():
 		SaveSystem.autosave()
 		Router.go(Router.BATTLE))

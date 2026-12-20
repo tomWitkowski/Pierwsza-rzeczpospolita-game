@@ -2,6 +2,12 @@
   "version": 1,
   "_comment": "Treści Księgi i podpowiedzi. Liczby (szyki, teren) są doczytywane z battle.json, tu tylko opisy.",
   "units": {
+    "szwedzki_pikinier": "Pikinier ze szwedzkiego pułku, w skórzanej kurcie i filcowym kapeluszu. Trzyma szyk jak zegar i rzadko ucieka, bo oficerowie bija tych, którzy się cofną. Wolno maszeruje, ale w otwartym polu nie łamie się łatwo.",
+    "szwedzki_muszkieter": "Muszkieter z szarfą w żółtym kolorze i z dwunastoma «apostołami» na bandolecie. Strzela salwą na rozkaz, równo i bez pośpiechu. Najgroźniejszy za pikinierami na otwartym polu; w wąwozie i na ulicach traci przewagę.",
+    "szwedzki_dragon": "Dragon szwedzki jedzie konno, a walczy z muszkietem i pieszo. Szybko dociera na miejsce i ogniem wspiera pikinierów. W zwarciu słabszy od rajtara.",
+    "szwedzki_rajtar": "Rajtar szwedzki w kirysie, z parą pistoletów. Nie szarżuje na styk, tylko podjeżdża, daje salwę i zawraca (karakol), a potem wraca. Kosztowny, ale zabójczy dla piechoty bez pikinierów.",
+    "szwedzka_artyleria": "Lekka artyleria pułkowa: trzyfuntowa armatka na drewnianym łożu i trzech kanonierów. Bije z daleka, a kula rani także żołnierzy obok trafionego. Wolna, krucha i wrażliwa na jazdę, więc Szwedzi stawiają ją za pikinierami.",
+    "gwardia_szwedzka": "Życiowa Gwardia, elita królewskiego wojska, w jasnych kurtach i płaszczach lamowanych złotem. Drogie i ciężkie pułki, które ani drgną, gdy wokół wszyscy uciekają. Przełam ich szyk albo omiń, a nie stawaj przeciw nim w polu bez przewagi.",
     "prusy_pikinier": "Pikinier z Prus Książęcych, wyszkolony na modłę niderlandzką i trzymający szyk jak mur. Nie błyszczy, ale nie ucieka z pola, gdy elektorski komisarz patrzy mu na ręce.",
     "prusy_muszkieter": "Muszkieter z Królewca, strzela równo i wolno, jak każe regulamin. Najlepszy za palisadą albo z pikinierami po bokach; w szczerym polu dobrze mieć kogoś, kto go osłoni.",
     "prusy_rajtar": "Pruski rajtar w czarnym kirysie, z parą pistoletów i szpadą. Najemna jazda książęca, droga i karna: podjeżdża pod nos, daje salwę i zawraca w porządku.",
@@ -68,9 +74,20 @@
     "gorol_ciupagarz": "Piechur górski z ciupagą i w ciężkim kożuchu. Zwinny na stokach, trudny do obejścia. Zaciąg tylko w Bielsku-Białej.",
     "jazda_gorska": "Lekka jazda górska na kudłatych koniach, które pewnie biegają po urwiskach. Szybka w pościgu i na zagonach. Zaciąg tylko w Bielsku-Białej.",
     "ork_troll": "Troll górski, prawdziwa ruchoma skała porośnięta mchem. Wielki jak wieża, wolny, ale każdy jego krok rzuca ludzi na ziemię, a uderzenie pnia zmiata całe szeregi. Regeneruje rany. Zwalczaj go masą ognia i nie pozwól mu wejść w tłum.",
-    "ork_wodz": "Wódz orków w kościanej zbroi i płaszczu z ludzkiej skóry. Jego okrzyk niesie całą hordę, a jego topór łamie każdą chorągiew. Padnie, i horda zawaha się na długo."
+    "ork_wodz": "Wódz orków w kościanej zbroi i płaszczu z ludzkiej skóry. Jego okrzyk niesie całą hordę, a jego topór łamie każdą chorągiew. Padnie, i horda zawaha się na długo.",
+    "zakonnik_egzorcysta": "Zakonnik-egzorcysta z krzyżem na kiju. Z daleka ciska świętym światłem: rani wrogów w kręgu i oślepia ich na chwilę, a Pomiot i orków pali podwójnie. Wątły, więc osłaniaj go piechotą.",
+    "charakternik": "Charakternik, kozacki znachor i zaklinacz kul. Rzuca urok, który osłabia cios trafionych wrogów i zwalnia ich krok. Mówią, że kula go nie ima, ale szabla owszem.",
+    "szaman_stepowy": "Szaman stepowy w czapce z piórami. Wzywa burzę piaskową: wrogowie w kręgu nic nie widzą, słabiej biją i wolniej biegną. Idealny do zatrzymania szarży.",
+    "wolchw": "Wołchw, starowierca z dalekiej północy. Jego mroźny powiew spowalnia wrogów niemal do kroku i rani ich zimnem. Trzymaj go za linią pik.",
+    "runiarz": "Runiarz z północy, w hełmie z rogami. Młot grzmotu przeskakuje piorunem z wroga na wroga. Wolno nabija, ale zbiera obfite żniwo w zwartym szyku.",
+    "astrolog": "Astrolog nadworny w szpiczastej czapie. Wywołuje deszcz gwiazd, który rani i oszałamia wrogów w kręgu. Cenny, delikatny i drogi.",
+    "wiedzma": "Wiedźma z bagien, kostur z czaszką, trujące opary. Zatruci wrogowie tracą siły z każdą sekundą. Nie przeceniaj jej wytrzymałości.",
+    "larwa_umysl": "Larwa-umysł Pomiotu, wielki, pulsujący łeb z unoszącą się kulą. Jej szept budzi paniczny strach: wrogowie w pobliżu tracą ducha i walczą słabiej. Zabij ją, zanim złamie szyk.",
+    "ork_wrozbita": "Orczy wróżbita z kośćmi i rogatą czaszką. Rzuca w szeregi ogniste kości, które wybuchają. W odróżnieniu od szamana nie dodaje otuchy swoim, tylko pali cudzych.",
+    "alchemik_szwedzki": "Alchemik w służbie szwedzkiej armii, w niebieskim surducie i filcowym kapeluszu. Miota butle z płynnym ogniem. Wybuchają w zwartym szyku, ale trzeba je zrzucić z bliska."
   },
   "factions": {
+    "szwecja": "Królestwo Szwecji: północny zdobywca, który po wojnie trzydziestoletniej trzyma Pomorze Przednie ze Szczecinem i Stralsundem. Zdyscyplinowane pułki z armatą i salwą muszkietów, droga najemna jazda i królewska Gwardia. Silni na otwartym polu, słabsi w wąwozach, górach i wąskich ulicach. Wiadomo, że pewnego dnia ich okręty zawitają pod Gdańsk.",
     "prusy": "Prusy Książęce: lenno Rzeczypospolitej z Królewcem jako stolicą, ziemia luteranów i dobrego rzemiosła nad Pregołą. Książę składa hołd polskiemu królowi, ale własną armię i własne interesy ma. Dla przybyszów z Korony bywa uczciwym kontrahentem.",
     "rp": "Rzeczpospolita Obojga Narodów w 1648 roku: ciężka jazda szlachecka, husaria i piechota najemna. Ziemie na wschodzie, tu: Ruś Czerwona, Podole i Kijowszczyzna, są jej strategicznym zapleczem, ale także najsłabszym punktem.",
     "kozacy": "Kozacy Zaporoscy: wojownicy stepu i Dniepru, połowa służy w rejestrze, połowa żyje własnym prawem. Z pokorą wobec szlachty jest różnie, tym bardziej gdy nadchodzi wiosna 1648 roku.",
@@ -82,6 +99,10 @@
     "orkowie": "Orkowie z Sudetów: zielonoskórzy łupieżcy, którzy zeszli z gór ze swojego Kłowiska i Zębatej Bramy. Nie handlują i nie układają się. Napadają na wsie, oblegają miasteczka i brną dalej, a gdzie zdobędą bramę, tam stawiają załogę. Odbij miejsce rozbiciem załogi, a gdy padnie wódz w Kłowisku, horda rozpierzchnie się na wiele tygodni. Nienawidzą wszystkich: także Pomiotu."
   },
   "locations": {
+    "szczecin": "Szczecin: wielkie miasto portowe nad Odrą, od lat pod szwedzkim panowaniem. Stąd ruszają pułki szwedzkie na Wielkopolskę i Pomorze.",
+    "wolgast": "Wolgast: pomorska twierdza nad cieśniną Piany, strzeżona szwedzką załogą. Okręty z Szwecji rzucają tu kotwice, a pułki odpoczywają przed marszem.",
+    "stralsund": "Stralsund: portowe miasto o ceglanych kościołach, szwedzka brama na Bałtyku. Tu łączą się zaciąg z Rugii i posiłki zza morza.",
+    "slupsk": "Słupsk: miasteczko na szlaku nadmorskim z Gdańska do Szczecina, z zamkiem książąt pomorskich. Pierwsze na drodze każdej armii z zachodu.",
     "warszawa": "Stolica Rzeczypospolitej nad Wisłą, siedziba króla i sejmu. Zamek, pałace magnatów i gwarne targowiska; kto tu nie zwerbuje ludzi, ten nie zwerbuje nigdzie.",
     "krakow": "Dawna stolica królów, miasto Wawelu, uniwersytetu i kupców. Mury, kościoły i cechy rzemieślnicze; stąd ruszają gościńce na Śląsk, Ruś i Węgry.",
     "gdansk": "Bogaty port nad Zatoką Gdańską, spichlerz zboża dla pół Europy. Miasto o własnych prawach, z kupcami niderlandzkimi i skarbcem pełnym srebra. Stąd lądem idzie się Pomorzem na zachód, ku Danii.",

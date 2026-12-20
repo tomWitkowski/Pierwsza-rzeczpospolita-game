@@ -31,6 +31,8 @@ func setup(cfg: Dictionary, master_volume: float) -> void:
 	_sounds["charge"] = [_gallop()]
 	_sounds["shout"] = [_shout(220.0), _shout(180.0)]
 	_sounds["death"] = [_shout(140.0, 0.45)]
+	_sounds["thunder"] = [_thunder()]
+	_sounds["wings"] = [_wings()]
 
 
 func _process(delta: float) -> void:
@@ -169,4 +171,37 @@ func _shout(base: float, length := 0.8) -> AudioStreamWAV:
 			s += (fmod(ph[v], 1.0) * 2.0 - 1.0) * 0.25
 		lp += (s - lp) * 0.18
 		d[i] = lp * env * 0.9
+	return _wav(d)
+
+
+## Grzmot kopyt wielu koni: niski, narastający pomruk z szumem.
+func _thunder() -> AudioStreamWAV:
+	var n := int(RATE * 2.2)
+	var d := PackedFloat32Array()
+	d.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t * 3.0) * minf(1.0, (2.2 - t) * 1.5)
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.03
+		var beat := 0.5 + 0.5 * sin(TAU * 7.0 * t)
+		d[i] = (lp * 3.2 * (0.5 + beat) + sin(TAU * 48.0 * t) * 0.35 * beat) * env * 0.8
+	return _wav(d)
+
+
+## Szum skrzydeł husarii: szybko drżący, wysoki szum (pióra na wietrze).
+func _wings() -> AudioStreamWAV:
+	var n := int(RATE * 1.8)
+	var d := PackedFloat32Array()
+	d.resize(n)
+	var lp := 0.0
+	var hp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t * 5.0) * minf(1.0, (1.8 - t) * 2.5)
+		var x := _rng.randf_range(-1.0, 1.0)
+		lp += (x - lp) * 0.35
+		hp = lp - hp * 0.0
+		var flutter := 0.55 + 0.45 * sin(TAU * 23.0 * t + sin(t * 9.0))
+		d[i] = (x - lp * 0.6) * flutter * env * 0.45
 	return _wav(d)

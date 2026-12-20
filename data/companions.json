@@ -236,6 +236,234 @@
           "Wilczur: «W żadnym.»"
         ]
       }
+    },
+    {
+      "id": "bajda",
+      "name": "Onufry Bajda",
+      "title": "gawędziarz",
+      "home": "brody",
+      "price": 110,
+      "wage": 8,
+      "model": "pacholek",
+      "hp": 95,
+      "attack": 8,
+      "defense": 4,
+      "speed": 8.0,
+      "range": 2.2,
+      "reload": 0.9,
+      "mounted": false,
+      "perk": "trade",
+      "perk_value": 0.12,
+      "min_fame": 0,
+      "story": "Opowiada, że sam jeden rozgromił pułk tatarski. Przy pierwszym wystrzale kryje się za wozem, a po bitwie wie więcej o wrogu niż jego własny pisarz.",
+      "personality": "gaduła",
+      "squad_perk": { "name": "Plotka i podstęp", "morale": 18, "defense_mult": 1.06 },
+      "recruit": {
+        "title": "Gawędziarz z Brodów",
+        "text": "Przy stole w karczmie siedzi brzuchaty starzec i głośno opowiada, jak to pod Beresteczkiem własnoręcznie odciął głowę tatarskiemu mirzie. Kiedy dosiada się do ciebie, szepcze: «Panie, ja się nie biję. Ja opowiadam. A kto dobrze opowiada, ten wygrywa, zanim padnie pierwszy strzał».",
+        "choices": [
+          { "text": "„Weź zaliczkę, opowiadaj dalej.”", "hint": "+8 lojalności", "loyalty": 8, "result": "Bajda chowa monety do cholewy. «Wasza miłość ma słuch do ludzi. A ja mam język do ludzi».", "gold": -10 },
+          { "text": "„Żadnych bajek, tylko służba.”", "hint": "−3 lojalności", "loyalty": -3, "result": "Bajda wzdycha. «Służba jak służba. Ale bajki i tak będą, tylko ciszej».", "gold": 0 }
+        ]
+      },
+      "quest": [
+        { "kind": "visit", "loc": "zamosc", "title": "Dłużnik z Zamościa", "text": "Bajda prosi, by zajechać do Zamościa. «Jest tam człowiek, który wisi mi pieniądze. Albo ja jemu. Przy okazji zobaczymy».", "done": "Dłużnik okazał się szwagrem karczmarza i jednym z najlepszych informatorów w okolicy. Bajda wraca z wieściami i worem suchych kiełbas.", "reward": { "gold": 40, "loyalty": 6 } },
+        { "kind": "win", "count": 3, "title": "Prawdziwa wersja", "text": "«Wygrajmy trzy potyczki, panie. Potem opowiem je tak, że się wam nie przyśnią».", "done": "Trzy zwycięstwa i trzy gawędy. Po wsiach już mówią o tobie jak o wodzu z pieśni.", "reward": { "fame": 6, "loyalty": 6 } },
+        { "kind": "visit", "loc": "lwow", "title": "Sekret starego szpiega", "text": "Bajda każe jechać do Lwowa. «Jest tam ktoś, komu muszę coś oddać. I coś wyznać».", "done": "We Lwowie Bajda oddał pieczęć dawnemu zwierzchnikowi. Okazuje się, że przez dwadzieścia lat zbierał wieści dla hetmańskiego dworu, udając tchórza gaduły. Odtąd patrzy na pole bitwy jak wódz, a nie jak woźnica.", "reward": { "gold": 150, "fame": 8, "loyalty": 10, "boost": { "hp": 25, "attack": 3 } } }
+      ],
+      "drama": {
+        "death_title": "Ostatnia opowieść Bajdy",
+        "death": "Bajda zasłonił cię przed strzałą, choć wszyscy wiedzieli, że boi się własnego cienia. Umierając, szepnął: «Tylko opowiedzcie to porządnie. Z początkiem i końcem».",
+        "wound_title": "Bajda ledwo żywy",
+        "wound": "Bajdę wynieśli spod koni pobladłego jak płótno. Przez dwa dni nie powiedział ani słowa, a to gorsze niż każda rana."
+      },
+      "lines": {
+        "idle": [
+          "Pod Beresteczkiem, panie... zresztą, i tak nie uwierzycie. To ja wam opowiem co innego.",
+          "Najlepszy wódz to taki, co wie, gdzie stoi nieprzyjaciel i w której karczmie śpi.",
+          "Strach to rozsądek, który umie biegać."
+        ],
+        "win": ["Widzicie? A mówiłem, że wystarczy dobrze ustawić język."],
+        "loss": ["Strategiczny odwrót. Tak to nazwę w opowieści."],
+        "injured": ["To nie rana. To... dygnięcie nogi."],
+        "return": ["Wróciłem. Mam kilka nowych historii. Połowa nawet prawdziwa."]
+      },
+      "banter": {
+        "niemy": [
+          "Bajda: «Ten pan to najwspanialszy szermierz, jakiego znam, a milczy jak grób. Co za strata materiału na opowieść!»",
+          "Niemy: «Mów ciszej.»"
+        ]
+      }
+    },
+    {
+      "id": "wol",
+      "name": "Kuba Wół",
+      "title": "siłacz",
+      "home": "zamosc",
+      "price": 170,
+      "wage": 11,
+      "model": "piechota_lanowa",
+      "hp": 300,
+      "attack": 16,
+      "defense": 7,
+      "speed": 6.8,
+      "range": 2.0,
+      "reload": 1.15,
+      "mounted": false,
+      "perk": "heal",
+      "perk_value": 0.15,
+      "min_fame": 5,
+      "story": "Dawny bednarz, który gołymi rękami podnosi beczkę z winem. Nie lubi bić, ale kiedy już bije, niczego po nim nie trzeba poprawiać.",
+      "personality": "łagodny",
+      "squad_perk": { "name": "Żywa twierdza", "defense_mult": 1.12, "morale": 12 },
+      "recruit": {
+        "title": "Olbrzym z Zamościa",
+        "text": "Przed warsztatem bednarskim kilku pijanych dragonów dokucza chłopu o barkach jak drzwi stodoły. On stoi z opuszczonymi rękami i prosi, żeby go zostawili, bo ma robotę. Gdy jeden szarpie go za rękaw, Wół delikatnie odsuwa go jedną ręką. Dragon ląduje w beczce z wodą.",
+        "choices": [
+          { "text": "Zapłać za beczkę i zaproponuj mu służbę.", "hint": "+8 lojalności", "loyalty": 8, "result": "«Wolałbym nikogo nie bić, panie» — mówi Wół. «Ale jak ktoś ma bić, niech to będzie ktoś, kto ich pilnuje».", "gold": -8 },
+          { "text": "Kpij z dragonów i zabierz olbrzyma.", "hint": "bez zmian", "loyalty": 0, "result": "Wół chowa fartuch do juków. «Dobrze. Ale żadnych okrucieństw, proszę».", "gold": 0 }
+        ]
+      },
+      "quest": [
+        { "kind": "visit", "loc": "lublin", "title": "Siostra w Lublinie", "text": "Wół opowiada, że w Lublinie mieszka jego młodsza siostra z dziećmi. «Nie widziałem ich od wiosny. Zajrzyjmy, jeśli to po drodze».", "done": "Siostra płakała ze szczęścia, a dzieci wisiały na Woła jak szyszki na sośnie. Zostawiłeś im część zapasów.", "reward": { "loyalty": 8, "gold": -20 } },
+        { "kind": "win", "count": 2, "title": "Obrona słabszych", "text": "«Nikt nie powinien się bać o swoją rodzinę. Jeśli mamy walczyć, to teraz».", "done": "Dwie bitwy wygrane. Wół przyznaje, że po raz pierwszy czuje się potrzebny nie tylko przy beczkach.", "reward": { "fame": 4, "loyalty": 6 } },
+        { "kind": "visit", "loc": "kijow", "title": "Dar dla kościoła", "text": "Wół chce odwiedzić Kijów i złożyć ofiarę w kościele. «Dla tych, których nie zdołałem obronić».", "done": "Wół złożył w kościele całą swoją odprawę, a mnisi pobłogosławili jego ramiona. Wrócił spokojniejszy i jeszcze mocniejszy.", "reward": { "fame": 5, "loyalty": 10, "boost": { "hp": 60, "defense": 2 } } }
+      ],
+      "drama": {
+        "death_title": "Ostatnia beczka",
+        "death": "Wół stanął w przesmyku i trzymał szyk, aż ostatni z waszych ludzi przeszedł. Potem osunął się jak dąb i nikt nie śmiał go ruszyć przez dłuższą chwilę.",
+        "wound_title": "Wół obalony",
+        "wound": "Olbrzym leży na wozie i milczy. Mówi tylko tyle: «Nie martwcie się o mnie. Pomóżcie temu młodemu, jego bardziej boli»."
+      },
+      "lines": {
+        "idle": [
+          "Dobry dzień, panie. Chleb jeszcze ciepły?",
+          "Mogę nieść ten wóz, jeśli koń zmęczony. Naprawdę.",
+          "Nie lubię bić. Ale jeśli trzeba, to się nie certolę."
+        ],
+        "win": ["Dobrze. Teraz każdy wróci do domu."],
+        "loss": ["Przepraszam, panie. Mogłem stać dłużej."],
+        "injured": ["Boli, ale przejdzie. Nie ma co robić zamieszania."],
+        "return": ["Jestem. Mogę dźwigać."]
+      },
+      "banter": {
+        "burza": [
+          "Wół: «Panienko, trzymaj się nieco z tyłu, bo kula może trafić.»",
+          "Burza: «Ja trzymam się z przodu. Ty trzymaj się mnie, olbrzymie.»"
+        ]
+      }
+    },
+    {
+      "id": "niemy",
+      "name": "Szymon Niemy",
+      "title": "mistrz szabli",
+      "home": "krakow",
+      "price": 320,
+      "wage": 18,
+      "model": "pancerny",
+      "hp": 165,
+      "attack": 21,
+      "defense": 9,
+      "speed": 9.2,
+      "range": 2.7,
+      "reload": 0.7,
+      "mounted": true,
+      "perk": "drill",
+      "perk_value": 0.2,
+      "min_fame": 12,
+      "story": "Nie mówi więcej niż trzeba. W młodości wygrał dwanaście pojedynków i przestał liczyć, bo przestało go to cieszyć.",
+      "personality": "milczący",
+      "squad_perk": { "name": "Cięcie bez wahania", "attack_mult": 1.12, "morale": 10 },
+      "recruit": {
+        "title": "Milczący mistrz",
+        "text": "W krakowskiej szkole fechtunku starszy człowiek w prostym kontuszu pokonuje trzech uczniów jednocześnie, nie podnosząc głosu. Gdy kończy, kłania się im, jakby oni wygrali. Potem patrzy na ciebie. «Szukam kogoś, komu warto służyć» — mówi tylko tyle.",
+        "choices": [
+          { "text": "Stań przed nim z szablą w ręku.", "hint": "+8 lojalności", "loyalty": 8, "result": "Niemy unosi brew, a po chwili opuszcza ostrze. «Dobry początek» — mówi. W jego ustach to wielka pochwała.", "gold": 0 },
+          { "text": "Zaproponuj złoto i dobre warunki.", "hint": "−4 lojalności", "loyalty": -4, "result": "Niemy bierze zaliczkę bez słowa. Nie wiadomo, czy to zgoda, czy pogarda.", "gold": 0 }
+        ]
+      },
+      "quest": [
+        { "kind": "visit", "loc": "czestochowa", "title": "Ślub przed obrazem", "text": "Niemy wręcza ci list. «Muszę zawieźć to na Jasną Górę. Tylko tam mi wolno złożyć ten ślub».", "done": "Mistrz długo klęczał przed obrazem. Wrócił bez słowa, ale wyprostowany jak struna.", "reward": { "loyalty": 8, "fame": 2 } },
+        { "kind": "win", "count": 4, "title": "Cztery cięcia", "text": "«Cztery zwycięstwa. Potem powiem ci, czemu przestałem się pojedynkować».", "done": "Po czwartej bitwie Niemy opowiada o uczniu, którego nie zdołał uratować przed dumą. Nigdy już nie walczył dla zabawy.", "reward": { "fame": 6, "loyalty": 8 } },
+        { "kind": "visit", "loc": "krakow", "title": "Wróć do szkoły", "text": "Niemy prosi o powrót do Krakowa. «Muszę przekazać szkołę komuś, kto jej nie zhańbi».", "done": "Niemy oddał szkołę młodemu nauczycielowi, a tobie wręczył swoją szablę. «Używaj jej dobrze. Albo wcale».", "reward": { "gold": 0, "fame": 8, "loyalty": 12, "boost": { "attack": 5, "hp": 20 } } }
+      ],
+      "drama": {
+        "death_title": "Cisza po szabli",
+        "death": "Niemy zatrzymał szarżę jedną linią cięcia, a potem upadł z szablą w dłoni. Na jego twarzy nie było bólu, tylko jakieś zdziwienie, że w końcu coś się skończyło.",
+        "wound_title": "Szabla zamilkła",
+        "wound": "Mistrz leży z przeciętą ręką. Pyta tylko, czy młodzi z oddziału wyszli cało. Potem zamyka oczy i milczy dalej."
+      },
+      "lines": {
+        "idle": ["...", "Wiatr zmienia się. Szabla też się zmienia.", "Mniej gadania."],
+        "win": ["Dobrze."],
+        "loss": ["Źle."],
+        "injured": ["Rana płytka."],
+        "return": ["Gotów."]
+      },
+      "banter": {
+        "ostroga": [
+          "Ostroga: «Panie Szymonie, spróbujemy kiedyś na drewniane?»",
+          "Niemy: «Nie.»"
+        ]
+      }
+    },
+    {
+      "id": "burza",
+      "name": "Zoria Burza",
+      "title": "młoda kozaczka",
+      "home": "czerkasy",
+      "price": 130,
+      "wage": 9,
+      "model": "jezdziec_kozacki",
+      "hp": 115,
+      "attack": 12,
+      "defense": 4,
+      "speed": 11.0,
+      "range": 2.3,
+      "reload": 0.75,
+      "mounted": true,
+      "perk": "scout",
+      "perk_value": 0.1,
+      "min_fame": 3,
+      "story": "Córka poległego sotnika, ucieka z domu ciotki z szablą ojca w juku. Nie boi się nikogo, a przede wszystkim ciotki.",
+      "personality": "zapalczywa",
+      "squad_perk": { "name": "Galop ku sławie", "speed_mult": 1.1, "morale": 14 },
+      "recruit": {
+        "title": "Dziewczyna z szablą",
+        "text": "Przed karczmą w Czerkasach szamocze się młoda dziewczyna w kozackim kołpaku. Jakiś rajtar próbuje ją wyprowadzić za ucho do ciotki. «Puść mnie, ty słomiana głowo!» — krzyczy i rąbie go płazem po hełmie. Kiedy cię dostrzega, ostrożnie opuszcza szablę. «Panie, ja umiem jeździć i walczyć. Przyjmiecie?»",
+        "choices": [
+          { "text": "Przyjmij ją i zapłać rajtarowi za hełm.", "hint": "+8 lojalności", "loyalty": 8, "result": "Burza uśmiecha się szeroko. «Nie zawiodę, panie. A ciotka może się schować w komórce».", "gold": -12 },
+          { "text": "Powiedz, że w oddziale rządzi dyscyplina.", "hint": "−2 lojalności", "loyalty": -2, "result": "«Dyscyplina? Zgoda, byle była sprawiedliwa» — burczy Burza i dosiada konia.", "gold": 0 }
+        ]
+      },
+      "quest": [
+        { "kind": "visit", "loc": "sicz", "title": "Szabla ojca", "text": "Burza chce zajechać na Sicz. «Ojciec zostawił tam coś u kowala. Chcę to odebrać, zanim ktoś inny to zabierze».", "done": "Kowal oddał jej ojcowski pas i dwa pistolety. Burza przez chwilę nie mogła mówić, potem zaśmiała się przez łzy.", "reward": { "gold": 25, "loyalty": 7 } },
+        { "kind": "win", "count": 3, "title": "Pomsta za sotnika", "text": "«Trzy bitwy, panie. Tylu wrogów musi zobaczyć mój ojciec z nieba, żeby był dumny».", "done": "Trzy bitwy za nią. Mówi, że już czuje wiatr na karku, jakby ojciec ją popychał.", "reward": { "fame": 5, "loyalty": 7 } },
+        { "kind": "visit", "loc": "perejaslaw", "title": "Kozacki rząd", "text": "Burza prosi, by zajechać do Perejasławia. «Starszyzna musi usłyszeć, że sotnik miał córkę, która jedzie na wojnę z podniesioną głową».", "done": "Starszyzna uznała ją za prawowitą spadkobierczynię sławy ojca i wręczyła buńczuk. Burza jedzie dalej prosto jak strzała.", "reward": { "fame": 6, "loyalty": 10, "boost": { "speed": 0.8, "attack": 3 } } }
+      ],
+      "drama": {
+        "death_title": "Burza ucichła",
+        "death": "Burza rzuciła się w sam środek wrogiej linii, żeby osłonić rannych. Gdy wyniesiono ją z pola, miała jeszcze uśmiech na twarzy. «Powiedzcie ciotce, że miałam rację» — wyszeptała.",
+        "wound_title": "Burza ranna",
+        "wound": "Burza leży blada, ale szabla leży obok niej na kocu. Nikt nie ośmiela się jej zabrać."
+      },
+      "lines": {
+        "idle": [
+          "Szybciej, panie, bo koń zaczyna myśleć o stajni!",
+          "Chcę, żeby mnie opisali w dumie. Tylko żeby nie wyszło za ładnie.",
+          "Przed nami step. Ciotka tam nie dojdzie."
+        ],
+        "win": ["Ha! Jeszcze raz?"],
+        "loss": ["To nie koniec. To dopiero początek skargi."],
+        "injured": ["To nic! Nie patrzcie tak na mnie!"],
+        "return": ["Gotowa! Dajcie konia!"]
+      },
+      "banter": {
+        "wilczur": [
+          "Burza: «Hryć, uczysz mnie tropów czy tylko milczysz?»",
+          "Wilczur: «Milczę, żebyś słyszała.»"
+        ]
+      }
     }
   ]
 }

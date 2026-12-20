@@ -54,9 +54,11 @@ var chronicle_flags: Dictionary = {}   # flaga -> do którego dnia trwa (np. pan
 var sieges: Dictionary = {}            # location_id -> { army, day } (player: true = oblega gracz)
 var campaign: Dictionary = {}          # kampania 1648-51 (logic/Campaign.gd): strona, bitwy, łańcuchy zadań, zakończenie
 var player_siege: Dictionary = {}      # obóz gracza pod wrogim miastem (SiegeRules.start); {} = brak
+var siege_inside: Dictionary = {}      # oblężenie od środka (logic/SiegeInside.gd): id miejsca -> stan
 var lords: Dictionary = {}             # id wodza -> { alive, captive_of, relation, renown, memory, since, met } (logic/Lords.gd)
 var lord_event: Dictionary = {}        # oczekująca rozmowa po bitwie: { type: "prisoner"|"captured", lord_id, place, outcome }
 var companion_injury: Dictionary = {}  # id towarzysza -> dzień, w którym wraca do sił
+var companion_story: Dictionary = Campfire.default_story()  # lojalność, sceny ogniskowe, zadania osobiste (logic/Campfire.gd)
 var parties_dirty: bool = false        # mapa ma dosynchronizować żetony oddziałów
 
 # --- Pomiot (logic/Infection.gd) ---
@@ -67,6 +69,7 @@ var nest_down_until: int = 0           # do tego dnia gniazdo milczy (po pokonan
 var infection_started: bool = false    # początkowe zajęcia (Aalborg, Skagen) już wykonane
 
 # --- Orkowie (logic/Orcs.gd) ---
+var swedes: Dictionary = Swedes.default_state()   # landings: liczba desantów, started: czy wieść o inwazji już poszła
 var orcs: Dictionary = Orcs.default_state()   # prev: id -> poprzedni właściciel zajętego miejsca, down_until: dzień
 
 # --- Bielsko-Biała (logic/Bielsko.gd) ---
@@ -134,6 +137,7 @@ func new_game() -> void:
 	nest_down_until = 0
 	infection_started = false
 	orcs = Orcs.default_state()
+	swedes = Swedes.default_state()
 	bielsko = Bielsko.default_state()
 	raided_until = {}
 	spawn_hours = 0.0
@@ -162,10 +166,12 @@ func new_game() -> void:
 	campaign = Campaign.default_state()
 	sieges = {}
 	player_siege = {}
+	siege_inside = {}
 	career = Career.default_state()
 	lords = {}
 	lord_event = {}
 	companion_injury = {}
+	companion_story = Campfire.default_story()
 	Infection.ensure_start(self)
 	rng.seed = int(Time.get_unix_time_from_system())
 	in_game = true
@@ -254,6 +260,7 @@ func _chronicle_day() -> void:
 		EventBus.chronicle_event.emit(entry)
 	_infection_day()
 	_orcs_day()
+	_swedes_day()
 	_bielsko_day()
 	_world_events_day()
 	Campaign.on_new_day(self)
@@ -304,6 +311,29 @@ func _orcs_day() -> void:
 	notify_war("%s rusza na %s." % [a.name, target], "warn")
 	Chronicle.add_log(self, { "day": day, "id": "march_%d" % int(a.id), "kind": "war",
 		"title": "%s rusza na %s" % [a.name, target], "text": "Z gór schodzą orkowie. Cel: %s." % target })
+
+
+## Szwedzi na nowy dzień: od dnia startu z Pomorza albo z morza pod Gdańskiem rusza kolejna armia.
+func _swedes_day() -> void:
+	var r := Swedes.launch(self, rng)
+	if r.is_empty():
+		return
+	var a: Dictionary = r.army
+	next_party_id += 1
+	map_parties.append(a)
+	parties_dirty = true
+	swedes["started"] = true
+	var tx: Dictionary = Swedes.cfg().get("texts", {})
+	var target: String = DataDB.get_location(String(a.goal)).get("name", "")
+	if bool(r.landing):
+		swedes["landings"] = int(swedes.get("landings", 0)) + 1
+		notify_war(String(tx.get("landing", "%s %s")) % [a.name, target], "bad")
+		Chronicle.add_log(self, { "day": day, "id": "swedes_%d" % int(a.id), "kind": "war",
+			"title": "Desant szwedzki: %s" % target, "text": String(tx.get("landing_log", "%s")) % target })
+	else:
+		notify_war(String(tx.get("march", "%s %s")) % [a.name, target], "warn")
+		Chronicle.add_log(self, { "day": day, "id": "swedes_%d" % int(a.id), "kind": "war",
+			"title": "%s rusza na %s" % [a.name, target], "text": String(tx.get("march_log", "%s")) % target })
 
 
 ## Bielsko-Biała na nowy dzień: wypożyczona załoga wraca, a z twierdzy rusza wypad na miejsce orków.
@@ -419,6 +449,7 @@ func _new_day() -> void:
 	_expire_quests(msgs)
 	_lords_day(msgs, state)
 	_companions_day(msgs)
+	msgs.append_array(SiegeInside.on_day(self, rng))
 	if healed > 0:
 		msgs.append({ "text": "Ranni wracają do szeregu: %d." % healed, "kind": "good" })
 	gold = state.gold
@@ -470,8 +501,9 @@ func battle_companions() -> Array:
 	var out := []
 	for id in companions:
 		if DataDB.companions.has(id) and not is_detached(id) and not companion_injury.has(id):
-			var cd: Dictionary = DataDB.companions[id].duplicate()
+			var cd: Dictionary = Campfire.apply_boost(DataDB.companions[id], companion_story.boost.get(id, {}))
 			cd["role"] = companion_roles.get(id, "hero")
+			cd["loyalty"] = Campfire.loyalty(companion_story, id, DataDB.campfire)
 			out.append(cd)
 	return out
 
@@ -798,7 +830,7 @@ func equip_item(id: String) -> bool:
 func companion_available(location_id: String) -> Array:
 	var out := []
 	for id in DataDB.companions:
-		if DataDB.companions[id].home == location_id and not companions.has(id):
+		if DataDB.companions[id].home == location_id and not companions.has(id) and fame >= int(DataDB.companions[id].get("min_fame", 0)):
 			out.append(id)
 	return out
 
@@ -814,6 +846,7 @@ func hire_companion(id: String) -> String:
 		return "Za mało złota."
 	gold -= price
 	companions.append(id)
+	Campfire.on_hired(companion_story, id, cd, DataDB.campfire)
 	EventBus.gold_changed.emit(gold)
 	EventBus.party_changed.emit()
 	return ""
@@ -926,6 +959,7 @@ func recruit_pool(location_id: String) -> Dictionary:
 		var units := DataDB.units_of_faction(location_faction(location_id)).filter(func(u): return Infection.recruitable(u) and Bielsko.generic_recruitable(u))
 		entry = { "week": week, "units": Economy.generate_pool(loc, units, week, cfg) }
 		entry.units.merge(Bielsko.extra_pool(location_id, week), true)
+		entry.units.merge(Spells.wizard_pool(location_id, String(loc.get("type", "village")), location_faction(location_id), relation(location_faction(location_id)), week, DataDB.units), true)
 		recruit_pools[location_id] = entry
 	return entry.units
 
@@ -1143,7 +1177,12 @@ func finish_battle(result: Dictionary, participants: Dictionary) -> Dictionary:
 	immune_until = now_hours() + float(DataDB.battle.map_parties.get("immunity_hours", 6))
 	if pending_battle.has("siege"):
 		SiegeRules.after_battle(self, result, report)
+	if pending_battle.has("sortie"):
+		SiegeInside.after_sortie(self, result, report)
 	Campaign.on_battle_end(self, pending_battle, bool(result.won))
+	if result.won:
+		for r in Campfire.on_win(companion_story, companions, companion_injury, DataDB.companions, DataDB.campfire):
+			companion_quest_result(r)
 	pending_battle = {}
 	EventBus.gold_changed.emit(gold)
 	EventBus.morale_changed.emit(morale)
@@ -1266,10 +1305,72 @@ func _companions_day(msgs: Array) -> void:
 			if companions.has(id):
 				var t := CompanionLife.line(cd, "return", rng)
 				msgs.append({ "text": "%s wraca do sił.%s" % [cd.get("name", id), (" «" + t + "»") if t != "" else ""], "kind": "good" })
+	_companions_story_day(msgs)
 	var remark := CompanionLife.daily_remark(companions, DataDB.companions, companion_injury,
 		float(Lords.cfg().get("companions", {}).get("banter_chance_per_day", 0.22)), rng)
 	if not remark.is_empty():
 		msgs.append({ "text": String(remark.text), "kind": "info" })
+
+
+## Dzienny krok charakteru towarzyszy: odejścia przy zerowej lojalności i wieczorne sceny przy ognisku.
+func _companions_story_day(msgs: Array) -> void:
+	var r := Campfire.day_tick(companion_story, companions, companion_injury, DataDB.campfire.get("scenes", []), day, DataDB.campfire, rng)
+	for id in r.leave:
+		var nm := String(DataDB.companions.get(id, {}).get("name", id))
+		companions.erase(id)
+		companion_roles.erase(id)
+		companion_story.loyalty.erase(id)
+		msgs.append({ "text": "%s traci cierpliwość i odchodzi z pocztu." % nm, "kind": "bad" })
+		Chronicle.add_log(self, { "day": day, "id": "comp_left_%s_%d" % [id, day], "kind": "personal", "title": "%s odchodzi" % nm,
+			"text": "Po długich nieporozumieniach %s opuścił twój poczet." % nm })
+	for id in companions:
+		var loy := Campfire.loyalty(companion_story, id, DataDB.campfire)
+		if loy <= int(DataDB.campfire.get("loyalty_warn_at", 22)) and day % 5 == 0:
+			msgs.append({ "text": "%s jest coraz bardziej rozgoryczony. Porozmawiaj z nim przy ognisku." % DataDB.companions.get(id, {}).get("name", id), "kind": "warn" })
+
+
+## Los towarzysza ranionego w bitwie: czasem dramatyczna scena (ciężka rana albo bohaterska śmierć) z wpisem w kronice.
+func _companion_drama(id: String, report: Dictionary, force := "") -> void:
+	var cd: Dictionary = DataDB.companions.get(id, {})
+	var dr := {}
+	if force == "death":
+		dr = Campfire.drama_roll(id, cd, { "drama": { "chance_down": 2.0, "death_share": 2.0, "default": DataDB.campfire.get("drama", {}).get("default", {}) } }, true, rng)
+	else:
+		dr = Campfire.drama_roll(id, cd, DataDB.campfire, false, rng)
+	if String(dr.kind) == "":
+		return
+	if String(dr.kind) == "wound":
+		var mult := float(DataDB.campfire.get("drama", {}).get("wound_days_mult", 2.0))
+		companion_injury[id] = day + int(round(float(int(companion_injury.get(id, day)) - day) * mult))
+		Campfire.shift(companion_story, id, int(DataDB.campfire.get("drama", {}).get("wound_loyalty", 10)), DataDB.campfire)
+	if String(dr.kind) == "death":
+		companion_story.quest.erase(id)
+	var list: Array = report.get("companion_drama", [])
+	list.append({ "title": dr.title, "text": dr.text, "kind": dr.kind })
+	report["companion_drama"] = list
+	Chronicle.add_log(self, { "day": day, "id": "comp_%s_%s_%d" % [dr.kind, id, day], "kind": "personal", "title": String(dr.title), "text": String(dr.text) })
+
+
+## Zastosowanie nagrody za krok osobistego zadania towarzysza i kolejka karty "quest_done".
+func companion_quest_result(r: Dictionary) -> void:
+	if r.is_empty():
+		return
+	var rw: Dictionary = r.get("reward", {})
+	gold = maxi(0, gold + int(rw.get("gold", 0)))
+	fame += int(rw.get("fame", 0))
+	EventBus.gold_changed.emit(gold)
+	companion_story.pending.append({ "kind": "quest_done", "id": String(r.get("id", "")), "title": r.title, "done": r.done, "reward": rw, "finished": r.get("finished", false) })
+	if r.get("finished", false):
+		var nm := String(DataDB.companions.get(r.get("id", ""), {}).get("name", ""))
+		Chronicle.add_log(self, { "day": day, "id": "comp_quest_%s" % String(r.get("id", "")), "kind": "personal", "title": "Sprawa %s" % nm, "text": String(r.done) })
+	else:
+		companion_story.pending.append({ "kind": "quest_start", "id": String(r.get("id", "")) })
+
+
+## Wejście do miasta: krok "jedź do" zadania osobistego towarzysza.
+func companion_visit(loc: String) -> void:
+	var r := Campfire.on_visit(companion_story, companions, companion_injury, DataDB.companions, loc, DataDB.campfire)
+	companion_quest_result(r)
 
 
 ## Towarzysze, którzy padli w bitwie: rany na kilka dni albo (przy włączonej opcji) śmierć.
@@ -1280,11 +1381,13 @@ func _companions_down(names: Array, report: Dictionary) -> void:
 	for id in r.injured:
 		companion_injury[id] = int(r.injured[id])
 		inj.append(String(DataDB.companions[id].name))
+		_companion_drama(id, report)
 	var dead := []
 	for id in r.dead:
 		companions.erase(id)
 		companion_roles.erase(id)
 		dead.append(String(DataDB.companions[id].name))
+		_companion_drama(id, report, "death")
 	if not inj.is_empty():
 		report["companions_injured"] = inj
 	if not dead.is_empty():
@@ -1356,6 +1459,7 @@ func to_dict() -> Dictionary:
 		"offers": offers.duplicate(true),
 		"next_quest_id": next_quest_id,
 		"companion_roles": companion_roles.duplicate(),
+		"companion_story": companion_story.duplicate(true),
 		"detachments": detachments.duplicate(true),
 		"next_det_id": next_det_id,
 		"location_owner": location_owner.duplicate(),
@@ -1365,6 +1469,7 @@ func to_dict() -> Dictionary:
 		"campaign": campaign.duplicate(true),
 		"sieges": sieges.duplicate(true),
 		"player_siege": player_siege.duplicate(true),
+		"siege_inside": siege_inside.duplicate(true),
 		"lords": lords.duplicate(true),
 		"lord_event": lord_event.duplicate(true),
 		"companion_injury": companion_injury.duplicate(),
@@ -1374,6 +1479,7 @@ func to_dict() -> Dictionary:
 		"nest_down_until": nest_down_until,
 		"infection_started": infection_started,
 		"orcs": orcs.duplicate(true),
+		"swedes": swedes.duplicate(true),
 		"bielsko": bielsko.duplicate(true),
 		"event_hours": event_hours,
 		"event_seen": event_seen.duplicate(),
@@ -1401,6 +1507,9 @@ func from_dict(d: Dictionary) -> void:
 	party_position = Vector3(p[0], p[1], p[2])
 	party = _int_dict(d.get("party", {}))
 	faction_relations = _int_dict(d.get("faction_relations", {}))
+	for f in DataDB.factions.values():   # zapis sprzed nowej frakcji (np. Szwecji): stosunki startowe
+		if not faction_relations.has(String(f.id)):
+			faction_relations[String(f.id)] = int(f.get("player_relation", 0))
 	recruit_pools = {}
 	var pools: Dictionary = d.get("recruit_pools", {})
 	for lid in pools:
@@ -1486,6 +1595,7 @@ func from_dict(d: Dictionary) -> void:
 		lords[k] = ls
 	lord_event = d.get("lord_event", {}).duplicate(true)
 	companion_injury = _int_dict(d.get("companion_injury", {}))
+	companion_story = Campfire.from_dict(d.get("companion_story", {}))
 	sieges = {}
 	var sg: Dictionary = d.get("sieges", {})
 	for k in sg:
@@ -1493,6 +1603,7 @@ func from_dict(d: Dictionary) -> void:
 		if bool(sg[k].get("player", false)):
 			sieges[k]["player"] = true
 	player_siege = d.get("player_siege", {}).duplicate(true)
+	siege_inside = d.get("siege_inside", {}).duplicate(true)
 	for k in ["day", "days", "garrison", "garrison_start", "relief_eta", "relief_id", "assaults"]:
 		if player_siege.has(k):
 			player_siege[k] = int(player_siege[k])
@@ -1512,6 +1623,10 @@ func from_dict(d: Dictionary) -> void:
 	for k in oc.get("prev", {}):
 		orcs.prev[String(k)] = String(oc.prev[k])
 	orcs["down_until"] = int(oc.get("down_until", 0))
+	swedes = Swedes.default_state()
+	var sw: Dictionary = d.get("swedes", {})
+	swedes["landings"] = int(sw.get("landings", 0))
+	swedes["started"] = bool(sw.get("started", false))
 	bielsko = Bielsko.default_state()
 	var bs: Dictionary = d.get("bielsko", {})
 	for k in ["cooldown_until", "loan_until", "sortie_until"]:

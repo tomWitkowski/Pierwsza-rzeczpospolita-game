@@ -19,9 +19,12 @@ signal view_pressed
 signal begin_pressed
 signal zoom_by(factor: float)
 signal selection_changed
+signal ally_order(order: String)                  # karta „Sojusznicy”
 signal command(name: String, arg: String)          # formation/order/fire
 signal ground_tapped(screen_pos: Vector2)
 signal enemy_tapped(squad_id: int)
+signal deploy_default_pressed        # Deployment: ustaw według domyślnego szablonu
+signal deploy_save_pressed           # Deployment: zapamiętaj obecny układ jako domyślny
 
 const JOY_RADIUS := 105.0
 const TAP_MOVE := 22.0
@@ -60,6 +63,13 @@ var _cards_toggle: ActionButton
 var _card_nodes := {}           # id (int, -1 = wszyscy) -> SquadCard
 var _cmd_bar: HBoxContainer
 var _cmd_bar2: HBoxContainer
+var _more := false          # rozwinięte rozkazy zaawansowane (szyki, podział, dowódca…)
+var _grp_bar: HBoxContainer       # SquadGroups: karty grup (jedno dotknięcie = zaznaczenie grupy)
+var _grp_nodes: Array = []
+var _grp_deploy: Array = []       # przyciski szablonu rozstawienia (tylko w fazie rozstawienia)
+var _grp_sig := ""
+var _groups: Array = []
+var _ally_card: HBoxContainer         # osobna mała karta rozkazów dla sojuszników (AllyOrders)
 var _cmd := {}                  # nazwa -> ActionButton
 var _hint: Label
 var _ours: Label
@@ -133,7 +143,9 @@ func _ready() -> void:
 	_build_top()
 	_build_cards()
 	_build_commands()
+	_build_ally_card()
 	_build_actions()
+	_build_groups()
 
 
 func _build_top() -> void:
@@ -283,10 +295,9 @@ func _build_commands() -> void:
 	_cmd_bar.add_theme_constant_override("separation", 6)
 	_cmd_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cmd_bar)
-	var defs := [["formation", "line", "shield", "Linia"], ["formation", "wedge", "march", "Klin"], ["formation", "loose", "men", "Luźny"],
-		["sep", "", "", ""],
-		["order", "hold", "flag", "Trzymaj"], ["order", "follow", "follow", "Za mną"], ["order", "charge", "sword", "Szarża!"],
-		["fire", "", "target", "Ognia"]]
+	# na wierzchu tylko trzy rozkazy (+ ogień dla strzelców); reszta pod „Więcej”
+	var defs := [["order", "hold", "flag", "Stój"], ["order", "follow", "follow", "Za mną"], ["order", "charge", "sword", "Szarża!"],
+		["fire", "", "target", "Ognia"], ["more", "", "men", "Więcej"]]
 	for d in defs:
 		if d[0] == "sep":
 			var s := Control.new()
@@ -300,11 +311,22 @@ func _build_commands() -> void:
 		_cmd[key] = b
 		var kind: String = d[0]
 		var arg: String = d[1]
-		_buttons.append([b, func(_i): command.emit(kind, arg)])
+		if kind == "more":
+			_buttons.append([b, func(_i):
+				_more = not _more
+				selection_changed.emit()])
+		else:
+			_buttons.append([b, func(_i): command.emit(kind, arg)])
 	_cmd_bar2 = HBoxContainer.new()
 	_cmd_bar2.add_theme_constant_override("separation", 6)
 	_cmd_bar2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cmd_bar2)
+	for d in [["line", "shield", "Linia"], ["wedge", "march", "Klin"], ["loose", "men", "Luźny"]]:
+		var fbt := ActionButton.new(d[1], d[2], 30)
+		_cmd_bar2.add_child(fbt)
+		_cmd["formation:" + d[0]] = fbt
+		var farg: String = d[0]
+		_buttons.append([fbt, func(_i): command.emit("formation", farg)])
 	for d in [["split", "men", "Podziel"], ["commander", "star", "Dowódca"], ["auto", "flag", "Sam"], ["hill", "sun", "Wzgórze"], ["cover", "shield", "Osłona"]]:
 		var b := ActionButton.new(d[1], d[2], 34)
 		_cmd_bar2.add_child(b)
@@ -322,6 +344,30 @@ func _build_commands() -> void:
 	place.call_deferred()
 	_cmd_bar.visible = false
 	_cmd_bar2.visible = false
+
+
+## Mała karta „Sojusznicy”: pięć rozkazów, widoczna tylko gdy w bitwie są chorągwie sojuszników.
+func _build_ally_card() -> void:
+	_ally_card = HBoxContainer.new()
+	_ally_card.add_theme_constant_override("separation", 6)
+	_ally_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_ally_card)
+	for d in [["hold", "flag", "Stój"], ["charge", "sword", "Szarża"], ["follow", "follow", "Za mną"]]:
+		var b := ActionButton.new(d[1], d[2], 30)
+		_ally_card.add_child(b)
+		var o: String = d[0]
+		_buttons.append([b, func(_i): ally_order.emit(o)])
+	var place := func():
+		var w := _ally_card.get_combined_minimum_size().x
+		_ally_card.position = Vector2(_root.size.x - w - 8, 96)
+	_root.resized.connect(place)
+	_ally_card.resized.connect(place)
+	place.call_deferred()
+	_ally_card.visible = false
+
+
+func _ally_present(sim: BattleSim) -> Array:
+	return AllyOrders.ally_squads(sim)
 
 
 func _build_actions() -> void:
@@ -356,6 +402,8 @@ func set_deploy(on: bool) -> void:
 	_power.visible = not on and not third
 	_shoot.visible = not on and not third
 	_charge.visible = not on and not third
+	for b in _grp_deploy:
+		b.visible = on
 
 
 ## Tryb zza ramienia (HeroCam/AimHud): własne przyciski bohatera ma AimHud,
@@ -421,6 +469,7 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 	var all_sel := selected.size() > 1
 	_card_nodes[-1].set_data("Wszyscy", "men", str(alive_all), 1.0, all_sel, false)
 	# pasek rozkazów
+	_ally_card.visible = not deploy and not _ally_present(sim).is_empty()
 	_cmd_bar.visible = not selected.is_empty()
 	if _cmd_bar.visible:
 		var sqs := selected.map(func(i): return sim.squads[i])
@@ -447,8 +496,11 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 					mode = sq.fire_mode
 			fb.set_caption({ "free": "Ognia", "volley": "Salwa", "hold": "Cisza" }[mode])
 			fb.set_active(mode != "free")
-	_cmd_bar2.visible = selected.size() == 1
-	if _cmd_bar2.visible:
+	_cmd["more:"].set_active(_more)
+	_cmd_bar2.visible = _more and not selected.is_empty()
+	for k in ["split", "commander", "auto", "hill", "cover"]:
+		_cmd["squad:" + k].visible = selected.size() == 1
+	if _cmd_bar2.visible and selected.size() == 1:
 		var sq1: BattleSim.Squad = sim.squads[selected[0]]
 		var men := 0
 		for u in sq1.units:
@@ -465,6 +517,7 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 		_hint.text = "Dotknij ziemi: marsz · wrogiej chorągwi: atak"
 	else:
 		_hint.text = ""
+	_refresh_groups(sim)
 	_layer.queue_redraw()
 
 
@@ -644,3 +697,85 @@ func _draw_layer() -> void:
 	var knob := jb + (_joy_knob - _joy_base).limit_length(JOY_RADIUS)
 	_layer.draw_circle(knob, 46, Color(UiTheme.CRIMSON, 0.75))
 	_layer.draw_arc(knob, 46, 0, TAU, 32, UiTheme.GOLD, 2.5, true)
+
+
+## Pasek grup (SquadGroups) i przyciski domyślnego rozstawienia (Deployment) w lewym dolnym rogu.
+func _build_groups() -> void:
+	_grp_bar = HBoxContainer.new()
+	_grp_bar.add_theme_constant_override("separation", 6)
+	_grp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_grp_bar)
+	var place := func():
+		# na dole, ale na prawo od gałki ruchu (lewy dolny róg należy do niej)
+		_grp_bar.position = Vector2(290.0, _root.size.y - _grp_bar.size.y - 48.0)   # nad paskiem zdrowia bohatera
+	_root.resized.connect(place)
+	_grp_bar.resized.connect(place)
+	place.call_deferred()
+	for d in [["Ustaw domyślnie", deploy_default_pressed], ["Zapamiętaj układ", deploy_save_pressed]]:
+		var b := _group_chip(d[0])
+		b.visible = false
+		_grp_deploy.append(b)
+		var sig: Signal = d[1]
+		_buttons.append([b, func(_i): sig.emit()])
+	_groups = SquadGroups.load_groups()
+
+
+var _chip_th: Theme
+
+
+func _chip_theme() -> Theme:
+	if _chip_th == null:
+		_chip_th = UiTheme.shared().duplicate()
+		_chip_th.set_font_size("font_size", "EpicButton", 18)
+	return _chip_th
+
+
+func _group_chip(t: String) -> EpicButton:
+	var b := UiTheme.make_button(t)
+	b.custom_minimum_size = Vector2(0, 48)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.theme = _chip_theme()
+	_grp_bar.add_child(b)
+	return b
+
+
+## Odtwarza karty grup, gdy zmieni się lista grup, skład oddziałów albo zaznaczenie.
+func _refresh_groups(sim: BattleSim) -> void:
+	var sqs := sim.player_squads().filter(func(s): return s.kind != "hero" and s.count_alive() > 0)
+	var sig := str(_groups) + "|" + str(sqs.size()) + "|" + str(selected)
+	if sig == _grp_sig:
+		return
+	_grp_sig = sig
+	for n in _grp_nodes:
+		_buttons = _buttons.filter(func(e): return e[0] != n)
+		n.queue_free()
+	_grp_nodes.clear()
+	var sel_name := ""
+	for g in _groups:
+		var ids := SquadGroups.ids_for(g, sqs)
+		if ids.is_empty():
+			continue
+		var is_sel := SquadGroups.same_set(ids, selected)
+		if is_sel:
+			sel_name = String(g.name)
+		var b := _group_chip(("● " if is_sel else "") + String(g.name))
+		_grp_nodes.append(b)
+		var gids: Array = ids
+		_buttons.append([b, func(_i): select([] if SquadGroups.same_set(gids, selected) else gids)])
+	if sel_name != "":
+		var rm := _group_chip("✕ Rozwiąż")
+		_grp_nodes.append(rm)
+		_buttons.append([rm, func(_i): _set_groups(SquadGroups.remove(_groups, sel_name))])
+	elif not selected.is_empty() and _groups.size() < int(Deployment.cfg().get("max_groups", 6)):
+		var add := _group_chip("+ Grupa")
+		_grp_nodes.append(add)
+		_buttons.append([add, func(_i):
+			var cur: Array = selected.map(func(i): return _sim.squads[i])
+			_set_groups(SquadGroups.add(_groups, SquadGroups.next_name(_groups), SquadGroups.keys_for(cur, _sim.player_squads())))])
+
+
+func _set_groups(g: Array) -> void:
+	_groups = g
+	SquadGroups.save_groups(g)
+	_grp_sig = ""
+	EventBus.notify.emit("Grupy oddziałów zapisane.", "info")

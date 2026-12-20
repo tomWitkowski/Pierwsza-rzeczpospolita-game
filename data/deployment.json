@@ -1,0 +1,29 @@
+{
+  "wings": ["left", "centre", "right", "flanks", "reserve"],
+  "wing_names": { "left": "Lewe skrzydło", "centre": "Środek", "right": "Prawe skrzydło", "flanks": "Oba skrzydła", "reserve": "Odwód" },
+  "rows": ["front", "back"],
+  "row_names": { "front": "Pierwszy szereg", "back": "Drugi szereg" },
+  "kind_names": { "inf": "Piechota", "ranged": "Strzelcy", "cav": "Jazda" },
+  "formation_names": { "": "bez zmian", "line": "Linia", "wedge": "Klin", "loose": "Luźny" },
+  "wing_x": { "left": -0.55, "centre": 0.0, "right": 0.55, "reserve": 0.0 },
+  "row_z": { "front": 0.0, "back": 7.0 },
+  "reserve_z": 15.0,
+  "squad_gap": 4.0,
+  "edge_margin": 2.0,
+  "capture_wing_split": 0.28,
+  "capture_back_from": 3.5,
+  "default_template": {
+    "auto": false,
+    "slots": {
+      "ranged": { "wing": "centre", "row": "front", "formation": "" },
+      "inf": { "wing": "centre", "row": "back", "formation": "" },
+      "cav": { "wing": "flanks", "row": "front", "formation": "" }
+    }
+  },
+  "default_groups": [
+    { "name": "Jazda", "keys": ["kind:cav"] },
+    { "name": "Piechota", "keys": ["kind:inf"] },
+    { "name": "Strzelcy", "keys": ["kind:ranged"] }
+  ],
+  "max_groups": 6
+}

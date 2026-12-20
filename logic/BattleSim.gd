@@ -49,6 +49,8 @@ class Unit:
 	var is_hero := false
 	var is_bearer := false
 	var is_companion := false
+	var perk := {}            # zdolność dowódcy-towarzysza (Campfire.squad_perk), działa na jego oddział
+	var perk_on := false
 	var swing_t := 9.0
 	var hit_t := 9.0
 	var shot_t := 9.0
@@ -65,6 +67,8 @@ class Unit:
 	var tag := -1             # sojusznicy/wrogowie z mapy (BattleAllies): indeks oddziału, inaczej -1
 	var reserve := false      # jeszcze nie dotarł na pole (posiłki)
 	var faction := ""         # frakcja jednostki z data/units.json (anioły rozpoznają Pomiot i orków)
+	var splash := 0.0         # promień rażenia pocisku (lekka artyleria, units.json "splash"), 0 = pojedynczy cel
+	var splash_mult := 0.5    # ile obrażeń dostają cele obok trafionego
 
 	func alive() -> bool:
 		return state != "dead" and state != "fled" and state != "burrowed"  # potwory: zakopany = poza grą
@@ -86,6 +90,8 @@ class Squad:
 	var fire_mode := "free"   # free / volley / hold
 	var volley_wait := 0.0
 	var routed := false
+	var rally_t := 0.0      # ile sekund rozbity oddział jest już z dala od wroga
+	var rallies := 0        # ile razy oddział już się zebrał
 	var base_name := ""
 	var commander = null      # Unit towarzysza, który prowadzi oddział
 	var auto := false         # dowódca decyduje sam (tylko z dowódcą)
@@ -94,6 +100,7 @@ class Squad:
 	var focus = null          # ogólny cel oddziału (daleki wróg), odświeżany co jakiś czas
 	var focus_until := -1.0
 	var ally_ai := false      # chorągiew sojusznika z mapy: sama dowodzi (AI), gracz nią nie steruje
+	var ally_order := ""      # rozkaz gracza dla sojusznika (AllyOrders): niepusty = AI nie nadpisuje
 	var tag := -1
 	var label := ""          # np. „Chorągiew pana X”
 	var banner_col = null     # własny kolor chorągwi (Color) albo null
@@ -208,6 +215,7 @@ var _perf: Dictionary = {}
 var _throttle := false               # duże bitwy: ruch co krok, decyzje rzadziej
 var _think_iv := 0.0
 var _abil := MonsterAbilities.new()   # potwory (MonsterAbilities)
+var spells := Spells.new()            # czary bohatera i czarodziejów (Spells)
 var surprise := ""                    # Ambush: "player" / "enemy" / "" – kto został zaskoczony
 var free_seconds := 0.0              # Ambush: dodatkowe sekundy bez rozkazów dla wroga po starcie
 var angel_cfg := {}                  # Angels: data/angels.json (zstąpienie anioła w przegrywanej bitwie)
@@ -281,6 +289,7 @@ func _add_companion(cd: Dictionary) -> void:
 	var cu := _new_unit(PLAYER, cd.get("model", "pancerny"), cd, 90.0)
 	cu.name = cd.get("name", "Towarzysz")
 	cu.is_companion = true
+	cu.perk = Campfire.squad_perk(cd, int(cd.get("loyalty", 50)), DataDB.campfire)
 	cu.group = "hero"
 	cu.squad = hero_squad
 	if hero_squad:
@@ -289,6 +298,25 @@ func _add_companion(cd: Dictionary) -> void:
 		assign_commander(target, cu)
 	elif hero_squad == null:
 		cu.squad = null
+
+
+## Zdolność towarzysza-dowódcy (data/companions.json: squad_perk) dla jego oddziału: mnożniki ataku/obrony/prędkości i morale.
+func _squad_perk(sq: Squad, cu: Unit, on: bool) -> void:
+	if cu.perk.is_empty() or cu.perk_on == on:
+		return
+	cu.perk_on = on
+	for u in sq.units:
+		if u == cu:
+			continue
+		var f := 1.0 if on else -1.0
+		for k in ["attack", "defense", "speed"]:
+			var m := float(cu.perk.get(k + "_mult", 1.0))
+			if m != 1.0:
+				u.set(k, float(u.get(k)) * (m if on else 1.0 / m))
+		var mo := float(cu.perk.get("morale", 0.0)) * f
+		if mo != 0.0:
+			u.morale_max += mo
+			u.morale = clampf(u.morale + mo, 0.0, u.morale_max)
 
 
 func player_companions() -> Array:
@@ -305,6 +333,7 @@ func assign_commander(sq: Squad, cu: Unit) -> void:
 	if old != null:
 		old.units.erase(cu)
 		if old.commander == cu:
+			_squad_perk(old, cu, false)
 			old.commander = null
 			old.auto = false
 			for u in old.units:
@@ -321,6 +350,7 @@ func assign_commander(sq: Squad, cu: Unit) -> void:
 		for u in sq.units:
 			u.morale_max += bonus
 			u.morale += bonus
+		_squad_perk(sq, cu, true)
 	else:
 		cu.group = "hero"
 	_rename(sq)
@@ -551,8 +581,11 @@ func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
 	x.ranged = BattleRules.is_ranged(u)
 	x.group = BattleRules.group_of(u)
 	x.radius = float(c.radius_mounted) if x.mounted else float(c.radius_foot)
-	x.morale = morale
-	x.morale_max = morale
+	var mb := float(u.get("morale_bonus", 0.0))   # zdyscyplinowane wojska (Szwedzi) mają więcej odwagi
+	x.morale = morale + mb
+	x.morale_max = morale + mb
+	x.splash = float(u.get("splash", 0.0))
+	x.splash_mult = float(u.get("splash_mult", 0.5))
 	x.cooldown = rng.randf_range(0.0, x.reload)
 	x.walk = rng.randf() * TAU
 	units.append(x)
@@ -727,6 +760,11 @@ func player_squads() -> Array:
 
 func enemy_squads() -> Array:
 	return squads.filter(func(s): return s.side == ENEMY)
+
+
+## Środek wrogów dla strony (API dla AllyOrders).
+func enemy_center_of(side: int) -> Vector2:
+	return _enemy_center(side)
 
 
 func _enemy_center(side: int) -> Vector2:
@@ -1555,11 +1593,14 @@ func step(dt: float) -> void:
 		if u.state != "flee" and u.morale > thr:
 			u.morale = minf(u.morale_max, u.morale + recover)
 	_abil.tick(self, dt)  # potwory
+	spells.tick(self, dt)  # czary: mana, stany
 	if terrain != null:
 		terrain.tick(dt)
 	_tick_reserves(dt)
 	_angel_tick(dt)
 	for sq in squads:
+		if sq.routed:
+			_rally_tick(sq, dt)
 		_squad_think(sq, dt)
 	for u in units:
 		if not u.alive():
@@ -1621,6 +1662,43 @@ static func polyline_distance(p: Vector2, pts: Array) -> float:
 	return best
 
 
+## Rozbity oddział, który oddalił się od wroga, może się zebrać i wrócić do walki (battle.json morale.rally).
+func _rally_tick(sq: Squad, dt: float) -> void:
+	var rc: Dictionary = cfg.morale.get("rally", {})
+	if rc.is_empty() or sq.kind == "hero" or sq.rallies >= int(rc.get("max_times", 1)):
+		return
+	var alive: Array = sq.units.filter(func(u): return u.alive())
+	if alive.size() < int(rc.get("min_men", 3)):
+		return
+	var safe := true
+	for u in alive:
+		if _nearest_enemy(u, float(rc.get("safe_dist", 14.0))) != null:
+			safe = false
+			break
+	# zbierają się tylko przy swoich: przy bohaterze lub innym niezłamanym oddziale
+	var c := Vector2.ZERO
+	for u in alive:
+		c += u.pos
+	c /= float(alive.size())
+	var friend := false
+	for o in squads:
+		if o != sq and o.side == sq.side and o.is_active() and o.pos.distance_to(c) <= float(rc.get("friend_dist", 22.0)):
+			friend = true
+			break
+	if not friend and hero != null and hero.side == sq.side and hero.alive() and hero.pos.distance_to(c) <= float(rc.get("friend_dist", 22.0)):
+		friend = true
+	sq.rally_t = sq.rally_t + dt if safe and friend else 0.0
+	if sq.rally_t < float(rc.get("time_s", 6.0)):
+		return
+	sq.routed = false
+	sq.rally_t = 0.0
+	sq.rallies += 1
+	for u in alive:
+		u.state = "form"
+		u.morale = u.morale_max * float(rc.get("morale", 0.5))
+	events.append({ "type": "rally", "squad": sq })
+
+
 func _squad_think(sq: Squad, dt: float) -> void:
 	if not sq.is_active():
 		return
@@ -1636,7 +1714,7 @@ func _squad_think(sq: Squad, dt: float) -> void:
 				u.morale = 0.0
 		events.append({ "type": "rout", "squad": sq })
 		return
-	if sq.side == ENEMY or sq.ally_ai or (sq.auto and sq.commander != null and sq.commander.alive()):
+	if (sq.side == ENEMY or (sq.ally_ai and sq.ally_order == "") or (sq.auto and sq.commander != null and sq.commander.alive())):
 		_enemy_ai(sq, dt)
 	match sq.order:
 		"follow":
@@ -1687,7 +1765,7 @@ func _unit_speed(u: Unit) -> float:
 	var s := u.speed
 	if u.squad != null:
 		s *= float(cfg.formations[u.squad.formation].speed_mult)
-	return s * _terrain_speed(u)
+	return s * _terrain_speed(u) * (Spells.speed_mult(u) if not u.ab.is_empty() else 1.0)
 
 
 ## Mnożnik tempa od terenu pod nogami (las, nurt, bród).
@@ -2459,6 +2537,8 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 	if not u.is_hero:
 		u.cooldown = u.reload * rng.randf_range(0.9, 1.15)
 	u.shot_t = 0.0
+	if spells.cast_wizard(self, u, t):
+		return     # czarodziej rzuca czar zamiast strzelać
 	var d := u.pos.distance_to(t.pos)
 	var acc := BattleRules.ranged_accuracy(d, max_range, c)
 	if volley:
@@ -2478,12 +2558,25 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
 		var tmul := _terrain_ranged(u.pos, t.pos) if terrain != null else 1.0
 		_damage(t, BattleRules.ranged_damage(attack, t.defense * _abil.def_mult(u), rand, c) * tmul * _abil.ranged_resist_mult(t), u, false)
+		if u.splash > 0.0:
+			_splash_hit(u, t, attack, tmul)
 	_abil.after_shot(self, u, t, to, hit)  # potwory
+
+
+## Kula armatnia: obrażenia (mniejsze) także dla żołnierzy obok trafionego, razem z drżeniem morale.
+func _splash_hit(u: Unit, t: Unit, attack: float, tmul: float) -> void:
+	for o in _collect(t.side, t.pos, u.splash):
+		if o == t or not o.alive():
+			continue
+		var r2 := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
+		_damage(o, BattleRules.ranged_damage(attack, o.defense, r2, c) * tmul * u.splash_mult, u, false)
 
 
 func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> void:
 	if t == hero and hero != null:
 		dmg = _hc_hero_damage(dmg)   # koń bierze część ciosu; w pojedynku bohater się poddaje, nie ginie
+	if not t.ab.is_empty() or not src.ab.is_empty():
+		dmg *= Spells.dmg_mult(t, src)   # stany czarów: osłona, urok, strach
 	t.hp -= dmg
 	if src == hero and hero != null and t != hero and (t.side != hero.side or _hc_kind == "shot"):
 		_hc_emit_hit(t, dmg, charge)
@@ -2502,6 +2595,7 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> vo
 	_abil.on_death(self, t, src)  # potwory
 	_death_morale(t)
 	if t.is_companion and t.squad != null and t.squad.commander == t:
+		_squad_perk(t.squad, t, false)
 		t.squad.commander = null
 		t.squad.auto = false
 		events.append({ "type": "commander_down", "squad": t.squad, "unit": t })

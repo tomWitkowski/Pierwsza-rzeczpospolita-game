@@ -80,12 +80,16 @@
     {"id": "wielkie_luki", "name": "Wielkie Łuki", "type": "fort", "faction": "moskwa", "x": 44.7, "z": -65.1},
     {"id": "rylsk", "name": "Rylsk", "type": "town", "faction": "moskwa", "x": 73.2, "z": -12.0},
     {"id": "klowisko", "name": "Kłowisko", "type": "orc_hold", "faction": "orkowie", "x": -48.0, "z": 6.6},
-    {"id": "zebata_brama", "name": "Zębata Brama", "type": "fort", "faction": "orkowie", "x": -42.5, "z": 8.3},
+    {"id": "zebata_brama", "name": "Zębata Brama", "type": "fort", "faction": "orkowie", "x": -43.6, "z": 9.4},
     {"id": "cieszyn", "name": "Cieszyn", "type": "town", "faction": "rp", "x": -36.8, "z": 8.3},
     {"id": "klodzko", "name": "Kłodzko", "type": "town", "faction": "rp", "x": -50.4, "z": 0.7},
     {"id": "raciborz", "name": "Racibórz", "type": "village", "faction": "rp", "x": -39.6, "z": 4.5},
-    {"id": "zywiec", "name": "Żywiec", "type": "village", "faction": "rp", "x": -32.9, "z": 9.1},
+    {"id": "zywiec", "name": "Żywiec", "type": "town", "faction": "rp", "x": -32.9, "z": 9.1},
     {"id": "nowy_targ", "name": "Nowy Targ", "type": "village", "faction": "rp", "x": -27.2, "z": 11.3},
-    {"id": "bielsko", "name": "Bielsko-Biała", "type": "fort", "faction": "rp", "x": -34.0, "z": 7.5}
+    {"id": "bielsko", "name": "Bielsko-Biała", "type": "fort", "faction": "rp", "x": -34.0, "z": 7.5},
+    {"id": "szczecin", "name": "Szczecin", "type": "city", "faction": "szwecja", "x": -64.8, "z": -32.7},
+    {"id": "wolgast", "name": "Wolgast", "type": "fort", "faction": "szwecja", "x": -70.1, "z": -39.6},
+    {"id": "stralsund", "name": "Stralsund", "type": "city", "faction": "szwecja", "x": -74.8, "z": -42.5},
+    {"id": "slupsk", "name": "Słupsk", "type": "town", "faction": "rp", "x": -47.8, "z": -44.1}
   ]
 }

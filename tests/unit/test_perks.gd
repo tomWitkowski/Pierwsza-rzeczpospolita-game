@@ -13,7 +13,7 @@ func before_each():
 
 
 func test_data_valid():
-	assert_eq(Perks.all(pc).size(), 15)
+	assert_eq(Perks.all(pc).size(), 19)
 	for p in Perks.all(pc):
 		assert_true(pc.branches.has(p.branch))
 		assert_false(p.effects.is_empty())

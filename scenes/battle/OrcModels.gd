@@ -23,6 +23,7 @@ const SPECS := {
 	"ork_tarczownik": { "weapon": "axe", "head": "helm", "armor": 2, "scale": 1.0, "shield": true },
 	"ork_wilczy_jezdziec": { "weapon": "sabre", "head": "horned", "armor": 1, "scale": 1.0 },
 	"ork_szaman": { "weapon": "spear", "head": "mask", "armor": 0, "scale": 1.0, "robe": true },
+	"ork_wrozbita": { "weapon": "spear", "head": "horned", "armor": 0, "scale": 1.0, "robe": true, "glow": "ff6a1a" },
 	"ork_ogr": { "weapon": "axe", "head": "mohawk", "armor": 1, "scale": 1.55 },
 	"ork_troll": { "weapon": "axe", "head": "bare", "armor": 0, "scale": 2.3, "skin": "troll" },
 	"ork_wodz": { "weapon": "axe", "head": "horned", "armor": 3, "scale": 1.3 },
@@ -253,7 +254,7 @@ static func _wpn(b: MeshBuilder, kind: String, h: Vector3, tag: float, near: boo
 			# kostur szamana: czaszka, pióra, zielony kamień
 			UnitModels._limb(b, h + Vector3(0, -0.6, 0), h + Vector3(0, 1.55, 0.0), 0.03, 0.025, wood, 5)
 			UnitModels._ball(b, h + Vector3(0, 1.66, 0), Vector3(0.09, 0.1, 0.09), _ct(BONE, tag), 6 if near else 4, 2)
-			UnitModels._ball(b, h + Vector3(0, 1.66, 0.07), Vector3(0.045, 0.045, 0.03), _ct(Color("8fe03a"), tag), 4, 2)
+			UnitModels._ball(b, h + Vector3(0, 1.66, 0.07), Vector3(0.045, 0.045, 0.03), _ct(Color(String(sp.get("glow", "8fe03a"))), tag), 4, 2)
 			if near:
 				for i in 3:
 					UnitModels._limb(b, h + Vector3(0, 1.5, 0), h + Vector3((i - 1) * 0.14, 1.3, 0.04), 0.012, 0.006, _ct(Color("5a8a3a"), UnitModels.CLOTH), 3)

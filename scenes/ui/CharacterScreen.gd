@@ -193,6 +193,15 @@ func _companions() -> void:
 		if GameState.companion_injury.has(cid):
 			where = "ranny do dnia %d" % int(GameState.companion_injury[cid])
 		col.add_child(UiTheme.label("%s · atak %d · obrona %d · żołd %d zł" % [where, int(cd.attack), int(cd.defense), int(cd.wage)], 18, UiTheme.PARCHMENT_DIM))
+		var loy := Campfire.loyalty(GameState.companion_story, cid, DataDB.campfire)
+		col.add_child(UiTheme.label("Lojalność: %d (%s)" % [loy, Campfire.loyalty_label(loy)], 18, UiTheme.GOLD))
+		if cd.has("squad_perk"):
+			col.add_child(UiTheme.label("Zdolność dowódcy: " + String(cd.squad_perk.get("name", "")), 17, UiTheme.PARCHMENT_DIM))
+		var ql := Campfire.quest_line(GameState.companion_story, cid, cd, DataDB.locations)
+		if ql != "":
+			var qlab := UiTheme.label(ql, 17, UiTheme.PARCHMENT_DIM)
+			qlab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			col.add_child(qlab)
 		row.add_child(col)
 		var id: String = cid
 		if not GameState.is_detached(cid):

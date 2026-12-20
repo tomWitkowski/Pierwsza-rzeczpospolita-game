@@ -23,6 +23,8 @@ var title := ""
 var cam_mode := "hero"            # hero / overview
 var cam_dist := 17.0
 var overview_dist := 70.0
+var _ov_pan := Vector2.ZERO      # przesunięcie widoku z góry gałką, gdy bohater padł
+var _fog_base := -1.0            # gęstość mgły z pogody; z góry rzednie (battle.json camera.overview_fog_mult)
 var _cam_target := Vector3.ZERO
 var _shake := 0.0
 var _end_t := -1.0
@@ -39,6 +41,7 @@ var _fps_checked := false
 # widok zza ramienia (tryb "third"): HeroCam liczy kamerę, AimHud celownik i przyciski
 var hero_cam: HeroCam
 var aim_hud: AimHud
+var spell_hud: SpellHud
 var hero_model: Node3D            # HeroModel (bliski model bohatera), jeśli jest
 var _tp: Dictionary = {}          # battle.json "third_person"
 var _vibrate := true              # ustawienie: wibracje przy trafieniach
@@ -46,6 +49,7 @@ var _look_mult := 1.0             # ustawienie: czułość obracania kamery
 var _model_weapon := ""
 var siege_rules: SiegeRules        # bitwa pod murami (ctx.siege), inaczej null
 var siege_deco: SiegeLayout
+var sortie: SortieCamp              # nocny wypad (logic/SiegeInside.gd), inaczej null
 var siege_layout: Dictionary = {}
 
 
@@ -107,11 +111,15 @@ func _ready() -> void:
 	sim.setup(player_units, enemy_units, DataDB.units, b, rng, (GameState.morale + int(Hero.battle_morale_bonus(GameState.hero, DataDB.hero))) if ctx.source == "map" else 70, true,
 		field.obstacles, hero_stats, companions, enemy_form)
 	Perks.apply_battle(sim, hero_stats)
+	Swedes.apply_terrain(sim, "siege" if ctx.has("siege") else String(ctx.get("terrain", "steppe")))   # zdyscyplinowani, ale słabi w ciasnocie
 	_join_allies()   # BattleAllies: pobliskie oddziały z mapy po obu stronach
+	_setup_ally_orders()
 	if ctx.source == "map" and not ctx.has("duel_only"):
 		sim.prepare_angel_descent(DataDB.angels, DataDB.units)   # Angels: anioł w rezerwie
 	sim.phase = "deploy"
 	sim.apply_faction(ctx.get("enemy_faction", ""))
+	if Deployment.load_template().auto and not ctx.has("duel_only"):
+		Deployment.apply(sim, Deployment.load_template())   # domyślne rozstawienie z ustawień
 	Ambush.apply(sim, String(ctx.get("surprise", "")), Ambush.cfg(b))   # zasadzka / zaskoczenie
 	field.attach_sim(sim, ctx.get("enemy_faction", ""), rng)   # rzeźba, mury, tabor kozacki
 	sim.prepare_duel(ctx.get("enemy_lord", {}), DataDB.units, ctx.get("enemy_faction", ""))   # wyzwanie dowódcy (HeroCombat)
@@ -120,6 +128,8 @@ func _ready() -> void:
 		sim.prepare_duel_foe(Duels.foe_stats(DataDB.duels, ctx.duel_only, DataDB.units.get(foe_uid, {})), foe_uid)
 	if ctx.has("siege"):
 		_siege_start()
+	if ctx.has("sortie"):
+		_sortie_start()
 
 	var pf := DataDB.get_faction(GameState.player_faction if ctx.source == "map" else "rp")
 	var ef := DataDB.get_faction(ctx.get("enemy_faction", "bandy"))
@@ -166,9 +176,17 @@ func _ready() -> void:
 	hud.menu_pressed.connect(_open_pause)
 	hud.view_pressed.connect(_toggle_view)
 	hud.begin_pressed.connect(begin)
+	hud.deploy_default_pressed.connect(func():
+		var n := Deployment.apply(sim, Deployment.load_template())
+		EventBus.notify.emit("Rozstawiono według domyślnego układu." if n > 0 else "Brak oddziałów do rozstawienia.", "info"))
+	hud.deploy_save_pressed.connect(func():
+		Deployment.save_template(Deployment.capture(sim, Deployment.load_template()))
+		EventBus.notify.emit("Zapamiętano obecny układ jako domyślny.", "good"))
 	hud.zoom_by.connect(_zoom)
 	_setup_third(colors[0])
+	spell_hud = SpellHud.attach(self)   # czary bohatera i efekty czarów (Spells)
 	hud.command.connect(_on_command)
+	hud.ally_order.connect(_on_ally_order)
 	hud.selection_changed.connect(_on_selection_changed)
 	hud.ground_tapped.connect(_on_ground_tap)
 	hud.enemy_tapped.connect(_on_enemy_tap)
@@ -253,6 +271,7 @@ func _apply_weather_look() -> void:
 		dens = maxf(dens, float(fd.get(key, 0.0)))
 	if dens > 0.0:
 		_env.fog_density = maxf(_env.fog_density, dens)
+	_fog_base = _env.fog_density
 	weather_fx = WeatherFX.new()
 	add_child(weather_fx)
 	weather_fx.setup(str(weather.get("kind", "")), fx, Settings.get_value("quality", "high") == "low")
@@ -280,6 +299,8 @@ func begin() -> void:
 var _hero_fell_noted := false
 var _unhorse_t := 0.0
 var _lead_t := -100.0   # ostatnia wspólna szarża (czas rzeczywisty)
+var _allyo: AllyOrders = null       # rozkazy dla sojuszników (logic/AllyOrders.gd)
+var _ally_rel: Dictionary = {}      # tag sojusznika -> relacja z jego frakcją
 var _hero_colors: Array = [Color.WHITE, Color.WHITE]     # bohater leży po upadku z konia (animacja)
 var _lock: BattleSim.Unit = null   # wróg namierzony przez pomoc w celowaniu
 
@@ -303,6 +324,13 @@ func _process(delta: float) -> void:
 		if cam_mode == "third":
 			sim.hero_input = _third_drive(input, delta)
 			_aim_to_sim()
+		elif sim.hero == null or not sim.hero.alive():
+			# bez bohatera gałka przesuwa widok, a szczypanie przybliża
+			var cc: Dictionary = DataDB.battle.get("camera", {})
+			_ov_pan += input * float(cc.get("pan_speed", 40.0)) * delta * (overview_dist / 70.0)
+			var lim := float(cc.get("pan_limit", 120.0))
+			_ov_pan = _ov_pan.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
+			sim.hero_input = Vector2.ZERO
 		else:
 			sim.hero_input = input     # ekran: w górę = -z świata (kamera patrzy na północ)
 		var bc: Dictionary = DataDB.battle
@@ -316,19 +344,34 @@ func _process(delta: float) -> void:
 			int(bc.get("sim_max_substeps", 4)), float(bc.get("sim_max_frame", 0.2)))
 		for i in int(pl.steps):
 			sim.step(float(pl.dt))
+			if _allyo != null:
+				_allyo.tick(sim, float(pl.dt))
 			if siege_rules != null:
 				siege_rules.tick(sim, float(pl.dt))
+			if sortie != null:
+				sortie.tick(sim, float(pl.dt))
 		hud.set_slowmo(_slow_enabled and _slow_left > 0.0 and scale < 1.0, _slow_left)
 		_check_low_fps(delta)
 	view.update(delta)
 	_third_feedback(delta)
 	audio.listener = Vector2(_cam_target.x, _cam_target.z)
 	audio.on_events(view.frame_events)
+	if spell_hud != null:
+		spell_hud.frame(view.frame_events)
+	if _allyo != null and _allyo.on_events(sim, view.frame_events):
+		var ac: Dictionary = _allyo.cfg
+		_slow_left = maxf(_slow_left, float(ac.get("impact_slowmo_s", 0.9)))
+		hero_cam.shake = maxf(hero_cam.shake, float(ac.get("impact_shake", 0.5)))
+		_shake = maxf(_shake, float(ac.get("impact_shake", 0.5)))
+		audio.play("thunder", sim.hero.pos if sim.hero != null else Vector2.ZERO, float(ac.get("thunder_db", 4.0)))
+		_buzz(80)
 	for e in view.frame_events:
 		if e.type == "reinforce":
 			EventBus.notify.emit("Nadciągają posiłki: %s" % e.squad.label, "good" if e.squad.side == BattleSim.PLAYER else "bad")
 		if e.type == "angel_descend":
 			EventBus.notify.emit(String(DataDB.angels.get("texts", {}).get("descend", "Z nieba zstępuje anioł!")), "good")
+		if e.type == "rally" and e.squad.side == BattleSim.PLAYER and not e.squad.ally_ai:
+			EventBus.notify.emit("%s zebrali się i wracają do boju!" % e.squad.base_name, "good")
 		if e.type == "commander_down" and e.squad.side == BattleSim.PLAYER:
 			EventBus.notify.emit("%s padł! %s bez dowódcy." % [e.unit.name, e.squad.base_name], "bad")
 	_shake = maxf(_shake, view.shake)
@@ -338,6 +381,8 @@ func _process(delta: float) -> void:
 	hud.refresh(sim, title, _banner_screen())
 	if siege_rules != null:
 		_siege_update()
+	if sortie != null:
+		sortie.update_hud()
 	if ctx.has("duel_only") and not _done:
 		_duel_only_tick(delta)
 	elif sim.result != "" and not _done:
@@ -448,7 +493,7 @@ func _follow_camera(delta: float) -> void:
 				s += u.pos
 				n += 1
 		var c := s / maxf(n, 1)
-		want = Vector3(c.x * 0.6, 0, c.y + 4.0)
+		want = Vector3(c.x * 0.6 + _ov_pan.x, 0, c.y + 4.0 + _ov_pan.y)
 	elif sim.hero:
 		var h := sim.hero
 		var ahead: Vector2 = h.pos + h.vel * 0.45 + sim.hero_input.limit_length(1.0) * 3.0 + Vector2(0, -3.5)
@@ -466,6 +511,11 @@ func _apply_camera() -> void:
 	var jitter := Vector3.ZERO
 	if _shake > 0.0:
 		jitter = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.6
+	if _env != null:
+		if _fog_base < 0.0:
+			_fog_base = _env.fog_density
+		var far_k := clampf((dist - 30.0) / 40.0, 0.0, 1.0)
+		_env.fog_density = _fog_base * lerpf(1.0, float(DataDB.battle.get("camera", {}).get("overview_fog_mult", 0.3)), far_k)
 	camera.position = _cam_target + off + jitter
 	camera.look_at(_cam_target + jitter, Vector3.UP)
 
@@ -694,6 +744,26 @@ func _join_allies() -> void:
 		else:
 			ent.erase("color")
 		sim.add_party(int(ent.get("side", 0)), ent, int(ent.get("tag", 0)), DataDB.units)
+
+
+## AllyOrders: relacje sojuszników i kolejka rozkazów.
+func _setup_ally_orders() -> void:
+	_allyo = AllyOrders.new(DataDB.battle.get("ally_orders", {}))
+	for e in ctx.get("allies", []):
+		if int(e.get("side", 0)) == BattleSim.PLAYER:
+			_ally_rel[int(e.get("tag", 0))] = AllyOrders.relation_of(e, func(f: String) -> int: return GameState.relation(f))
+
+
+## Przycisk grupy „Sojusznicy”: rozkaz z opóźnieniem i szansą zależną od relacji.
+func _on_ally_order(order: String) -> void:
+	if _allyo == null or sim.phase != "battle":
+		return
+	var r := _allyo.issue(sim, order, _ally_rel, rng)
+	var names := { "hold": "Trzymajcie pozycję!", "advance": "Naprzód, ruszać!", "charge": "Szarża, bracia!", "follow": "Za mną, panowie!", "free": "Walczcie wedle uznania." }
+	EventBus.notify.emit("Do sojuszników: " + String(names.get(order, order)), "info")
+	if r.ignore > 0:
+		EventBus.notify.emit("%d chorągwi udaje, że nie słyszy…" % r.ignore if r.obey > 0 else "Sojusznicy nie słuchają rozkazów!", "warn")
+	audio.play("shout", sim.hero.pos if sim.hero != null else Vector2.ZERO, -2.0)
 
 
 func _finish() -> void:
@@ -1125,6 +1195,13 @@ func _lead_charge() -> void:
 		return
 	_lead_t = now
 	sim.set_order("cav", "charge")
+	if _allyo != null:
+		var n_all := _allyo.combined_charge(sim, _ally_rel, rng)
+		if _allyo.wing_units_in_charge() > 0:
+			audio.play("thunder", sim.hero.pos, float(_allyo.cfg.get("thunder_db", 4.0)))
+			audio.play("wings", sim.hero.pos, 2.0)
+		if n_all > cav.size():
+			EventBus.notify.emit("Sojusznicza jazda rusza razem z wami!", "good")
 	audio.play("shout", sim.hero.pos, 4.0)
 	EventBus.notify.emit(str(cfg.get("text", "Jazda, za mną! Szarża!")), "good")
 	_slow_left = maxf(_slow_left, float(cfg.get("slowmo_s", 1.2)))
@@ -1195,9 +1272,23 @@ func _siege_start() -> void:
 		sim.set_walls(all)
 	siege_rules = SiegeRules.new()
 	siege_rules.setup(sim, siege_layout, ctx.siege, DataDB.sieges)
+	if bool(ctx.siege.get("breach", false)):    # podkop wybuchł: wyłom w murze od początku bitwy
+		var bid := SiegeInside.breach_wall_id(siege_layout)
+		if bid >= 0:
+			sim.break_wall(bid)
+			EventBus.notify.emit("Wróg wysadził mur w podkopie! Bronić wyłomu!", "bad")
 	var attack := String(ctx.siege.get("attacker", "player")) == "player"
 	EventBus.notify.emit("Wyważcie bramę albo wejdźcie po drabinach i utrzymajcie plac z chorągwią!" if attack
 		else "Wróg idzie na mury! Brońcie bramy, drabin i placu z chorągwią.", "warn")
+
+
+## Nocny wypad: obóz z machinami do spalenia (scenes/battle/SortieCamp.gd).
+func _sortie_start() -> void:
+	sortie = SortieCamp.new()
+	add_child(sortie)
+	sortie.setup(field, sim, ctx.sortie, SiegeInside.cfg().get("sortie", {}), rng)
+	add_child(sortie.hud_node())
+	EventBus.notify.emit("Wypad! Podpalcie machiny oblężnicze, potem wracajcie do bramy.", "warn")
 
 
 func _siege_update() -> void:

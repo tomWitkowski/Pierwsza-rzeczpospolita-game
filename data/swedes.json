@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "_comment": "Szwedzi (logic/Swedes.gd): wojska Królestwa Szwecji wchodzą od północnego zachodu (Pomorze Przednie: Szczecin, Wolgast, Stralsund) albo lądują pod Gdańskiem. Od start_day ruszają zdyscyplinowane armie na miasta Rzeczypospolitej (WarSim: marsz, oblężenie, zdobycie). Stan gry: GameState.swedes. Wszystkie liczby tutaj.",
+  "faction": "szwecja",
+  "start_day": 200,
+  "foreshadow_day": 170,
+  "home_places": ["szczecin", "wolgast", "stralsund"],
+  "war": {
+    "_comment": "launch_chance_per_day: szansa dziennie na nową armię; max_armies: ile naraz; landing_chance: szansa, że armia ląduje z morza zamiast iść z Pomorza; landing: punkt zejścia na ląd i cele desantu; reach: najdalej tyle od miejsc szwedzkich (jednostki mapy) wolno szukać celu.",
+    "launch_chance_per_day": 0.16,
+    "max_armies": 2,
+    "reach": 70.0,
+    "landing_chance": 0.3,
+    "landing": { "x": -38.6, "z": -43.0, "name": "wybrzeże pod Gdańskiem", "goals": ["gdansk", "elblag", "malbork", "slupsk"] },
+    "templates": [
+      { "id": "szwecja_pulk", "weight": 4, "min_day": 0 },
+      { "id": "szwecja_korpus", "weight": 3, "min_day": 215 },
+      { "id": "szwecja_wielka_armia", "weight": 1, "min_day": 250 }
+    ]
+  },
+  "templates": {
+    "szwecja_pulk": {
+      "name": "Pułk szwedzki",
+      "faction": "szwecja",
+      "units": { "szwedzki_pikinier": [16, 26], "szwedzki_muszkieter": [16, 26], "szwedzki_rajtar": [4, 8], "szwedzki_dragon": [4, 8], "szwedzka_artyleria": [1, 2] }
+    },
+    "szwecja_korpus": {
+      "name": "Korpus szwedzki",
+      "faction": "szwecja",
+      "units": { "szwedzki_pikinier": [26, 40], "szwedzki_muszkieter": [28, 42], "szwedzki_rajtar": [8, 14], "szwedzki_dragon": [8, 14], "szwedzka_artyleria": [2, 4], "gwardia_szwedzka": [0, 6] }
+    },
+    "szwecja_wielka_armia": {
+      "name": "Wielka armia szwedzka",
+      "faction": "szwecja",
+      "units": { "szwedzki_pikinier": [40, 60], "szwedzki_muszkieter": [44, 66], "szwedzki_rajtar": [14, 22], "szwedzki_dragon": [12, 20], "szwedzka_artyleria": [4, 8], "gwardia_szwedzka": [8, 16] }
+    }
+  },
+  "terrain": {
+    "_comment": "Szwedzi lubią otwarte pole, a słabną w ciasnocie: morale_add dodaje (ujemne = mniej odwagi) do morale początkowego, speed_mult mnoży tempo marszu. Klucze: typy pól z BattleMaps.",
+    "kanion": { "morale_add": -16, "speed_mult": 0.82 },
+    "gory": { "morale_add": -12, "speed_mult": 0.85 },
+    "miasto": { "morale_add": -10, "speed_mult": 0.9 },
+    "steppe": { "morale_add": 6, "speed_mult": 1.0 }
+  },
+  "texts": {
+    "march": "%s rusza na %s.",
+    "march_log": "Z Pomorza ciągną Szwedzi pod błękitno-żółtymi chorągwiami. Cel: %s.",
+    "landing": "%s wysiada z okrętów na brzegu pod Gdańskiem. Cel: %s.",
+    "landing_log": "Szwedzkie okręty zeszły na ląd tuż pod Gdańskiem. Cel: %s."
+  }
+}

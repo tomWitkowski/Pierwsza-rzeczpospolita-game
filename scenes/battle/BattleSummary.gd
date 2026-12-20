@@ -47,6 +47,9 @@ func show_report(report: Dictionary, title_override := "") -> void:
 		text(String(l), 20, UiTheme.PARCHMENT_DIM)
 	if not report.get("companions_injured", []).is_empty():
 		text("Ranni towarzysze: %s. Wrócą do sił po kilku dniach." % ", ".join(PackedStringArray(report.companions_injured)), 20, UiTheme.PARCHMENT_DIM)
+	for dr in report.get("companion_drama", []):
+		text(String(dr.title), 23, Color("f08a7a") if dr.kind == "death" else UiTheme.GOLD)
+		text(String(dr.text), 20, UiTheme.PARCHMENT_DIM)
 	if not report.get("companions_dead", []).is_empty():
 		text("Polegli towarzysze: %s." % ", ".join(PackedStringArray(report.companions_dead)), 21, Color("f08a7a"))
 	for p in report.get("promotions", []):

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "_comment": "Czary bohatera (hero_spells) i czary czarodziejów-jednostek (wizards, klucz = id jednostki z units.json). kind: fireball (obszar), chain (łańcuch), cone (stożek przed rzucającym), shield (osłona sojuszników), heal (leczenie sojuszników), area (obszar ze stanem: mróz, kurz, trucizna, strach...). status: speed_mult, attack_mult, taken_mult (mnożnik obrażeń otrzymanych), dps, left (s).",
+  "mana": { "base": 60.0, "per_level": 3.0, "regen_per_s": 2.0, "perk_key": "mana", "start_frac": 1.0 },
+  "power": { "per_level": 0.05, "perk_key": "spell_power" },
+  "cooldown_perk_key": "spell_cd",
+  "tick": 0.25,
+  "ui": {
+    "cast_label": "CZAR",
+    "no_mana": "Za mało many",
+    "cooldown": "Czar jeszcze nie gotowy",
+    "unknown": "Nie znasz tego czaru",
+    "too_far": "Cel za daleko",
+    "no_spell": "Nie znasz żadnego czaru",
+    "pick_hint": "Przytrzymaj, by zmienić czar",
+    "hold_s": 0.45,
+    "armed": "Dotknij cel czaru"
+  },
+  "hero_spells": {
+    "ognista_kula": { "name": "Ognista kula", "kind": "fireball", "mana": 28, "cooldown": 6.0, "range": 32.0, "radius": 4.5, "damage": 58, "morale": 9, "aimed": true, "color": "ff7a22",
+      "desc": "Płonąca kula wybucha w celu i rani wszystkich wokół." },
+    "blyskawica": { "name": "Błyskawica", "kind": "chain", "mana": 22, "cooldown": 4.0, "range": 28.0, "jumps": 4, "jump_radius": 7.0, "damage": 44, "falloff": 0.82, "morale": 5, "aimed": true, "color": "bfe4ff",
+      "desc": "Piorun przeskakuje między wrogami." },
+    "tarcza_wiary": { "name": "Tarcza wiary", "kind": "shield", "mana": 30, "cooldown": 14.0, "radius": 13.0, "aimed": false, "color": "ffe48a",
+      "status": { "name": "tarcza", "left": 10.0, "taken_mult": 0.55 },
+      "desc": "Twoi ludzie wokół ciebie przyjmują o połowę mniej ciosów." },
+    "okrzyk_grozy": { "name": "Okrzyk grozy", "kind": "cone", "mana": 24, "cooldown": 12.0, "range": 20.0, "cone_deg": 75, "morale": 38, "aimed": false, "color": "9a5cc8",
+      "status": { "name": "groza", "left": 3.5, "speed_mult": 0.55, "attack_mult": 0.8 },
+      "desc": "Wrogowie przed tobą tracą ducha i słabną." },
+    "uzdrowienie": { "name": "Uzdrowienie", "kind": "heal", "mana": 34, "cooldown": 10.0, "radius": 11.0, "heal": 46, "aimed": false, "color": "8fe07a",
+      "desc": "Rany twoich ludzi w pobliżu zasklepiają się." }
+  },
+  "books": {
+    "_comment": "Księgi czarów w zbrojowni: min_type = najmniejszy typ miejsca (village < town < fort < city).",
+    "ognista_kula": { "price": 420, "min_type": "town", "title": "Pirotechnika, albo ogniste sztuki" },
+    "blyskawica": { "price": 560, "min_type": "city", "title": "O wyładowaniach i piorunach" },
+    "tarcza_wiary": { "price": 380, "min_type": "town", "title": "Modlitewnik obrońcy" },
+    "okrzyk_grozy": { "price": 340, "min_type": "fort", "title": "Pieśni strachu" },
+    "uzdrowienie": { "price": 400, "min_type": "town", "title": "Zielnik i zamawianie ran" },
+    "texts": { "header": "Księgarz i zielarz", "learned": "Nauczyłeś się czaru: %s.", "known": "umiesz", "buy": "Kup i przeczytaj · %d zł" }
+  },
+  "wizards": {
+    "pool": { "chance": { "village": 0.0, "town": 0.12, "fort": 0.08, "city": 0.25 }, "count": [1, 2], "min_relation": 10 },
+    "map": { "chance": 0.08, "chance_per_k": 0.05, "max_chance": 0.4, "count": [1, 2], "min_day": 10 },
+    "units": {
+      "zakonnik_egzorcysta": { "kind": "area", "spell": "Święte światło", "damage": 22, "radius": 3.2, "morale": 8, "bonus_vs": ["pomiot", "orkowie"], "bonus_mult": 2.2, "color": "fff0a0",
+        "status": { "name": "oslepienie", "left": 2.0, "attack_mult": 0.8 } },
+      "charakternik": { "kind": "area", "spell": "Urok", "damage": 12, "radius": 3.0, "morale": 6, "color": "c24a3a",
+        "status": { "name": "urok", "left": 8.0, "attack_mult": 0.65, "speed_mult": 0.9 } },
+      "szaman_stepowy": { "kind": "area", "spell": "Burza piaskowa", "damage": 8, "radius": 5.0, "morale": 4, "color": "d8bd7a",
+        "status": { "name": "kurz", "left": 6.0, "attack_mult": 0.5, "speed_mult": 0.8 } },
+      "wolchw": { "kind": "area", "spell": "Mroźny powiew", "damage": 20, "radius": 3.6, "morale": 5, "color": "bfe8ff",
+        "status": { "name": "mroz", "left": 6.0, "speed_mult": 0.45 } },
+      "runiarz": { "kind": "chain", "spell": "Młot grzmotu", "damage": 30, "jumps": 3, "jump_radius": 6.0, "falloff": 0.8, "morale": 5, "color": "cfe3ff" },
+      "astrolog": { "kind": "area", "spell": "Deszcz gwiazd", "damage": 24, "radius": 4.2, "morale": 7, "color": "e8e0ff",
+        "status": { "name": "oszolomienie", "left": 4.0, "speed_mult": 0.6, "attack_mult": 0.8 } },
+      "wiedzma": { "kind": "area", "spell": "Trujące opary", "damage": 6, "radius": 3.8, "morale": 4, "color": "6fcf3a",
+        "status": { "name": "trucizna", "left": 8.0, "dps": 5.0, "speed_mult": 0.9 } },
+      "larwa_umysl": { "kind": "area", "spell": "Szept strachu", "damage": 4, "radius": 6.5, "morale": 26, "color": "b46ae8",
+        "status": { "name": "strach", "left": 5.0, "attack_mult": 0.7, "speed_mult": 0.85 } },
+      "ork_wrozbita": { "kind": "fireball", "spell": "Ogień z kości", "damage": 36, "radius": 3.6, "morale": 8, "color": "ff6a1a" },
+      "alchemik_szwedzki": { "kind": "fireball", "spell": "Butla ogniowa", "damage": 48, "radius": 2.8, "morale": 6, "color": "ffb43a" }
+    }
+  }
+}

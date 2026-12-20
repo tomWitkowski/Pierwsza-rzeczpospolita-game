@@ -194,13 +194,18 @@ NEW_LOCATIONS = [
 	("rylsk", "Rylsk", "town", "moskwa", 51.57, 34.68),
 	# Południowy zachód: orkowie z Sudetów (fikcyjne Kłowisko i Zębata Brama) i okoliczne miejscowości
 	("klowisko", "Kłowisko", "orc_hold", "orkowie", 49.9, 17.0),
-	("zebata_brama", "Zębata Brama", "fort", "orkowie", 49.75, 17.8),
+	("zebata_brama", "Zębata Brama", "fort", "orkowie", 49.65, 17.64),
 	("cieszyn", "Cieszyn", "town", "rp", 49.75, 18.63),
 	("klodzko", "Kłodzko", "town", "rp", 50.43, 16.65),
 	("raciborz", "Racibórz", "village", "rp", 50.09, 18.22),
-	("zywiec", "Żywiec", "village", "rp", 49.68, 19.2),
+	("zywiec", "Żywiec", "town", "rp", 49.68, 19.2),
 	("nowy_targ", "Nowy Targ", "village", "rp", 49.48, 20.03),
 	("bielsko", "Bielsko-Biała", "fort", "rp", 49.82, 19.04),
+	# Północny zachód: Pomorze Szczecińskie i Przednie pod szwedzkim panowaniem (wyprawy Szwedów, logic/Swedes.gd) i Słupsk
+	("szczecin", "Szczecin", "city", "szwecja", 53.43, 14.55),
+	("wolgast", "Wolgast", "fort", "szwecja", 54.05, 13.77),
+	("stralsund", "Stralsund", "city", "szwecja", 54.31, 13.09),
+	("slupsk", "Słupsk", "town", "rp", 54.46, 17.03),
 ]
 
 # Gościńce: elementy to id miejsc, (szer., dł.) punkty pośrednie albo ("cw", nazwa grobli)
@@ -249,4 +254,6 @@ ROADS = [
 	["krakow", "nowy_targ"], ["krakow", "zywiec"], ["zywiec", "cieszyn"], ["cieszyn", "raciborz"],
 	["raciborz", "zebata_brama"], ["zebata_brama", "klowisko"], ["klowisko", "klodzko"], ["czestochowa", "raciborz"],
 	["zywiec", "bielsko"], ["bielsko", "cieszyn"], ["krakow", "bielsko"],
+	# Północny zachód: gościniec nadmorski Gdańsk - Słupsk - Szczecin - Wolgast - Stralsund
+	["gdansk", "slupsk"], ["slupsk", (54.19, 16.18), (54.15, 15.6), "szczecin"], ["szczecin", "wolgast"], ["wolgast", "stralsund"],
 ]
