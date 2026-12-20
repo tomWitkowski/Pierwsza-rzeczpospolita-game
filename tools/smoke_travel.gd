@@ -23,6 +23,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	root.add_child(load("res://tools/CampaignAutoSkip.gd").new())
 	# DataDB może przeładować dane w swoim _ready, więc wyłączamy wydarzenia dopiero tutaj
 	root.get_node("DataDB").battle.map_parties["spawn_chance"] = 0.0
 	root.get_node("DataDB").map_events.config["chance"] = 0.0

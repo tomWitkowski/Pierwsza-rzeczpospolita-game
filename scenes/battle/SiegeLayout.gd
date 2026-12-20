@@ -154,8 +154,9 @@ func decorate(field: BattleField, layout: Dictionary, render_walls: bool) -> voi
 		gb.box(Vector3(0.5, gh, (e - a).length()), Color("4e3520"), Vector3(mid.x, y + gh * 0.5, mid.y), rot)
 		for k in 3:
 			gb.box(Vector3(0.6, 0.25, (e - a).length() * 0.98), Color("2c2c2c"), Vector3(mid.x, y + 0.8 + k * gh * 0.35, mid.y), rot)
-		_gate_mesh = gb.instance()
-		add_child(_gate_mesh)
+		if render_walls:      # z rendererem pola brama (też wyważona) jest po jego stronie
+			_gate_mesh = gb.instance()
+			add_child(_gate_mesh)
 		for s in [a, e]:
 			var sy: float = hgt.call(s)
 			var th := float(gw.height) + (2.5 if stone else 1.8)

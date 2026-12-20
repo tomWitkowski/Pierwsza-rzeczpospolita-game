@@ -68,6 +68,7 @@ func _wait_scene(name: String) -> bool:
 
 
 func _run() -> void:
+	root.add_child(load("res://tools/CampaignAutoSkip.gd").new())
 	await _frames(20)
 	for round in ROUNDS:
 		var map = current_scene

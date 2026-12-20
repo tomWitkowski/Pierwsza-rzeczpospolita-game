@@ -250,6 +250,9 @@ func begin() -> void:
 	EventBus.notify.emit("Do boju! Zaznacz chorągiew, by wydać jej rozkaz.", "good")
 
 
+var _hero_fell_noted := false
+
+
 func _process(delta: float) -> void:
 	fps_samples.append(delta)
 	if fps_samples.size() > 240:
@@ -261,6 +264,11 @@ func _process(delta: float) -> void:
 			float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 		if k.length() > 0.0:
 			input = k.normalized()
+		if not _hero_fell_noted and sim.hero != null and not sim.hero.alive():
+			_hero_fell_noted = true
+			EventBus.notify.emit("Padłeś ranny! Twoi ludzie walczą dalej – dowodź nimi.", "bad")
+			if cam_mode != "overview":
+				_set_cam_mode("overview")
 		if cam_mode == "third":
 			sim.hero_input = HeroCam.stick_to_world(input, hero_cam.yaw)     # względem kamery
 			_aim_to_sim()

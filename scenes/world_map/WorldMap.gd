@@ -996,6 +996,8 @@ func _init_campaign() -> void:
 
 ## Tapnięcie znacznika otwartej bitwy: jedziemy tam, a w zasięgu pojawia się okno wyboru strony.
 func _tap_campaign_mark(screen_pos: Vector2) -> bool:
+	if camp_markers == null or rig == null or rig.camera == null:
+		return false
 	var m: Dictionary = camp_markers.mark_at(rig.camera, screen_pos)
 	if m.is_empty() or m.kind != "battle":
 		return false
@@ -1028,7 +1030,7 @@ func _open_site() -> void:
 
 ## Czy dojechaliśmy do wybranego znacznika bitwy (woła krok czasu i przyjazd).
 func _check_site_reach() -> void:
-	if _site_target == "" or _modal_open():
+	if _site_target == "" or chapter_card == null or _modal_open():
 		return
 	var here := Vector2(party.position.x, party.position.z)
 	if Campaign.site_near(GameState, here) == _site_target:

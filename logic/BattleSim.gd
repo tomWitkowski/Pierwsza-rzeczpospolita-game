@@ -2351,10 +2351,8 @@ func _check_end() -> void:
 				player_left += 1
 	if enemy_left == 0:
 		result = "win"
-	elif hero != null and not hero.alive():
-		result = "loss"
-	elif hero == null and player_left == 0:
-		result = "loss"
+	elif player_left == 0:
+		result = "loss"     # bohater może paść – bitwa toczy się dalej, póki walczą jego ludzie
 
 
 func summary() -> Dictionary:
