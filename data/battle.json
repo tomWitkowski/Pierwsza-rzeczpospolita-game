@@ -532,6 +532,7 @@
 		"raid_cooldown_hours": 72,
 		"raid_pool_share": 0.5,
     "attack_relation_penalty": 6,
+    "betray_relation_penalty": 30,
     "enemy_of_enemy_bonus": 2
   },
   "formations": {
@@ -661,7 +662,7 @@
 		"_comment": "Widok zza ramienia bohatera (scenes/battle/HeroCam.gd, AimHud.gd). Kąty w radianach, odległości w metrach.",
 		"dist": 4.8, "height": 2.6, "shoulder": 0.95, "look_down": 0.15, "min_dist": 1.3, "clearance": 0.45,
 		"pitch_start": 0.0, "pitch_min": -0.5, "pitch_max": 0.55, "sens": 0.0055, "aim_sens_mult": 0.6,
-		"follow": 14.0, "auto_align": 0.0, "stick_turn_rate": 2.2, "assist_deg": 16.0, "assist_range": 38.0, "assist_spread_mult": 0.45, "stick_dead": 0.18, "reverse_mult": 0.3, "auto_align_after": 1.5,
+		"follow": 14.0, "auto_align": 0.0, "stick_turn_rate": 2.2, "assist_deg": 16.0, "lead_charge": { "min_speed_ratio": 0.5, "cooldown_s": 12.0, "slowmo_s": 1.2, "text": "Jazda, za mną! Szarża!" }, "assist_range": 38.0, "assist_spread_mult": 0.45, "stick_dead": 0.18, "reverse_mult": 0.3, "auto_align_after": 1.5,
 		"fov": 62.0, "fov_kick": 9.0, "charge_kick_mult": 1.4, "aim_zoom": 10.0, "aim_dist_mult": 0.95, "aim_shoulder_mult": 1.5,
 		"aim_range": 40.0, "muzzle_height": 2.3, "pick_range": 80.0,
 		"shake_mult": 0.35, "kill_shake": 0.25, "hitstop_s": 0.06, "hitstop_scale": 0.08,

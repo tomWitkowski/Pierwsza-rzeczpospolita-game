@@ -199,10 +199,16 @@ func is_hostile(faction_id: String) -> bool:
 
 ## Skutki walki ze stroną (nie z bandą): spadek stosunków, a jej wrogowie są wdzięczni.
 func _battle_politics(faction_id: String) -> void:
-	if faction_id == "" or faction_id == "bandy" or faction_id == "pomiot" or faction_id == player_faction:
+	if faction_id == "" or faction_id == "bandy" or faction_id == "pomiot":
 		return
 	var mp: Dictionary = DataDB.battle.map_parties
-	faction_relations[faction_id] = clampi(relation(faction_id) - int(mp.get("attack_relation_penalty", 6)), -100, 100)
+	# napaść na sojusznika (także na własną Rzeczpospolitą) to zdrada: stosunki lecą mocno w dół
+	var pen := int(mp.get("attack_relation_penalty", 6))
+	if relation(faction_id) >= 0 or faction_id == player_faction:
+		pen = int(mp.get("betray_relation_penalty", 30))
+	faction_relations[faction_id] = clampi(relation(faction_id) - pen, -100, 100)
+	if relation(faction_id) <= int(mp.get("hostile_relation", -15)):
+		EventBus.notify.emit("%s uznaje cię za wroga!" % DataDB.get_faction(faction_id).get("name", faction_id), "bad")
 	var rels: Dictionary = DataDB.get_faction(faction_id).get("relations", {})
 	for f in rels:
 		if f != player_faction and f != "bandy" and f != "pomiot" and int(rels[f]) <= -40:

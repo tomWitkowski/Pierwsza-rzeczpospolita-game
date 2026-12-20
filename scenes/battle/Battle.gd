@@ -251,6 +251,9 @@ func begin() -> void:
 
 
 var _hero_fell_noted := false
+var _unhorse_t := 0.0
+var _lead_t := -100.0   # ostatnia wspólna szarża (czas rzeczywisty)
+var _hero_colors: Array = [Color.WHITE, Color.WHITE]     # bohater leży po upadku z konia (animacja)
 var _lock: BattleSim.Unit = null   # wróg namierzony przez pomoc w celowaniu
 
 
@@ -672,6 +675,7 @@ func _fighting() -> bool:
 
 ## Widok zza ramienia: kamera, nakładka celownika, bliski model bohatera.
 func _setup_third(hero_colors: Array) -> void:
+	_hero_colors = hero_colors
 	_tp = DataDB.battle.get("third_person", {})
 	_vibrate = bool(Settings.get_value("vibration", true))
 	_look_mult = float(Settings.get_value("look_sens", 1.0))
@@ -692,9 +696,34 @@ func _setup_third(hero_colors: Array) -> void:
 		var hm_script: Script = load("res://scenes/battle/HeroModel.gd")
 		hero_model = hm_script.new(hero_colors[0], hero_colors[1])
 		add_child(hero_model)
+		EventBus.hero_unhorsed.connect(_on_hero_unhorsed)
 		var hmm = view.get("_hero_mm")
 		if hmm is MultiMesh:
 			(hmm as MultiMesh).visible_instance_count = 0     # bohatera rysuje HeroModel
+
+
+## Bohater spada z konia: on sam leży chwilę na ziemi, a koń bez jeźdźca ucieka galopem.
+func _on_hero_unhorsed() -> void:
+	if hero_model == null or sim.hero == null:
+		return
+	hero_model.call("play", "fall")
+	_unhorse_t = float((DataDB.battle.get("hero_combat", {}).get("horse", {}) as Dictionary).get("unhorse_stun", 1.2)) + 0.4
+	var horse: Node3D = (hero_model.get_script() as Script).new(_hero_colors[0], _hero_colors[1])
+	add_child(horse)
+	horse.call("set_mounted", true)
+	var r = horse.get("_rider")
+	if r is Node3D:
+		(r as Node3D).visible = false
+	horse.call("set_speed", 1.0)
+	var h := sim.hero
+	var dir := Vector2(sin(h.facing), cos(h.facing)).rotated(randf_range(-0.6, 0.6))
+	var yaw := atan2(dir.x, dir.y)
+	var start := h.pos
+	var tw := create_tween()
+	tw.tween_method(func(t: float):
+		var p: Vector2 = start + dir * t * 9.0
+		horse.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, field.height_at(p), p.y)), 0.0, 4.5, 4.5)
+	tw.tween_callback(horse.queue_free)
 
 
 ## Przełącza tryb kamery: "hero" / "third" / "overview".
@@ -901,6 +930,11 @@ func _update_hero_model() -> void:
 		if str(hero_model.get("anim")) != "fall":
 			hero_model.call("play", "fall")
 		return
+	if _unhorse_t > 0.0:
+		_unhorse_t -= get_process_delta_time()
+		if _unhorse_t <= 0.0:
+			hero_model.call("play", "release")     # wstaje i walczy pieszo
+		return
 	var couched := _sim_couched()
 	if couched != _model_couched:
 		_model_couched = couched
@@ -989,9 +1023,35 @@ func _hero_swing(side: String) -> void:
 
 func _hero_couch() -> void:
 	if sim.has_method("hero_couch_lance"):
-		sim.call("hero_couch_lance", not _sim_couched())
+		var on := not _sim_couched()
+		sim.call("hero_couch_lance", on)
+		if on:
+			_lead_charge()
 	else:
 		sim.hero_charge()
+
+
+## Opuszczona kopia w pędzie = sygnał do wspólnej szarży: cała jazda rusza z bohaterem,
+## słychać okrzyk, a chwila zwolnionego tempa pozwala nacieszyć oko.
+func _lead_charge() -> void:
+	if sim.hero == null or not sim.hero.alive() or not _fighting():
+		return
+	var cfg: Dictionary = _tp.get("lead_charge", {})
+	if sim.hero.vel.length() < sim.hero.speed * float(cfg.get("min_speed_ratio", 0.5)):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _lead_t < float(cfg.get("cooldown_s", 12.0)):
+		return
+	var cav := sim.player_squads().filter(func(q): return q.kind == "cav" and q.count_alive() > 0)
+	if cav.is_empty():
+		return
+	_lead_t = now
+	sim.set_order("cav", "charge")
+	audio.play("shout", sim.hero.pos, 4.0)
+	EventBus.notify.emit(str(cfg.get("text", "Jazda, za mną! Szarża!")), "good")
+	_slow_left = maxf(_slow_left, float(cfg.get("slowmo_s", 1.2)))
+	hero_cam.shake = maxf(hero_cam.shake, 0.3)
+	_buzz(60)
 
 
 func _hero_cycle() -> void:

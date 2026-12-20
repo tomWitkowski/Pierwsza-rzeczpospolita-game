@@ -14,6 +14,11 @@ var _vel := 0.0
 var _drag_y := 0.0
 var _last_t := 0.0
 var _dragging := false
+var _active := false          # ten kontener prowadzi bieżące przeciąganie
+var _start_y := 0.0
+var _start_scroll := 0
+static var _claim: Object = null       # najgłębszy przewijalny kontener pod palcem
+static var _claim_ms := -1
 
 
 func _init() -> void:
@@ -32,6 +37,22 @@ func _input(event: InputEvent) -> void:
 	# podgląd ruchu palca (bez konsumowania): liczymy prędkość do bezwładności
 	if not is_visible_in_tree():
 		return
+	var press: bool = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+	if press:
+		# palec położony: przewija najgłębszy kontener, który ma co przewijać (dzieci dostają _input pierwsze)
+		var now_ms := Time.get_ticks_msec()
+		_active = false
+		if get_global_rect().has_point(event.position) and _can_scroll() and not (_claim != null and is_instance_valid(_claim) and _claim != self and now_ms - _claim_ms < 50):
+			_claim = self
+			_claim_ms = now_ms
+			_active = true
+			_start_y = event.position.y
+			_start_scroll = scroll_vertical
+	if (event is InputEventScreenDrag or (event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0)) and _active:
+		# przewijanie własne, także gdy palec zaczął na przycisku; pozycja bezwzględna = bez podwójnego przesuwu
+		var dy: float = event.position.y - _start_y
+		if absf(dy) > DEADZONE:
+			scroll_vertical = int(_start_scroll - (dy - signf(dy) * DEADZONE))
 	if event is InputEventScreenDrag or (event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0):
 		if get_global_rect().has_point(event.position):
 			var now := Time.get_ticks_msec() / 1000.0
@@ -48,6 +69,7 @@ func _input(event: InputEvent) -> void:
 		else:
 			_vel = 0.0
 		_dragging = false
+		_active = false
 	elif (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		_vel = 0.0
 		_dragging = false
@@ -61,3 +83,8 @@ func _process(delta: float) -> void:
 	if absf(_vel) < MIN_SPEED or scroll_vertical == before:
 		_vel = 0.0
 		set_process(false)
+
+
+func _can_scroll() -> bool:
+	var bar := get_v_scroll_bar()
+	return bar.max_value - bar.page > 1.0

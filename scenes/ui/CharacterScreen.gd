@@ -29,6 +29,8 @@ func close() -> void:
 
 
 func _go(p: String) -> void:
+	if p != page:
+		forget_scroll()     # inna zakładka: od góry; ta sama: zostajemy w miejscu
 	page = p
 	call_deferred("_build")
 
