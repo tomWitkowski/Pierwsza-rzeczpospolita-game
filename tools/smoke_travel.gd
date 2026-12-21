@@ -61,7 +61,7 @@ func _run() -> void:
 		var gs = root.get_node("GameState")
 		gs.morale = 100
 		print("%-13s -> %s  (%s)" % [id, "OK" if arrived_at == id else "BŁĄD: " + arrived_at, MapClock.format(gs.day, gs.hours)])
-		var held: bool = gs.location_faction(id) == "pomiot" or root.get_node("DataDB").get_location(id).get("type", "") == "nest"
+		var held: bool = gs.location_faction(id) in ["pomiot", "orkowie"] or root.get_node("DataDB").get_location(id).get("type", "") in ["nest", "orc_hold"]
 		if arrived_at == id and (gs.current_location == id or held):
 			ok += 1
 	print("Odwiedzone: %d / %d" % [ok, ids.size()])

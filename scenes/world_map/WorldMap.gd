@@ -651,7 +651,11 @@ func _open_encounter(n: MapParty) -> void:
 		hud.refresh()
 		SaveSystem.autosave()
 		battle_summary.show_report(report))
-	var buttons: Array = [fight, auto]
+	var setup_btn := UiTheme.make_button("Rozstawienie")
+	setup_btn.icon_name = "men"
+	setup_btn.subtitle = "grupy i układ wojska"
+	setup_btn.pressed.connect(func(): DeploymentModal.show_in(self))
+	var buttons: Array = [fight, auto, setup_btn]
 	if d.has("garrison_of"):
 		fight.text = "Szturm!"
 		var back := UiTheme.make_button("Wycofaj się")
@@ -1011,6 +1015,9 @@ func _on_party_arrived(location_id: String) -> void:
 ## Dotarliśmy do miejsca zajętego przez Pomiot: wychodzi załoga ("Odbij gród!"). Gniazdo ma Matkę.
 func _open_garrison(location_id: String) -> void:
 	var loc := DataDB.get_location(location_id)
+	if Strongholds.is_stronghold(location_id) and Strongholds.is_down(GameState, location_id):
+		EventBus.notify.emit("%s: tunele puste i zimne. Rój jeszcze się tu nie odrodził." % loc.get("name", ""), "info")
+		return
 	if Infection.is_nest(location_id) and Infection.nest_down(GameState):
 		EventBus.notify.emit("Gniazdo jest martwe: zapadnięte tunele i śluz. Rój jeszcze się nie odrodził.", "info")
 		return
@@ -1036,6 +1043,9 @@ func _open_garrison(location_id: String) -> void:
 ## Dotarliśmy do miejsca zajętego przez orków: z bramy wychodzi załoga (Kłowisko ma wodza i całe wojsko).
 func _open_orc_garrison(location_id: String) -> void:
 	var loc := DataDB.get_location(location_id)
+	if Strongholds.is_stronghold(location_id) and Strongholds.is_down(GameState, location_id):
+		EventBus.notify.emit("%s jest wyludnione: porzucone szałasy i zimne paleniska. Orkowie wrócą dopiero za jakiś czas." % loc.get("name", ""), "info")
+		return
 	if Orcs.is_home(location_id) and Orcs.is_down(GameState):
 		EventBus.notify.emit("Kłowisko jest wyludnione: spalone szałasy i zimne paleniska. Orkowie wrócą dopiero za jakiś czas.", "info")
 		return

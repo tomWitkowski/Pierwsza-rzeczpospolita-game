@@ -49,7 +49,7 @@ func test_every_faction_has_own_wizard():
 
 func test_learn_and_known():
 	var h := Hero.new_hero(DataDB.hero)
-	assert_eq(Spells.known_for(h, DataDB.perks).size(), 0)
+	assert_eq(Spells.known_for(h, DataDB.perks).size(), Spells.load_data().start_spells.size())
 	assert_true(Spells.learn(h, "ognista_kula"))
 	assert_false(Spells.learn(h, "ognista_kula"))
 	assert_false(Spells.learn(h, "nie_ma"))

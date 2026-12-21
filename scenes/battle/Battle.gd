@@ -36,6 +36,7 @@ var _sun: DirectionalLight3D
 var weather_fx: WeatherFX
 var _slow_enabled := true         # ustawienie: spowolnienie przy rozkazach
 var _slow_left := 0.0             # pozostałe rzeczywiste sekundy spowolnienia
+var _sel_scale := 1.0             # płynny mnożnik czasu przy wyborze rozkazu (select_slowmo)
 var _bt := 0.0                    # czas rzeczywisty trwania bitwy (do pomiaru FPS)
 var _fps_checked := false
 # widok zza ramienia (tryb "third"): HeroCam liczy kamerę, AimHud celownik i przyciski
@@ -179,6 +180,7 @@ func _ready() -> void:
 	hud.deploy_default_pressed.connect(func():
 		var n := Deployment.apply(sim, Deployment.load_template())
 		EventBus.notify.emit("Rozstawiono według domyślnego układu." if n > 0 else "Brak oddziałów do rozstawienia.", "info"))
+	hud.deploy_editor_pressed.connect(_open_deploy_editor)
 	hud.deploy_save_pressed.connect(func():
 		Deployment.save_template(Deployment.capture(sim, Deployment.load_template()))
 		EventBus.notify.emit("Zapamiętano obecny układ jako domyślny.", "good"))
@@ -277,6 +279,22 @@ func _apply_weather_look() -> void:
 	weather_fx.setup(str(weather.get("kind", "")), fx, Settings.get_value("quality", "high") == "low")
 
 
+## Okno „Rozstawienie” w fazie rozstawienia; po zamknięciu szablon od razu rozstawia wojsko.
+func _open_deploy_editor() -> void:
+	if sim.phase != "deploy" or hud.blocked:
+		return
+	hud.blocked = true
+	hud.select([])
+	var m := DeploymentModal.show_in(self)
+	m.closed.connect(func():
+		hud.blocked = false
+		hud._grp_sig = ""
+		hud._groups = SquadGroups.load_groups()
+		if sim.phase == "deploy":
+			var n := Deployment.apply(sim, Deployment.load_template())
+			EventBus.notify.emit("Rozstawiono według nowego układu." if n > 0 else "Brak oddziałów do rozstawienia.", "info"))
+
+
 ## Koniec rozstawienia: zaczyna się bitwa.
 func begin() -> void:
 	if sim.phase != "deploy":
@@ -336,6 +354,11 @@ func _process(delta: float) -> void:
 		var bc: Dictionary = DataDB.battle
 		var scale := BattleTiming.slow_scale(_slow_enabled, _slow_left, float(bc.get("slowmo", 0.5)))
 		_slow_left = BattleTiming.tick_slow(_slow_left, delta)
+		# wybór rozkazu: płynne spowolnienie, dopóki oddział jest zaznaczony (bez limitu czasu)
+		var ss: Dictionary = bc.get("select_slowmo", {})
+		var sel_target := BattleTiming.select_target(_slow_enabled and sim.phase == "battle" and not hud.selected.is_empty(), float(ss.get("scale", 0.35)))
+		_sel_scale = BattleTiming.ease_scale(_sel_scale, sel_target, delta, float(ss.get("ease_s", 0.25)))
+		scale = minf(scale, _sel_scale)
 		if sim.result != "":
 			scale = 0.35
 		scale *= hero_cam.time_mult()     # hit-stop po zabiciu (tylko w widoku zza ramienia)
@@ -350,7 +373,7 @@ func _process(delta: float) -> void:
 				siege_rules.tick(sim, float(pl.dt))
 			if sortie != null:
 				sortie.tick(sim, float(pl.dt))
-		hud.set_slowmo(_slow_enabled and _slow_left > 0.0 and scale < 1.0, _slow_left)
+		hud.set_slowmo(_slow_enabled and scale < 1.0 and (_slow_left > 0.0 or _sel_scale < 0.97), _slow_left if _slow_left > 0.0 else 99.0)
 		_check_low_fps(delta)
 	view.update(delta)
 	_third_feedback(delta)
@@ -403,6 +426,8 @@ func _process(delta: float) -> void:
 ## rozkaz albo "Do boju" kończy spowolnienie.
 func _on_selection_changed() -> void:
 	var cnt := hud.selected.size() if sim.phase == "battle" else 0
+	if DataDB.battle.has("select_slowmo"):
+		return     # spowolnienie zaznaczenia obsługuje _sel_scale (płynnie, do odznaczenia)
 	_slow_left = BattleTiming.slow_after_selection(_slow_left, cnt, _slow_enabled, float(DataDB.battle.get("slowmo_max_s", 4.0)))
 
 
@@ -843,8 +868,6 @@ func _setup_third(hero_colors: Array) -> void:
 	aim_hud.aim_started.connect(_aimed_shot)
 	aim_hud.aim_released.connect(func(): hero_cam.aiming = false)
 	aim_hud.swing.connect(_hero_swing)
-	aim_hud.couch_pressed.connect(_hero_couch)
-	aim_hud.cycle_pressed.connect(_hero_cycle)
 	aim_hud.has_combat_api = sim.has_method("hero_fire_aimed")
 	if sim.hero and ResourceLoader.exists("res://scenes/battle/HeroModel.gd"):
 		var hm_script: Script = load("res://scenes/battle/HeroModel.gd")
@@ -1025,9 +1048,8 @@ func _third_feedback(_delta: float) -> void:
 	var swing_cd := sim.hero_power_cd / 3.5
 	if sim.has_method("hero_swing"):
 		swing_cd = float(sim.get("_hc_swing_cd")) / maxf(float(((sim.get("hc") as Dictionary).get("saber", {}) as Dictionary).get("cooldown", 0.55)), 0.05) if "_hc_swing_cd" in sim else 0.0
-	var mounted: bool = bool(sim.call("hero_mounted")) if sim.has_method("hero_mounted") else true
-	var can_couch := mounted and (w == "lance" if sim.has_method("hero_couch_lance") else true)
-	aim_hud.set_buttons(clampf(shoot_cd, 0.0, 1.0), shoot_off, clampf(swing_cd, 0.0, 1.0), alive, can_couch, sim.has_method("hero_cycle_weapon"))
+	aim_hud.attack_kind = _auto_attack_kind()
+	aim_hud.set_buttons(clampf(shoot_cd, 0.0, 1.0), shoot_off, clampf(swing_cd, 0.0, 1.0), alive)
 	aim_hud.edge_marks = _edge_marks()
 
 
@@ -1163,11 +1185,45 @@ func _aimed_shot() -> void:
 		_buzz(int((_tp.get("vibrate_ms", {}) as Dictionary).get("shot", 25)))
 
 
-## Cięcie: kierunek machnięcia z przycisku ("auto" = na przemian lewo/prawo).
+## Stan do automatycznego wyboru ataku: jazda konna, kopia, tempo i najbliższy wróg przed bohaterem.
+func _auto_attack_state() -> Dictionary:
+	var h := sim.hero
+	var st := { "mounted": false, "has_lance": false, "speed_ratio": 0.0, "enemy_dist": -1.0, "enemy_dot": 0.0 }
+	if h == null:
+		return st
+	st["mounted"] = h.mounted
+	st["has_lance"] = sim.has_method("hero_loadout") and (sim.call("hero_loadout") as Array).has("lance")
+	st["speed_ratio"] = h.vel.length() / maxf(h.speed, 0.1) * (1.25 if sim.hero_charge_t > 0.0 else 1.0)
+	var aim: Vector2 = sim.hero_aim_dir if sim.hero_aim_dir.length() > 0.01 else Vector2(sin(h.facing), cos(h.facing))
+	var best := INF
+	for u in sim.units:
+		if u.side == h.side or not u.alive() or u.reserve:
+			continue
+		var rel: Vector2 = u.pos - h.pos
+		var d := rel.length()
+		if d < best and d > 0.01 and rel.normalized().dot(aim.normalized()) >= 0.0:
+			best = d
+			st["enemy_dist"] = d
+			st["enemy_dot"] = rel.normalized().dot(aim.normalized())
+	return st
+
+
+func _auto_attack_kind() -> String:
+	return HeroCombat.auto_attack_kind(_auto_attack_state(), (sim.get("hc") as Dictionary).get("auto_attack", {}) if "hc" in sim else {})
+
+
+## ATAK (jeden przycisk): kopia w szarży na wroga przed nami, w innych przypadkach szabla.
+## side: kierunek machnięcia szabli ("auto" = na przemian lewo/prawo).
 func _hero_swing(side: String) -> void:
 	if not sim.has_method("hero_swing"):
 		sim.hero_power_strike()
 		return
+	if _auto_attack_kind() == "lance" and sim.has_method("hero_couch_lance"):
+		_hero_couch()
+		if _sim_couched():
+			return
+	if _hero_weapon() == "lance" and sim.has_method("hero_set_weapon"):
+		sim.call("hero_set_weapon", "saber")
 	if side == "auto":
 		side = "left" if _swing_alt else "right"
 		_swing_alt = not _swing_alt
@@ -1250,6 +1306,9 @@ func _siege_cfg(b: Dictionary) -> Dictionary:
 	# twierdze górskie mają własny teren (wzgórza, urwiska): data/sieges.json -> fortresses.<id>.terrain
 	out.terrain["siege"].merge(SiegeRules.fortress(String(ctx.siege.get("loc_id", ""))).get("terrain", {}), true)
 	out.enemy_ai.advance_delay = 1.0e9
+	var fbt: Dictionary = DataDB.sieges.get("battle", {}).get("field_by_type", {}).get(String(ctx.siege.get("type", "town")), {})
+	for k in fbt:
+		out.field[k] = fbt[k]
 	return out
 
 

@@ -25,7 +25,7 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 	var radii: Array = bc.get("ring", {}).get(loc_type, [30, 18])
 	var rx := float(radii[0])
 	var ry := float(radii[1])
-	var cy := float(bc.get("center_y", 40))
+	var cy := float(bc.get("center_y_by_type", {}).get(loc_type, bc.get("center_y", 40)))
 	# obrońca to strona z ujemnym y (wróg) albo dodatnim (gracz broni miasta)
 	var player_defends := String(siege.get("attacker", "player")) != "player"
 	var center := Vector2(0, cy if player_defends else -cy)

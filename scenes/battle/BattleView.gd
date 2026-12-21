@@ -463,7 +463,7 @@ func _update_units(delta: float) -> void:
 				continue
 			var pose := _weapon_pose(u, wkind)
 			var tint := _tint(u)
-			var sc := (0.96 + 0.08 * float((id * 37) % 11) / 10.0) * OrcModels.scale_of(u.uid)
+			var sc := (0.96 + 0.08 * float((id * 37) % 11) / 10.0) * OrcModels.scale_of(u.uid) * UnitModels.kin_scale(u.uid)
 			if f > 0.0:
 				_put(buf, nn, xf, sc, tint, _custom(u, pose, f, false))
 				nn += 1

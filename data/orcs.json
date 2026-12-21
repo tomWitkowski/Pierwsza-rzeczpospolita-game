@@ -22,6 +22,14 @@
     ],
     "pick_nearest": 2
   },
+  "permanent": {
+    "_comment": "Stałe twierdze orków w Tatrach (logic/Strongholds.gd): pokonana załoga milczy przez down_days, a zdobyta twierdza wraca w ręce orków po respawn_days. Załoga: garrisons.stronghold.",
+    "ids": ["czarna_paszcza", "krwawy_zleb", "kamienny_kiel", "wilcza_kuznia", "zgrzytnik"],
+    "down_days": 45,
+    "respawn_days": 60,
+    "fame": 120,
+    "relation": 14
+  },
   "capture": {
     "capture_relation_penalty": -3
   },
@@ -59,6 +67,11 @@
       "name": "Załoga orków",
       "faction": "orkowie",
       "units": { "ork_topornik": [14, 24], "ork_lucznik": [6, 10], "ork_tarczownik": [4, 8], "ork_szaman": [0, 1], "ork_ogr": [0, 1], "ork_troll": [0, 1] }
+    },
+    "stronghold": {
+      "name": "Załoga twierdzy orków",
+      "faction": "orkowie",
+      "units": { "ork_topornik": [60, 80], "ork_lucznik": [24, 34], "ork_tarczownik": [18, 26], "ork_wilczy_jezdziec": [8, 14], "ork_szaman": [3, 5], "ork_ogr": [6, 9], "ork_troll": [3, 5] }
     },
     "gate": {
       "name": "Straż Zębatej Bramy",

@@ -47,6 +47,11 @@ func _run() -> void:
 	for i in 40:
 		await process_frame
 	await _shot("m_third_start")
+	battle.aim_hud.picker_open = true
+	for i in 3:
+		await process_frame
+	await _shot("m_picker")
+	battle.aim_hud.picker_open = false
 	var cast_ok := 0
 	for id in ["ognista_kula", "blyskawica", "okrzyk_grozy", "tarcza_wiary", "uzdrowienie"]:
 		sim.spells.mana = sim.spells.mana_max
@@ -67,6 +72,11 @@ func _run() -> void:
 	sim.spells.cast_hero(sim, "ognista_kula", foes[1].pos)
 	for i in 6:
 		await process_frame
+	battle.spell_hud._toggle_list(true)
+	for i in 3:
+		await process_frame
+	await _shot("m_overview_list")
+	battle.spell_hud._toggle_list(false)
 	await _shot("m_overview")
 	var frames := 0
 	while sim.result == "" and frames < 60 * 8:

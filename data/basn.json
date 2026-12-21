@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "_comment": "Królestwo Zaklętej Puszczy (logic/Fairy.gd): baśniowa potęga w Niemczech, drugi co do wielkości i najbardziej zaczepny wróg Rzeczypospolitej. Od start_day z jego grodów ruszają kolejne armie na polskie miasta (najpierw te przy zachodniej granicy: Śląsk, Wielkopolska, Pomorze). Stan gry: GameState.basn. Wszystkie liczby tutaj.",
+  "faction": "basn",
+  "start_day": 44,
+  "foreshadow_day": 24,
+  "war": {
+    "_comment": "launch_chance_per_day: szansa dziennie na nową armię; max_armies: ile naraz (Szwedzi mają 2); reach: najdalej tyle (jednostki mapy) od miejsca wyjścia do celu; front: punkt przy polskiej granicy, od którego szuka się najbliższego grodu wyjściowego; boost_per_loss: o ile rośnie szansa wyprawy za każdą utraconą (odbitą przez gracza) twierdzę; dragon_min_day: od kiedy w hordzie może być smok.",
+    "launch_chance_per_day": 0.24,
+    "max_armies": 5,
+    "reach": 95.0,
+    "front": { "x": -52.0, "z": -14.0 },
+    "templates": [
+      { "id": "basn_zwiad", "weight": 3, "min_day": 0 },
+      { "id": "basn_zastep", "weight": 4, "min_day": 0 },
+      { "id": "basn_wyprawa", "weight": 3, "min_day": 70 },
+      { "id": "basn_horda", "weight": 2, "min_day": 140 },
+      { "id": "basn_smocza_horda", "weight": 1, "min_day": 200 }
+    ]
+  },
+  "templates": {
+    "basn_zwiad": {
+      "name": "Zwiad Puszczy",
+      "faction": "basn",
+      "units": { "elf_zwiadowca": [8, 14], "elf_lucznik": [3, 6], "jezdziec_jelenia": [2, 4] }
+    },
+    "basn_zastep": {
+      "name": "Zastęp Puszczy",
+      "faction": "basn",
+      "units": { "elf_lucznik": [14, 22], "elf_zwiadowca": [6, 10], "krasnolud_topornik": [14, 22], "krasnolud_kusznik": [6, 10], "jezdziec_jelenia": [5, 9], "elf_zaklinacz": [0, 1] }
+    },
+    "basn_wyprawa": {
+      "name": "Wyprawa Puszczy",
+      "faction": "basn",
+      "units": { "elf_lucznik": [28, 40], "elf_zwiadowca": [10, 16], "krasnolud_topornik": [30, 44], "krasnolud_mlotnik": [8, 14], "krasnolud_kusznik": [12, 20], "jezdziec_jelenia": [10, 16], "rycerz_niedzwiedzia": [3, 6], "elf_zaklinacz": [1, 3] }
+    },
+    "basn_horda": {
+      "name": "Wielka Wyprawa Puszczy",
+      "faction": "basn",
+      "units": { "elf_lucznik": [38, 56], "elf_zwiadowca": [12, 20], "krasnolud_topornik": [38, 56], "krasnolud_mlotnik": [14, 22], "krasnolud_kusznik": [16, 26], "jezdziec_jelenia": [14, 22], "rycerz_niedzwiedzia": [6, 12], "elf_zaklinacz": [2, 4] }
+    },
+    "basn_smocza_horda": {
+      "name": "Smocza Wyprawa Puszczy",
+      "faction": "basn",
+      "units": { "elf_lucznik": [34, 50], "elf_zwiadowca": [10, 18], "krasnolud_topornik": [34, 50], "krasnolud_mlotnik": [14, 22], "krasnolud_kusznik": [14, 24], "jezdziec_jelenia": [12, 20], "rycerz_niedzwiedzia": [6, 12], "elf_zaklinacz": [2, 4], "smok_basni": [1, 1] }
+    }
+  },
+  "texts": {
+    "march": "%s rusza na %s.",
+    "march_log": "Z zachodnich puszcz ciągnie Królestwo Zaklętej Puszczy pod zielono-srebrnymi chorągwiami. Cel: %s."
+  }
+}

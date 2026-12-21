@@ -40,7 +40,7 @@ func test_location_and_units():
 func test_strongest_fortress():
 	var b: Dictionary = SiegeRules.fortress("bielsko")
 	for k in DataDB.sieges.fortresses:
-		if k == "bielsko" or not (DataDB.sieges.fortresses[k] is Dictionary):
+		if k == "bielsko" or not (DataDB.sieges.fortresses[k] is Dictionary) or Strongholds.is_stronghold(String(k)):
 			continue
 		var o: Dictionary = DataDB.sieges.fortresses[k]
 		assert_true(float(b.thick_mult) >= float(o.thick_mult), k)
@@ -134,6 +134,8 @@ func test_player_sortie_loan_and_expiry():
 func test_no_target_blocks_sortie():
 	gs.location_owner["zebata_brama"] = "rp"
 	gs.location_owner["klowisko"] = "rp"
+	for sid in Strongholds.ids_of("orkowie"):
+		gs.location_owner[sid] = "rp"
 	assert_ne(Bielsko.sortie_error(gs, 50), "")
 	var r := Bielsko.start_sortie(gs, 0)
 	assert_true(r.is_empty())

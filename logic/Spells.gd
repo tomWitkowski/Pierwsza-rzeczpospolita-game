@@ -53,6 +53,9 @@ static func is_wizard(uid: String) -> bool:
 ## Czary znane bohaterowi: nauczone (hero.spells) plus dane umiejętnościami (efekt spell_<id>).
 static func known_for(hero: Dictionary, pcfg: Dictionary) -> Array:
 	var out: Array = []
+	for id in Array(load_data().get("start_spells", [])):
+		if hero_spell(String(id)).size() > 0 and not out.has(String(id)):
+			out.append(String(id))
 	for id in Array(hero.get("spells", [])):
 		if hero_spell(String(id)).size() > 0 and not out.has(String(id)):
 			out.append(String(id))
@@ -114,6 +117,30 @@ func cycle() -> String:
 		return ""
 	selected = (selected + 1) % known.size()
 	return selected_id()
+
+
+## Lista do okienka wyboru czaru: tylko znane czary (kolejność stała), każdy z kosztem many,
+## odnowieniem 0..1 i gotowością. selected = ostatnio użyty (pierwszy po otwarciu).
+func picker_entries() -> Array:
+	var out: Array = []
+	for i in known.size():
+		var id := String(known[i])
+		var info := hero_spell(id)
+		var err := can_cast(id)
+		out.append({ "id": id, "index": i, "name": String(info.get("name", id)), "mana": int(info.get("mana", 0)),
+			"cd_k": cooldown_k(id), "cd_s": cooldown_of(id), "ready": err == "", "err": err,
+			"color": Color(String(info.get("color", "ffffff"))), "aimed": bool(info.get("aimed", false)),
+			"selected": i == clampi(selected, 0, maxi(known.size() - 1, 0)) })
+	return out
+
+
+## Wybiera czar z listy po id (zapamiętuje jako ostatni). false, gdy go nie znasz.
+func select_id(id: String) -> bool:
+	var i := known.find(id)
+	if i < 0:
+		return false
+	selected = i
+	return true
 
 
 func cooldown_of(id: String) -> float:

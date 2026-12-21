@@ -37,7 +37,11 @@ BALTIC = [
 	(57.45, 9.75), (57.25, 9.45), (57.12, 8.6), (56.95, 8.3), (56.7, 8.2), (56.4, 8.1), (56.0, 8.12),
 	(55.6, 8.08), (55.45, 8.35), (55.3, 8.55), (55.1, 8.5), (54.95, 8.65), (54.5, 8.85), (54.3, 8.65),
 	(54.15, 8.85), (53.95, 8.85), (53.87, 8.7), (53.6, 8.2), (53.4, 7.3), (53.55, 6.8), (53.45, 6.0),
-	(53.4, 5.5), (53.0, 4.7), (52.5, 3.5), (52.5, -2.0),
+	(53.4, 5.5), (53.0, 4.7),
+	# wybrzeże Niderlandów i Flandrii (Teksel, Holandia, Zelandia), dalej Kanał La Manche aż poza mapę
+	(52.95, 4.6), (52.6, 4.55), (52.35, 4.5), (52.1, 4.2), (51.95, 4.0), (51.75, 3.8), (51.55, 3.4),
+	(51.4, 3.4), (51.3, 3.25), (51.15, 2.75), (51.05, 2.3), (50.95, 1.85), (50.7, 1.6), (50.1, 1.4),
+	(49.7, 0.9), (49.45, 0.1), (49.45, -2.0),
 ]
 
 BLACK = [
@@ -79,6 +83,7 @@ LAKES = {
 	"Śniardwy": [(53.7, 21.6), (53.78, 21.85), (53.82, 21.78), (53.76, 21.55)],
 	"Mamry": [(54.05, 21.6), (54.15, 21.75), (54.2, 21.65), (54.12, 21.55)],
 	"Narocz": [(54.8, 26.65), (54.9, 26.75), (54.88, 26.9), (54.78, 26.8)],
+	"Zuiderzee": [(53.02, 5.0), (53.0, 5.35), (52.75, 5.4), (52.5, 5.35), (52.3, 5.25), (52.35, 5.0), (52.6, 4.95), (52.85, 4.9)],
 }
 
 # Bagna Polesia i inne mokradła (kanał B maski: ciemniejsza, podmokła ziemia)
@@ -135,6 +140,8 @@ RIVERS = [
 	("Desna", 0.4, [(53.5, 34.4), (52.0, 33.3), (51.6, 32.0), (51.5, 31.3), (50.6, 30.6)]),
 	("Dniestr", 0.65, [(49.3, 23.2), (49.12, 24.7), (48.65, 25.73), (48.5, 26.5), (48.45, 27.8), (48.15, 28.3),
 		(46.83, 29.47), (46.2, 30.35)]),
+	("Ren", 0.6, [(47.6, 7.6), (48.6, 8.0), (49.45, 8.45), (50.1, 8.2), (50.9, 7.0), (51.4, 6.75), (51.85, 6.1), (51.9, 5.2), (51.95, 4.2)]),
+	("Łaba", 0.5, [(50.3, 14.4), (51.05, 13.74), (51.9, 12.9), (52.12, 11.65), (52.9, 11.1), (53.4, 10.2), (53.55, 9.95), (53.85, 9.3), (53.95, 8.9)]),
 	("Boh", 0.5, [(49.6, 26.5), (49.55, 27.9), (49.23, 28.47), (48.8, 28.9), (48.05, 30.85), (46.97, 31.95), (46.6, 31.97)]),
 ]
 
@@ -206,6 +213,41 @@ NEW_LOCATIONS = [
 	("wolgast", "Wolgast", "fort", "szwecja", 54.05, 13.77),
 	("stralsund", "Stralsund", "city", "szwecja", 54.31, 13.09),
 	("slupsk", "Słupsk", "town", "rp", 54.46, 17.03),
+	# Tatry i Podhale: pięć stałych twierdz orków (data/orcs.json -> permanent), po zdobyciu wracają w ręce orków
+	("czarna_paszcza", "Czarna Paszcza", "orc_hold", "orkowie", 49.33, 19.55),
+	("krwawy_zleb", "Krwawy Żleb", "orc_hold", "orkowie", 49.19, 19.85),
+	("kamienny_kiel", "Kamienny Kieł", "orc_hold", "orkowie", 49.3, 20.05),
+	("wilcza_kuznia", "Wilcza Kuźnia", "orc_hold", "orkowie", 49.17, 20.25),
+	("zgrzytnik", "Zgrzytnik", "orc_hold", "orkowie", 49.34, 20.5),
+	# Niderlandy i Fryzja: cztery stałe gniazda Pomiotu (data/infection.json -> permanent)
+	("wyleg_zalewu", "Wylęg Zalewu", "nest", "pomiot", 53.15, 6.1),
+	("blotna_matnia", "Błotna Matnia", "nest", "pomiot", 52.55, 6.0),
+	("legowisko_mgiel", "Lęgowisko Mgieł", "nest", "pomiot", 52.0, 4.9),
+	("czarna_kolebka", "Czarna Kołyska", "nest", "pomiot", 51.5, 5.4),
+	# Królestwo baśni (frakcja "basn"): Niemcy
+	("zlotolist", "Złotolist", "fort", "basn", 51.8, 10.6),
+	("hamburg", "Hamburg", "city", "basn", 53.55, 9.99),
+	("brema", "Brema", "town", "basn", 53.08, 8.8),
+	("hanower", "Hanower", "town", "basn", 52.37, 9.73),
+	("magdeburg", "Magdeburg", "fort", "basn", 52.12, 11.63),
+	("lipsk", "Lipsk", "town", "basn", 51.34, 12.37),
+	("drezno", "Drezno", "city", "basn", 51.05, 13.74),
+	("erfurt", "Erfurt", "town", "basn", 50.98, 11.03),
+	("kassel", "Kassel", "fort", "basn", 51.31, 9.5),
+	("kolonia", "Kolonia", "city", "basn", 50.94, 6.96),
+	("frankfurt", "Frankfurt", "town", "basn", 50.11, 8.68),
+	("norymberga", "Norymberga", "city", "basn", 49.45, 11.08),
+	("augsburg", "Augsburg", "town", "basn", 48.37, 10.9),
+	# Carstwo Moskiewskie: dalsze miasta
+	("twer", "Twer", "town", "moskwa", 56.86, 35.9),
+	("pskow", "Psków", "fort", "moskwa", 57.82, 28.33),
+	("nowogrod", "Nowogród Wielki", "town", "moskwa", 58.52, 31.27),
+	# Prusy Książęce
+	("tylza", "Tylża", "town", "prusy", 55.07, 21.88),
+	("wystruc", "Wystruć", "town", "prusy", 54.63, 21.79),
+	("welawa", "Welawa", "town", "prusy", 54.66, 21.1),
+	("elk", "Ełk", "village", "prusy", 53.83, 22.37),
+	("ostroda", "Ostróda", "town", "prusy", 53.7, 19.97),
 ]
 
 # Gościńce: elementy to id miejsc, (szer., dł.) punkty pośrednie albo ("cw", nazwa grobli)
@@ -256,4 +298,21 @@ ROADS = [
 	["zywiec", "bielsko"], ["bielsko", "cieszyn"], ["krakow", "bielsko"],
 	# Północny zachód: gościniec nadmorski Gdańsk - Słupsk - Szczecin - Wolgast - Stralsund
 	["gdansk", "slupsk"], ["slupsk", (54.19, 16.18), (54.15, 15.6), "szczecin"], ["szczecin", "wolgast"], ["wolgast", "stralsund"],
+	# Tatry: górskie ścieżki do twierdz orków
+	["nowy_targ", "kamienny_kiel"], ["nowy_targ", (49.42, 20.35), "zgrzytnik"], ["zywiec", (49.5, 19.35), "czarna_paszcza"],
+	["czarna_paszcza", "krwawy_zleb"], ["krwawy_zleb", "kamienny_kiel"], ["kamienny_kiel", "wilcza_kuznia"], ["kamienny_kiel", "zgrzytnik"],
+	# Niderlandy: ścieżki roju z Kolonii przez Brabancję i Fryzję
+	["kolonia", (51.2, 6.3), "czarna_kolebka"], ["czarna_kolebka", "legowisko_mgiel"], ["legowisko_mgiel", "blotna_matnia"],
+	["blotna_matnia", "wyleg_zalewu"], ["brema", (53.1, 7.6), "wyleg_zalewu"],
+	# Baśniowe Niemcy: gościńce między grodami i do Polski
+	["hamburg", "brema"], ["hamburg", (53.25, 10.4), "magdeburg"], ["brema", "hanower"], ["hanower", "magdeburg"], ["hanower", "kassel"],
+	["hanower", "zlotolist"], ["zlotolist", "magdeburg"], ["zlotolist", "erfurt"], ["zlotolist", "kassel"], ["magdeburg", "lipsk"],
+	["lipsk", "drezno"], ["lipsk", "erfurt"], ["kassel", "frankfurt"], ["kassel", (51.1, 7.6), "kolonia"], ["frankfurt", "kolonia"],
+	["frankfurt", "norymberga"], ["erfurt", (50.2, 11.1), "norymberga"], ["norymberga", "augsburg"],
+	["magdeburg", (52.52, 13.4), (53.0, 14.1), "szczecin"], ["magdeburg", (52.52, 13.4), (52.5, 14.9), (52.45, 15.9), "poznan"],
+	["drezno", (50.95, 15.0), (50.65, 16.0), "klodzko"],
+	# Carstwo Moskiewskie i Prusy
+	["wielkie_luki", (57.2, 29.4), "pskow"], ["pskow", (58.2, 29.8), "nowogrod"], ["nowogrod", (57.7, 33.3), "twer"], ["twer", "rzew"],
+	["krolewiec", "welawa"], ["welawa", "wystruc"], ["wystruc", "tylza"], ["tylza", (54.98, 23.0), "kowno"],
+	["wystruc", (54.2, 22.0), "elk"], ["elk", "tykocin"], ["elblag", "ostroda"], ["ostroda", (53.85, 21.0), "elk"],
 ]

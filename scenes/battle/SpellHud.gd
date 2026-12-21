@@ -13,7 +13,7 @@ var _root: Control
 var _mana_bar: ColorRect
 var _mana_back: ColorRect
 var _cast: EpicButton
-var _next: EpicButton
+var _list: VBoxContainer       # okienko wyboru czaru w widoku z góry
 var _catch: Control
 var _armed := false
 var _ui: Dictionary = {}
@@ -79,10 +79,10 @@ func _build() -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(row)
-	_next = UiTheme.make_button("⟳")
-	_next.custom_minimum_size = Vector2(64, 60)
-	_next.pressed.connect(_on_next)
-	row.add_child(_next)
+	_list = VBoxContainer.new()
+	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_list.visible = false
+	_panel.add_child(_list)
 	_cast = UiTheme.make_button("CZAR")
 	_cast.custom_minimum_size = Vector2(190, 60)
 	var th := UiTheme.shared().duplicate()
@@ -94,8 +94,8 @@ func _build() -> void:
 	var ah: AimHud = battle.aim_hud
 	if ah != null:
 		ah.spell_pressed.connect(_on_third_cast)
-		ah.spell_cycle.connect(_on_next)
-		ah.spell_hold_s = float(_ui.get("hold_s", 0.45))
+		ah.spell_picked.connect(_on_third_picked)
+		ah.picker_hint = String(_ui.get("picker_hint", ""))
 
 
 ## Co klatkę: zdarzenia czarów (efekty, dźwięk), stan przycisków i many.
@@ -123,19 +123,55 @@ func frame(events: Array) -> void:
 		_mana_bar.size.x = 246.0 * clampf(mana_k, 0.0, 1.0)
 		_cast.text = ("◎ " if _armed else "") + cap + " · %d" % int(info.get("mana", 0))
 		_cast.disabled = not alive or (err != "" and not _armed)
-		_next.visible = sp.known.size() > 1
+		if _list.visible:
+			_refresh_list()
 	var ah: AimHud = battle.aim_hud
 	if ah != null:
 		ah.mana_k = mana_k if has and fighting else -1.0
+		ah.picker = sp.picker_entries() if has else []
 		ah.set_spell(cap, sp.cooldown_k(id) if has else 0.0, not alive or err != "")
 
 
-func _on_next() -> void:
-	var sp: Spells = sim.spells
-	var id := sp.cycle()
-	_set_armed(false)
-	if id != "":
-		EventBus.notify.emit("Czar: " + String(Spells.hero_spell(id).get("name", id)), "info")
+## Wybór czaru z okienka (widok zza ramienia): zapamiętaj jako ostatni i rzuć od razu.
+func _on_third_picked(id: String) -> void:
+	if sim.spells.select_id(id):
+		_on_third_cast()
+
+
+## Okienko wyboru w widoku z góry: lista znanych czarów pod przyciskiem CZAR.
+func _toggle_list(on: bool) -> void:
+	_list.visible = on
+	if on:
+		_refresh_list()
+
+
+func _refresh_list() -> void:
+	var entries: Array = sim.spells.picker_entries()
+	if _list.get_child_count() != entries.size():
+		for c in _list.get_children():
+			c.queue_free()
+			_list.remove_child(c)
+		for e in entries:
+			var b := UiTheme.make_button("")
+			b.custom_minimum_size = Vector2(250, 60)
+			var id := String(e.id)
+			b.pressed.connect(func(): _on_list_pick(id))
+			_list.add_child(b)
+	for i in entries.size():
+		var e: Dictionary = entries[i]
+		var b: EpicButton = _list.get_child(i)
+		var t := "%s · %d" % [String(e.name), int(e.mana)]
+		if float(e.cd_s) > 0.0:
+			t += " · %.0fs" % float(e.cd_s)
+		b.text = ("▶ " if bool(e.selected) else "") + t
+		b.modulate = Color.WHITE if bool(e.ready) else Color(1, 1, 1, 0.55)
+
+
+func _on_list_pick(id: String) -> void:
+	_toggle_list(false)
+	if not sim.spells.select_id(id):
+		return
+	_cast_selected()
 
 
 func _set_armed(on: bool) -> void:
@@ -147,12 +183,21 @@ func _set_armed(on: bool) -> void:
 		EventBus.notify.emit(String(_ui.get("armed", "Dotknij cel czaru")), "info")
 
 
+## CZAR w widoku z góry: pierwsze dotknięcie otwiera listę znanych czarów, drugie rzuca ostatni.
 func _on_cast_pressed() -> void:
-	var sp: Spells = sim.spells
-	var id := sp.selected_id()
 	if _armed:
 		_set_armed(false)
 		return
+	if sim.spells.known.size() > 1 and not _list.visible:
+		_toggle_list(true)
+		return
+	_toggle_list(false)
+	_cast_selected()
+
+
+func _cast_selected() -> void:
+	var sp: Spells = sim.spells
+	var id := sp.selected_id()
 	var info := Spells.hero_spell(id)
 	var err := sp.can_cast(id)
 	if err != "":

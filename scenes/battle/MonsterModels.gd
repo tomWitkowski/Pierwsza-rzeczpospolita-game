@@ -8,7 +8,7 @@ extends RefCounted
 ## 20 ciało, 19 blask (worek, końcówki macek), 18 oczy, 17 pancerz (sztywny),
 ## 16 wiertło (obraca się), 1..9 macka (numer segmentu od korzenia do końca).
 
-const IDS := ["larwa", "zebacz", "plwacz", "mackowiec", "drazyciel", "matka", "larwa_kwasna", "larwa_skoczek", "larwa_pancerna", "pozeracz", "kolos"]
+const IDS := ["larwa", "zebacz", "plwacz", "mackowiec", "drazyciel", "matka", "larwa_kwasna", "larwa_skoczek", "larwa_pancerna", "pozeracz", "kolos", "smok_basni"]
 ## Małe larwy (skalowane w pozie, by były czytelne z kamery).
 const SMALL := ["larwa", "larwa_kwasna", "larwa_skoczek", "larwa_pancerna"]
 
@@ -38,12 +38,13 @@ const PARAMS := {
 	"larwa_skoczek": { "k": 7.0, "amp": 0.06, "lift": 0.03, "head_z": 0.45, "len": 0.9, "sway": 0.6, "glow": Color("b6f04a") },
 	"larwa_pancerna": { "k": 7.0, "amp": 0.04, "lift": 0.02, "head_z": 0.45, "len": 0.9, "sway": 0.4, "glow": Color("b6f04a") },
 	"pozeracz": { "k": 1.3, "amp": 0.3, "lift": 0.12, "head_z": 3.4, "len": 9.0, "sway": 1.2, "glow": Color("ffb03c") },
+	"smok_basni": { "k": 0.8, "amp": 0.1, "lift": 0.05, "head_z": 6.0, "len": 12.0, "sway": 1.2, "glow": Color("ff8a2a") },
 	"kolos": { "k": 0.7, "amp": 0.35, "lift": 0.15, "head_z": 7.0, "len": 16.0, "sway": 1.8, "glow": Color("8dff50") },
 }
 
 ## Wysokość paska HP nad potworem i skala cienia (względem postaci piesze go).
-const BAR_HEIGHT := { "larwa": 0.8, "zebacz": 3.3, "plwacz": 2.7, "mackowiec": 3.4, "drazyciel": 2.4, "matka": 7.4, "larwa_kwasna": 0.8, "larwa_skoczek": 0.9, "larwa_pancerna": 0.8, "pozeracz": 6.2, "kolos": 15.5 }
-const SHADOW := { "larwa": 0.8, "zebacz": 2.0, "plwacz": 1.6, "mackowiec": 3.4, "drazyciel": 2.6, "matka": 6.0, "larwa_kwasna": 0.8, "larwa_skoczek": 0.8, "larwa_pancerna": 0.9, "pozeracz": 5.0, "kolos": 11.0 }
+const BAR_HEIGHT := { "larwa": 0.8, "zebacz": 3.3, "plwacz": 2.7, "mackowiec": 3.4, "drazyciel": 2.4, "matka": 7.4, "larwa_kwasna": 0.8, "larwa_skoczek": 0.9, "larwa_pancerna": 0.8, "pozeracz": 6.2, "kolos": 15.5, "smok_basni": 9.0 }
+const SHADOW := { "larwa": 0.8, "zebacz": 2.0, "plwacz": 1.6, "mackowiec": 3.4, "drazyciel": 2.6, "matka": 6.0, "larwa_kwasna": 0.8, "larwa_skoczek": 0.8, "larwa_pancerna": 0.9, "pozeracz": 5.0, "kolos": 11.0, "smok_basni": 8.0 }
 ## Jak głęboko pod ziemią siedzi zakopany potwór (m).
 const BURY_DEPTH := 2.4
 
@@ -158,6 +159,7 @@ static func body(uid: String, _mounted := false, _main := Color.WHITE, _second :
 		"larwa_pancerna": _larwa_pancerna(b)
 		"pozeracz": _pozeracz(b)
 		"kolos": _kolos(b)
+		"smok_basni": _smok(b)
 		_: _zebacz(b)
 	var mesh := b.commit()
 	_cache[uid] = mesh
@@ -539,3 +541,44 @@ static func _kolos(b: MeshBuilder) -> void:
 	for i in 4:
 		var s := 1.0 if i % 2 == 0 else -1.0
 		_tentacle(b, head + Vector3(s * 1.5, -0.4 - 0.5 * (i / 2), 0.8), Vector3(s * 1.0, -0.2, 0.7), Vector3(0, 0, -s), 4, 1.2, 0.4, 0.1, 0.3, dark.lightened(0.08), SECOND, 3)
+
+
+## Smok Królestwa Zaklętej Puszczy: zielone łuski, długa szyja, skrzydła (znaczniki 1..9 kołyszą końcówki), ogon.
+static func _smok(b: MeshBuilder) -> void:
+	var scale_col := Color("2f7a4a")
+	var belly := Color("c9b87a")
+	var pts := [Vector3(0, 3.2, -4.5), Vector3(0, 3.6, -2.5), Vector3(0, 3.9, -0.5), Vector3(0, 4.0, 1.2)]
+	_chain(b, pts, [1.2, 1.6, 1.7, 1.4], scale_col, scale_col.lightened(0.1), T_BODY, 8, 1.3)
+	_ell(b, Vector3(0, 3.4, 0.6), Vector3(1.3, 0.9, 2.2), belly, T_BODY, 6)
+	# szyja i głowa
+	var neck := [Vector3(0, 4.3, 2.0), Vector3(0, 5.0, 2.8), Vector3(0, 5.8, 3.5), Vector3(0, 6.3, 4.4)]
+	_chain(b, neck, [0.8, 0.65, 0.55, 0.5], scale_col, scale_col.lightened(0.12), T_BODY, 7, 1.2)
+	_maw(b, Vector3(0, 6.3, 5.3), Vector3(0, -0.1, 1), 0.75, 8, 0.3, Color("a8384a"))
+	_eyes(b, Vector3(0, 6.7, 4.9), Vector3.BACK, 0.45, 0.14, 2)
+	for s in [-1.0, 1.0]:
+		_cone(b, Vector3(s * 0.4, 6.7, 4.2), Vector3(s * 0.5, 0.6, -1.0), 0.14, 1.1, BONE, T_ARMOR, 4)
+	# nogi
+	for i in 4:
+		var sx := 1.0 if i % 2 == 0 else -1.0
+		var z := -3.2 if i < 2 else 1.0
+		_limb(b, Vector3(sx * 1.0, 3.0, z), Vector3(sx * 1.3, 0.1, z + 0.5), 0.6, 0.3, scale_col, T_BODY, 6)
+		_cone(b, Vector3(sx * 1.3, 0.3, z + 0.7), Vector3(0, -0.2, 1), 0.25, 0.6, BONE, T_BODY, 4)
+	# grzbiet z kolcami
+	for i in 4:
+		_cone(b, pts[i] + Vector3(0, 1.3, 0), Vector3(0, 1, -0.5), 0.25, 1.0, BONE.darkened(0.2), T_ARMOR, 4)
+	# ogon: znaczniki 1..4 rosną ku końcowi
+	var p := Vector3(0, 3.2, -5.2)
+	for i in 5:
+		var q := p + Vector3(0, -0.15 + 0.1 * i, -1.4)
+		_limb(b, p, q, 0.9 - 0.16 * i, 0.74 - 0.16 * i, scale_col, 1 + i, 6)
+		p = q
+	# skrzydła: kości i błona, znaczniki 1..9 od barku do końca
+	for s in [-1.0, 1.0]:
+		var root := Vector3(s * 1.0, 4.6, -0.6)
+		var prev := root
+		for i in 5:
+			var nxt := root + Vector3(s * (1.8 + 1.9 * i), 1.4 + 0.5 * i, -1.0 - 0.5 * i)
+			var tg := 2 + i * 2 if i < 4 else 9
+			_limb(b, prev, nxt, 0.22 - 0.03 * i, 0.18 - 0.03 * i, scale_col.darkened(0.15), tg, 5)
+			_ell(b, (prev + nxt) * 0.5 + Vector3(0, -0.2, -1.2), Vector3(1.1, 0.05, 1.8), Color("86a85a"), tg, 5)
+			prev = nxt

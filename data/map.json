@@ -2,7 +2,7 @@
   "version": 2,
   "_comment": "Geografia mapy strategicznej w jednostkach mapy (x = wschód, z = południe), 1 jednostka ~ 10 km. WYGENEROWANE przez tools/geo/build_geo.py z dane geograficznych (tools/geo/geo_data.py): nie edytuj ręcznie. Ląd = cała mapa minus morza i jeziora plus wyspy i groble.",
   "bounds": {
-    "min_x": -125,
+    "min_x": -160,
     "max_x": 105,
     "min_z": -95,
     "max_z": 72
@@ -187,8 +187,23 @@
       [-123.4, -32.9],
       [-126.8, -32.3],
       [-132.3, -27.9],
-      [-140.5, -22.3],
-      [-178.2, -22.3]
+      [-133.0, -27.3],
+      [-133.3, -23.4],
+      [-133.6, -20.6],
+      [-135.7, -17.9],
+      [-137.1, -16.2],
+      [-138.4, -14.0],
+      [-141.2, -11.7],
+      [-141.2, -10.1],
+      [-142.2, -9.0],
+      [-145.6, -7.3],
+      [-148.7, -6.2],
+      [-151.8, -5.1],
+      [-153.5, -2.3],
+      [-154.9, 4.4],
+      [-158.3, 8.9],
+      [-163.8, 11.6],
+      [-178.2, 11.6]
     ],
     [
       [13.7, 116.8],
@@ -285,7 +300,8 @@
     [[-23.2, -50.0], [-20.8, -51.8], [-19.7, -53.5], [-19.4, -55.7], [-19.2, -57.9], [-18.2, -55.7], [-17.8, -53.5], [-17.8, -51.3], [-19.9, -49.9], [-21.9, -49.6]],
     [[-16.5, -35.7], [-14.7, -36.6], [-15.2, -37.0], [-16.8, -36.3]],
     [[-16.5, -39.6], [-15.4, -40.7], [-16.1, -41.2], [-16.8, -40.3]],
-    [[18.2, -47.9], [18.8, -49.0], [19.9, -48.8], [19.2, -47.7]]
+    [[18.2, -47.9], [18.8, -49.0], [19.9, -48.8], [19.2, -47.7]],
+    [[-130.2, -28.1], [-127.8, -27.9], [-127.5, -25.1], [-127.8, -22.3], [-128.5, -20.1], [-130.2, -20.6], [-130.6, -23.4], [-130.9, -26.2]]
   ],
   "marshes": [
     [[3.4, -23.4], [20.6, -22.9], [37.7, -21.2], [44.5, -16.7], [42.5, -9.0], [27.4, -8.4], [10.3, -9.0], [-0.0, -11.2], [-0.7, -16.7]],
@@ -404,6 +420,16 @@
       "name": "Dniestr",
       "width": 0.65,
       "points": [[-5.5, 13.3], [4.8, 15.3], [11.9, 20.5], [17.1, 22.2], [26.0, 22.8], [29.5, 26.1], [37.5, 40.8], [43.5, 47.8]]
+    },
+    {
+      "name": "Ren",
+      "width": 0.6,
+      "points": [[-112.4, 32.2], [-109.7, 21.1], [-106.6, 11.6], [-108.3, 4.4], [-116.5, -4.5], [-118.2, -10.1], [-122.7, -15.1], [-128.9, -15.6], [-135.7, -16.2]]
+    },
+    {
+      "name": "Łaba",
+      "width": 0.5,
+      "points": [[-65.8, 2.2], [-70.3, -6.2], [-76.1, -15.6], [-84.6, -18.1], [-88.4, -26.8], [-94.6, -32.3], [-96.3, -34.0], [-100.8, -37.3], [-103.5, -38.5]]
     },
     {
       "name": "Boh",
@@ -557,7 +583,52 @@
       ["gdansk", "slupsk"],
       ["slupsk", [-53.6, -41.1], [-57.6, -40.7], "szczecin"],
       ["szczecin", "wolgast"],
-      ["wolgast", "stralsund"]
+      ["wolgast", "stralsund"],
+      ["nowy_targ", "kamienny_kiel"],
+      ["nowy_targ", [-25.0, 12.0], "zgrzytnik"],
+      ["zywiec", [-31.9, 11.1], "czarna_paszcza"],
+      ["czarna_paszcza", "krwawy_zleb"],
+      ["krwawy_zleb", "kamienny_kiel"],
+      ["kamienny_kiel", "wilcza_kuznia"],
+      ["kamienny_kiel", "zgrzytnik"],
+      ["kolonia", [-121.3, -7.8], "czarna_kolebka"],
+      ["czarna_kolebka", "legowisko_mgiel"],
+      ["legowisko_mgiel", "blotna_matnia"],
+      ["blotna_matnia", "wyleg_zalewu"],
+      ["brema", [-112.4, -29.0], "wyleg_zalewu"],
+      ["hamburg", "brema"],
+      ["hamburg", [-93.2, -30.7], "magdeburg"],
+      ["brema", "hanower"],
+      ["hanower", "magdeburg"],
+      ["hanower", "kassel"],
+      ["hanower", "zlotolist"],
+      ["zlotolist", "magdeburg"],
+      ["zlotolist", "erfurt"],
+      ["zlotolist", "kassel"],
+      ["magdeburg", "lipsk"],
+      ["lipsk", "drezno"],
+      ["lipsk", "erfurt"],
+      ["kassel", "frankfurt"],
+      ["kassel", [-112.4, -6.7], "kolonia"],
+      ["frankfurt", "kolonia"],
+      ["frankfurt", "norymberga"],
+      ["erfurt", [-88.4, 3.3], "norymberga"],
+      ["norymberga", "augsburg"],
+      ["magdeburg", [-72.7, -22.5], [-67.9, -27.9], "szczecin"],
+      ["magdeburg", [-72.7, -22.5], [-62.4, -22.3], [-55.5, -21.8], "poznan"],
+      ["drezno", [-61.7, -5.1], [-54.8, -1.7], "klodzko"],
+      ["wielkie_luki", [37.0, -74.6], "pskow"],
+      ["pskow", [39.7, -85.8], "nowogrod"],
+      ["nowogrod", [63.7, -80.2], "twer"],
+      ["twer", "rzew"],
+      ["krolewiec", "welawa"],
+      ["welawa", "wystruc"],
+      ["wystruc", "tylza"],
+      ["tylza", [-6.9, -49.9], "kowno"],
+      ["wystruc", [-13.7, -41.2], "elk"],
+      ["elk", "tykocin"],
+      ["elblag", "ostroda"],
+      ["ostroda", [-20.6, -37.3], "elk"]
     ]
   }
 }

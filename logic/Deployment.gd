@@ -51,6 +51,30 @@ static func save_template(t: Dictionary) -> void:
 	Settings.set_value(SETTINGS_KEY, t)
 
 
+## Kopia szablonu z rodzajem oddziału przeniesionym do wskazanego miejsca (skrzydło, szereg).
+## Odwód nie ma szeregów, więc dostaje zawsze „front”. Nieznane wartości są ignorowane.
+static func set_slot(t: Dictionary, kind: String, wing: String, row: String) -> Dictionary:
+	var c := cfg()
+	var out := template(t)
+	if not out.slots.has(kind) or not (c.get("wings", []) as Array).has(wing) or not (c.get("rows", []) as Array).has(row):
+		return out
+	out.slots[kind].wing = wing
+	out.slots[kind].row = "front" if wing == "reserve" else row
+	return out
+
+
+## Układ do rysowania schematu: klucz „skrzydło|szereg” -> lista rodzajów oddziałów.
+static func cells(t: Dictionary) -> Dictionary:
+	var out := {}
+	var slots: Dictionary = template(t).slots
+	for kind in slots:
+		var key: String = String(slots[kind].wing) + "|" + String(slots[kind].row)
+		if not out.has(key):
+			out[key] = []
+		out[key].append(kind)
+	return out
+
+
 ## Kolejna wartość z listy (cykl); używane przez przyciski ustawień.
 static func cycle(list: Array, cur: String) -> String:
 	if list.is_empty():

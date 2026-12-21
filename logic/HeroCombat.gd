@@ -31,6 +31,24 @@ static func model_kind(w: String) -> String:
 	return "sabre" if w == "saber" else w
 
 
+# --- automatyczny wybór ataku (przycisk ATAK) ---
+
+## "lance" gdy jedziesz konno z kopią w pędzie, a wróg jest przed tobą w zasięgu szarży;
+## w innym razie "sabre". st: { mounted, has_lance, speed_ratio, enemy_dist (< 0 = brak),
+## enemy_dot (cos kąta do wroga względem celowania) }, cfg = hero_combat.auto_attack.
+static func auto_attack_kind(st: Dictionary, cfg: Dictionary) -> String:
+	if not bool(st.get("mounted", false)) or not bool(st.get("has_lance", false)):
+		return "sabre"
+	if float(st.get("speed_ratio", 0.0)) < float(cfg.get("min_speed_ratio", 0.55)):
+		return "sabre"
+	var d := float(st.get("enemy_dist", -1.0))
+	if d < 0.0 or d > float(cfg.get("lance_range", 20.0)):
+		return "sabre"
+	if float(st.get("enemy_dot", 0.0)) < float(cfg.get("min_dot", 0.8)):
+		return "sabre"
+	return "lance"
+
+
 # --- kopia ---
 
 ## Obrażenia kopii: w cwale (speed_ratio ≥ próg) potężny pierwszy cios z odrzutem,

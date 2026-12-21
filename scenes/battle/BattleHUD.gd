@@ -25,6 +25,7 @@ signal ground_tapped(screen_pos: Vector2)
 signal enemy_tapped(squad_id: int)
 signal deploy_default_pressed        # Deployment: ustaw według domyślnego szablonu
 signal deploy_save_pressed           # Deployment: zapamiętaj obecny układ jako domyślny
+signal deploy_editor_pressed         # otwórz okno „Rozstawienie” (schemat, grupy)
 
 const JOY_RADIUS := 105.0
 const TAP_MOVE := 22.0
@@ -67,6 +68,8 @@ var _more := false          # rozwinięte rozkazy zaawansowane (szyki, podział,
 var _grp_bar: HBoxContainer       # SquadGroups: karty grup (jedno dotknięcie = zaznaczenie grupy)
 var _grp_nodes: Array = []
 var _grp_deploy: Array = []       # przyciski szablonu rozstawienia (tylko w fazie rozstawienia)
+var _dep_bar: HBoxContainer       # duże przyciski fazy rozstawienia
+var _grp_place: Callable
 var _grp_sig := ""
 var _groups: Array = []
 var _ally_card: HBoxContainer         # osobna mała karta rozkazów dla sojuszników (AllyOrders)
@@ -404,6 +407,8 @@ func set_deploy(on: bool) -> void:
 	_charge.visible = not on and not third
 	for b in _grp_deploy:
 		b.visible = on
+	if _grp_place.is_valid():
+		_grp_place.call()
 
 
 ## Tryb zza ramienia (HeroCam/AimHud): własne przyciski bohatera ma AimHud,
@@ -496,6 +501,13 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 					mode = sq.fire_mode
 			fb.set_caption({ "free": "Ognia", "volley": "Salwa", "hold": "Cisza" }[mode])
 			fb.set_active(mode != "free")
+	if deploy:
+		# w rozstawieniu rozkazy marszu i ognia nic nie dają: zostaje tylko „Więcej” (szyk, podział…)
+		for k in ["order:hold", "order:advance", "order:follow", "order:charge", "fire:"]:
+			_cmd[k].visible = false
+	else:
+		for k in ["order:hold", "order:advance", "order:follow", "order:charge"]:
+			_cmd[k].visible = true
 	_cmd["more:"].set_active(_more)
 	_cmd_bar2.visible = _more and not selected.is_empty()
 	for k in ["split", "commander", "auto", "hill", "cover"]:
@@ -652,7 +664,7 @@ func _draw_layer() -> void:
 		for i in 4:
 			_layer.draw_rect(Rect2(Vector2(i * 5, i * 5), sz - Vector2(i * 10, i * 10)), Color(UiTheme.GOLD, 0.16 - i * 0.035), false, 5.0)
 		var sf := UiTheme.bold_font()
-		var txt := "SPOWOLNIENIE  %.0f s" % ceilf(slow_left)
+		var txt := "SPOWOLNIENIE  %.0f s" % ceilf(slow_left) if slow_left < 50.0 else "WYBIERZ ROZKAZ · czas płynie wolniej"
 		var tw := sf.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var br := Rect2(Vector2((sz.x - tw) * 0.5 - 16, sz.y - 120), Vector2(tw + 32, 34))
 		_layer.draw_rect(br, Color(UiTheme.INK, 0.8))
@@ -707,13 +719,29 @@ func _build_groups() -> void:
 	_root.add_child(_grp_bar)
 	var place := func():
 		# na dole, ale na prawo od gałki ruchu (lewy dolny róg należy do niej)
-		_grp_bar.position = Vector2(290.0, _root.size.y - _grp_bar.size.y - 48.0)   # nad paskiem zdrowia bohatera
+		_grp_bar.position = Vector2(290.0 if not deploy else 30.0, _root.size.y - _grp_bar.size.y - (48.0 if not deploy else 110.0))   # nad paskiem zdrowia bohatera
+	_grp_place = place
 	_root.resized.connect(place)
 	_grp_bar.resized.connect(place)
 	place.call_deferred()
-	for d in [["Ustaw domyślnie", deploy_default_pressed], ["Zapamiętaj układ", deploy_save_pressed]]:
-		var b := _group_chip(d[0])
+	# faza rozstawienia: tylko dwa duże przyciski (obok „Do boju!”), reszta pod „Więcej”
+	_dep_bar = HBoxContainer.new()
+	_dep_bar.add_theme_constant_override("separation", 12)
+	_dep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_dep_bar)
+	var dplace := func(): _dep_bar.position = Vector2(30.0, _root.size.y - _dep_bar.size.y - 30.0)
+	_root.resized.connect(dplace)
+	_dep_bar.resized.connect(dplace)
+	dplace.call_deferred()
+	for d in [["Ustaw domyślnie", deploy_default_pressed, true], ["Rozstawienie", deploy_editor_pressed, false]]:
+		var b := UiTheme.make_button(d[0], 0, d[2])
+		b.custom_minimum_size = Vector2(0, 68)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var th := UiTheme.shared().duplicate()
+		th.set_font_size("font_size", "EpicButton", 26)
+		b.theme = th
 		b.visible = false
+		_dep_bar.add_child(b)
 		_grp_deploy.append(b)
 		var sig: Signal = d[1]
 		_buttons.append([b, func(_i): sig.emit()])

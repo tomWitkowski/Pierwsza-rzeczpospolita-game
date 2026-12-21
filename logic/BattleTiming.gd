@@ -54,3 +54,17 @@ static func low_fps_detected(elapsed: float, samples: Array, check_s: float, thr
 ## Czy ruch palca (px) od dotknięcia anuluje kliknięcie (to przewijanie).
 static func drag_cancels_press(moved_px: float, threshold_px: float) -> bool:
 	return moved_px > threshold_px
+
+
+## Docelowy mnożnik czasu przy wyborze rozkazu: scale, gdy coś zaznaczono, inaczej 1.
+static func select_target(selecting: bool, scale: float) -> float:
+	return clampf(scale, 0.05, 1.0) if selecting else 1.0
+
+
+## Płynne przejście mnożnika czasu do celu: pełna zmiana 1 ↔ cel zajmuje ok. ease_s sekund
+## rzeczywistych (delta liczone w czasie rzeczywistym, więc nie zależy od samego spowolnienia).
+static func ease_scale(cur: float, target: float, real_delta: float, ease_s: float) -> float:
+	if ease_s <= 0.0:
+		return target
+	var step := maxf(real_delta, 0.0) / ease_s
+	return move_toward(cur, target, step * 0.65)

@@ -351,6 +351,12 @@
         "units": { "szwedzki_rajtar": [3, 6], "szwedzki_dragon": [2, 4], "szwedzki_muszkieter": [2, 4] } },
       { "name": "Regiment szwedzki z armatą", "faction": "szwecja", "min_day": 215, "weight": 1, "spawn_faction": "szwecja", "big": true,
         "units": { "szwedzki_pikinier": [16, 26], "szwedzki_muszkieter": [18, 28], "szwedzki_rajtar": [4, 8], "szwedzka_artyleria": [1, 3], "gwardia_szwedzka": [0, 4] } },
+      { "name": "Zwiad elfów", "faction": "basn", "min_day": 30, "weight": 2, "spawn_faction": "basn",
+        "units": { "elf_zwiadowca": [4, 8], "elf_lucznik": [3, 6], "jezdziec_jelenia": [1, 3] } },
+      { "name": "Straż krasnoludów", "faction": "basn", "min_day": 40, "weight": 2, "spawn_faction": "basn",
+        "units": { "krasnolud_topornik": [4, 8], "krasnolud_kusznik": [2, 5], "elf_lucznik": [2, 4] } },
+      { "name": "Zastęp Puszczy", "faction": "basn", "min_day": 90, "weight": 1, "spawn_faction": "basn", "big": true,
+        "units": { "elf_lucznik": [12, 20], "krasnolud_topornik": [12, 20], "krasnolud_mlotnik": [4, 8], "jezdziec_jelenia": [4, 8], "rycerz_niedzwiedzia": [1, 3], "elf_zaklinacz": [0, 1] } },
       {
         "name": "Czambuł tatarski",
         "faction": "tatarzy",
@@ -793,6 +799,7 @@
 	},
 	"slowmo": 0.5,
 	"slowmo_max_s": 4.0,
+	"select_slowmo": { "scale": 0.35, "ease_s": 0.25 },
 	"sim_max_step": 0.05,
 	"sim_max_substeps": 4,
 	"sim_max_frame": 0.2,
@@ -832,6 +839,7 @@
     "pitch_max": 0.6,
     "hit_morale": 4.0,
     "weapon_switch_s": 0.5,
+    "auto_attack": { "min_speed_ratio": 0.55, "lance_range": 20.0, "min_dot": 0.8 },
     "lance": {
       "reach": 3.8,
       "cone_deg": 26,

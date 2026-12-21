@@ -45,8 +45,9 @@ static func region(gs = null) -> Array:
 			if _pos(String(id)).distance_to(_pos(h)) < fr:
 				out.append(String(id))
 				break
-	# twierdze orków (Kłowisko, Zębata Brama) nie ulegają zarazie ani rojowi
-	return out.filter(func(id): return String(_db().get_location(String(id)).get("faction", "")) != "orkowie")
+	# twierdze orków (Kłowisko, Zębata Brama) i frakcje odporne z danych (np. królestwo baśni) nie ulegają zarazie ani rojowi
+	var immune: Array = cfg().get("immune_factions", ["orkowie"])
+	return out.filter(func(id): return not (String(_db().get_location(String(id)).get("faction", "")) in immune))
 
 
 static func is_nest(loc_id: String) -> bool:
@@ -271,7 +272,8 @@ static func on_army_beaten(gs, army: Dictionary) -> void:
 ## Załoga miejsca zajętego przez Pomiot (gniazdo ma Matkę). Pozycja: obok miejsca, od strony `from`.
 static func make_garrison(loc_id: String, id: int, from: Vector2, rng: RandomNumberGenerator) -> Dictionary:
 	var g: Dictionary = cfg().get("garrisons", {})
-	var tpl: Dictionary = g.get("nest" if is_nest(loc_id) else "default", {})
+	var key := "nest" if is_nest(loc_id) else ("stronghold" if Strongholds.is_stronghold(loc_id) else "default")
+	var tpl: Dictionary = g.get(key, g.get("default", {}) if key == "stronghold" else {})
 	if tpl.is_empty():
 		return {}
 	var here := _pos(loc_id)

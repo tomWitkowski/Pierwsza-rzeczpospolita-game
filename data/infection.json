@@ -7,7 +7,16 @@
   "_region_comment": "Zakażenie rozlewa się tylko po tych miejscach (północ, okolice Danii); reszta mapy jest bezpieczna.",
   "region": ["kopenhaga", "elsynor", "roskilde", "odense", "aarhus", "ribe", "aalborg", "skagen", "gniazdo"],
   "start_owned": { "aalborg": "dania", "skagen": "dania" },
-  "never_capture": ["gniazdo"],
+  "never_capture": ["gniazdo", "wyleg_zalewu", "blotna_matnia", "legowisko_mgiel", "czarna_kolebka"],
+  "immune_factions": ["orkowie", "basn"],
+  "permanent": {
+    "_comment": "Stałe gniazda roju w Niderlandach i Fryzji (logic/Strongholds.gd): pokonana załoga milczy przez down_days, zdobyte gniazdo wraca do Pomiotu po respawn_days. Załoga: garrisons.stronghold.",
+    "ids": ["wyleg_zalewu", "blotna_matnia", "legowisko_mgiel", "czarna_kolebka"],
+    "down_days": 45,
+    "respawn_days": 60,
+    "fame": 110,
+    "relation": 12
+  },
   "spread": {
     "radius": 48.0,
     "rate_per_day": 0.07,
@@ -68,6 +77,11 @@
       "name": "Załoga roju",
       "faction": "pomiot",
       "units": { "larwa": [12, 22], "larwa_kwasna": [1, 4], "larwa_pancerna": [1, 4], "larwa_skoczek": [0, 3], "zebacz": [6, 11], "plwacz": [3, 6], "drazyciel": [1, 2], "pozeracz": [0, 1] }
+    },
+    "stronghold": {
+      "name": "Strażnicy gniazda roju",
+      "faction": "pomiot",
+      "units": { "larwa": [34, 50], "zebacz": [16, 24], "plwacz": [10, 14], "mackowiec": [5, 8], "drazyciel": [4, 6], "larwa_kwasna": [6, 10], "larwa_skoczek": [5, 9], "larwa_pancerna": [6, 10], "pozeracz": [0, 1], "kolos": [1, 1] }
     },
     "nest": {
       "name": "Strażnicy gniazda",

@@ -7,7 +7,7 @@
       "color": "#b8202e",
       "secondary_color": "#f2ece0",
       "player_relation": 20,
-      "relations": { "kozacy": -40, "tatarzy": -60, "moskwa": -30, "bandy": -100, "dania": 10, "pomiot": -100, "prusy": 10, "orkowie": -100, "szwecja": -60 }
+      "relations": { "kozacy": -40, "tatarzy": -60, "moskwa": -30, "bandy": -100, "dania": 10, "pomiot": -100, "prusy": 10, "orkowie": -100, "szwecja": -60, "basn": -80 }
     },
     {
       "id": "kozacy",
@@ -15,7 +15,7 @@
       "color": "#2f5fa8",
       "secondary_color": "#e8c547",
       "player_relation": 0,
-      "relations": { "rp": -40, "tatarzy": 30, "moskwa": 0, "bandy": -60, "dania": 0, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -30 }
+      "relations": { "rp": -40, "tatarzy": 30, "moskwa": 0, "bandy": -60, "dania": 0, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -30, "basn": -20 }
     },
     {
       "id": "tatarzy",
@@ -23,7 +23,7 @@
       "color": "#3f8a3a",
       "secondary_color": "#e9d9a6",
       "player_relation": -20,
-      "relations": { "rp": -60, "kozacy": 30, "moskwa": -50, "bandy": -40, "dania": -10, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -20 }
+      "relations": { "rp": -60, "kozacy": 30, "moskwa": -50, "bandy": -40, "dania": -10, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -20, "basn": -10 }
     },
     {
       "id": "moskwa",
@@ -31,7 +31,7 @@
       "color": "#d07a1e",
       "secondary_color": "#3b2a1a",
       "player_relation": -10,
-      "relations": { "rp": -30, "kozacy": 0, "tatarzy": -50, "bandy": -80, "dania": -10, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -10 }
+      "relations": { "rp": -30, "kozacy": 0, "tatarzy": -50, "bandy": -80, "dania": -10, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -10, "basn": -10 }
     },
     {
       "id": "bandy",
@@ -39,7 +39,7 @@
       "color": "#4a4a4a",
       "secondary_color": "#8c6a3f",
       "player_relation": -80,
-      "relations": { "rp": -100, "kozacy": -60, "tatarzy": -40, "moskwa": -80, "dania": -50, "pomiot": -100, "prusy": -50, "orkowie": -100, "szwecja": -80 }
+      "relations": { "rp": -100, "kozacy": -60, "tatarzy": -40, "moskwa": -80, "dania": -50, "pomiot": -100, "prusy": -50, "orkowie": -100, "szwecja": -80, "basn": -100 }
     },
     {
       "id": "dania",
@@ -47,7 +47,7 @@
       "color": "#c8102e",
       "secondary_color": "#f4f0e8",
       "player_relation": 0,
-      "relations": { "rp": 10, "kozacy": 0, "tatarzy": -10, "moskwa": -10, "bandy": -50, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -40 }
+      "relations": { "rp": 10, "kozacy": 0, "tatarzy": -10, "moskwa": -10, "bandy": -50, "pomiot": -100, "prusy": 0, "orkowie": -100, "szwecja": -40, "basn": -10 }
     },
     {
       "id": "pomiot",
@@ -55,7 +55,7 @@
       "color": "#6b3a7a",
       "secondary_color": "#9bd13a",
       "player_relation": -100,
-      "relations": { "rp": -100, "kozacy": -100, "tatarzy": -100, "moskwa": -100, "bandy": -100, "dania": -100, "prusy": -100, "orkowie": -100, "szwecja": -100 }
+      "relations": { "rp": -100, "kozacy": -100, "tatarzy": -100, "moskwa": -100, "bandy": -100, "dania": -100, "prusy": -100, "orkowie": -100, "szwecja": -100, "basn": -100 }
     },
     {
       "id": "prusy",
@@ -63,7 +63,7 @@
       "color": "#2c2c2c",
       "secondary_color": "#e6e6e6",
       "player_relation": 5,
-      "relations": { "rp": 10, "kozacy": 0, "tatarzy": 0, "moskwa": 0, "bandy": -50, "dania": 0, "pomiot": -100, "orkowie": -100, "szwecja": -10 }
+      "relations": { "rp": 10, "kozacy": 0, "tatarzy": 0, "moskwa": 0, "bandy": -50, "dania": 0, "pomiot": -100, "orkowie": -100, "szwecja": -10, "basn": -20 }
     },
     {
       "id": "orkowie",
@@ -71,7 +71,7 @@
       "color": "#4a6b2a",
       "secondary_color": "#c9b27a",
       "player_relation": -100,
-      "relations": { "rp": -100, "kozacy": -100, "tatarzy": -100, "moskwa": -100, "bandy": -100, "dania": -100, "pomiot": -100, "prusy": -100, "szwecja": -100 }
+      "relations": { "rp": -100, "kozacy": -100, "tatarzy": -100, "moskwa": -100, "bandy": -100, "dania": -100, "pomiot": -100, "prusy": -100, "szwecja": -100, "basn": -100 }
     },
     {
       "id": "szwecja",
@@ -79,7 +79,15 @@
       "color": "#1f5fa8",
       "secondary_color": "#f2c230",
       "player_relation": -30,
-      "relations": { "rp": -60, "kozacy": -30, "tatarzy": -20, "moskwa": -10, "bandy": -80, "dania": -40, "pomiot": -100, "prusy": -10, "orkowie": -100 }
+      "relations": { "rp": -60, "kozacy": -30, "tatarzy": -20, "moskwa": -10, "bandy": -80, "dania": -40, "pomiot": -100, "prusy": -10, "orkowie": -100, "basn": -20 }
+    },
+    {
+      "id": "basn",
+      "name": "Królestwo Zaklętej Puszczy",
+      "color": "#2e8f6b",
+      "secondary_color": "#e3ecd8",
+      "player_relation": -40,
+      "relations": { "rp": -90, "kozacy": -20, "tatarzy": -10, "moskwa": 0, "bandy": -100, "dania": -10, "pomiot": -100, "prusy": -20, "orkowie": -100, "szwecja": -20 }
     }
   ]
 }

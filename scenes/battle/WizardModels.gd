@@ -17,6 +17,7 @@ const SPECS := {
 	"wiedzma": { "robe": "3a3a2a", "trim": "5a7a2a", "hat": "scarf", "staff": "gnarled", "glow": "6fcf3a", "beard": false },
 	"larwa_umysl": { "robe": "6b3a7a", "trim": "9bd13a", "hat": "brain", "staff": "none", "glow": "b46ae8", "beard": false, "skin": "8a6aa0" },
 	"ork_wrozbita": { "robe": "5a4630", "trim": "d8d0b8", "hat": "skull", "staff": "bones", "glow": "ff6a1a", "beard": false, "skin": "6f9440" },
+	"elf_zaklinacz": { "robe": "2f7a5a", "trim": "e3ecd8", "hat": "star", "staff": "orb", "glow": "b8ffd8", "beard": false },
 	"alchemik_szwedzki": { "robe": "2e5aa8", "trim": "e8c43a", "hat": "felt", "staff": "flask", "glow": "ffb43a", "beard": false },
 }
 

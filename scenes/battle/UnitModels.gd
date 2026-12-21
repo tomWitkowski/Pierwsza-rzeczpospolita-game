@@ -63,7 +63,7 @@ const LOOKS := {
 	"zakonnik_egzorcysta": ["", "spear", false, "wizard"], "charakternik": ["", "spear", false, "wizard"], "szaman_stepowy": ["", "spear", false, "wizard"],
 	"wolchw": ["", "spear", false, "wizard"], "runiarz": ["", "spear", false, "wizard"], "astrolog": ["", "spear", false, "wizard"],
 	"wiedzma": ["", "spear", false, "wizard"], "larwa_umysl": ["", "spear", false, "wizard"], "ork_wrozbita": ["", "spear", false, "wizard"],
-	"alchemik_szwedzki": ["", "spear", false, "wizard"],
+	"alchemik_szwedzki": ["", "spear", false, "wizard"], "elf_zaklinacz": ["", "spear", false, "wizard"],
 }
 
 ## Słowa kluczowe w id, gdy jednostki nie ma w LOOKS: [fragment, wygląd].
@@ -80,6 +80,8 @@ const GUESS := [
 	["arkebuz", ["kolpak", "musket", false, "bandolier"]], ["muszkiet", ["kolpak", "musket", false, "bandolier"]],
 	["dragon", ["kolpak", "musket", false, "bandolier"]], ["lucz", ["fur", "bow", false, "quiver"]],
 	["szwed", ["kapelusz", "musket", false, "swede"]],
+	["elf_lucznik", ["hood", "bow", false, "quiver"]], ["elf_zwiad", ["hood", "bow", false, "quiver"]], ["krasnolud_kusznik", ["kolpak", "musket", false, "bandolier"]],
+	["krasnolud", ["helmet", "axe", true, "mail"]], ["jelen", ["hood", "spear", false, "tatar"]], ["niedzwie", ["helmet", "sabre", true, "mail"]],
 		["chlop", ["cap", "axe", false, "peasant"]], ["czelad", ["cap", "axe", false, "peasant"]],
 ]
 
@@ -110,6 +112,25 @@ static func material() -> ShaderMaterial:
 		_material = ShaderMaterial.new()
 		_material.shader = load("res://shaders/unit.gdshader")
 	return _material
+
+
+## Rasy baśniowe (frakcja basn): elfy smuklejsze i wyższe, krasnoludy niskie i brodate.
+static var _kin := ""
+
+static func kin(uid: String) -> String:
+	if uid.begins_with("elf"):
+		return "elf"
+	if uid.begins_with("krasnolud"):
+		return "dwarf"
+	return ""
+
+
+## Skala całej postaci (mnożona w BattleView jak u orków).
+static func kin_scale(uid: String) -> float:
+	match kin(uid):
+		"elf": return 1.07
+		"dwarf": return 0.8
+	return 1.0
 
 
 static func look(uid: String) -> Array:
@@ -255,6 +276,7 @@ static func _build(uid: String, mounted: bool, main: Color, second: Color, varia
 	var tt := T_RIDER if mounted else 1.0
 	var coat := main
 	var trousers := DARK.lerp(second, 0.25)
+	_kin = kin(uid)
 	match style:
 		"sharo":
 			coat = Color("a82f2a") if variant == 1 else Color("2c4f96")
@@ -272,6 +294,12 @@ static func _build(uid: String, mounted: bool, main: Color, second: Color, varia
 			trousers = Color("6a5a44")
 		"hero":
 			trousers = Color("2a1a14")
+	if _kin == "elf":
+		coat = main.lerp(Color("3d6e45"), 0.55)
+		trousers = Color("4a5a3c")
+	elif _kin == "dwarf":
+		coat = main.lerp(Color("7a4e2c"), 0.5)
+		trousers = Color("3a2a1e")
 	var torso := coat
 	if armored:
 		torso = coat.lerp(STEEL if style == "husar" else MAIL, 0.3 if style == "husar" else 0.5)
@@ -384,13 +412,13 @@ static func _left_arm(b: MeshBuilder, style: String, torso: Color, y0: float, ne
 
 static func _head(b: MeshBuilder, style: String, y0: float, tt: float, near: bool) -> void:
 	var hy := y0 + 1.66
-	var skin := SKIN
+	var skin := SKIN if _kin != "elf" else SKIN.lightened(0.18)
 	if style == "tatar" or style == "quiver":
 		skin = SKIN.darkened(0.1)
 	elif style == "streltsy" or style == "boyar":
 		skin = SKIN.lightened(0.04)
 	var hair := HAIR
-	var beard := style == "streltsy" or style == "boyar" or style == "rags"
+	var beard := style == "streltsy" or style == "boyar" or style == "rags" or _kin == "dwarf"
 	if style == "streltsy" or style == "boyar":
 		hair = Color("6b4220")
 	elif style == "sharo" or style == "tatar" or style == "quiver":
@@ -421,8 +449,16 @@ static func _head(b: MeshBuilder, style: String, y0: float, tt: float, near: boo
 	_tbox(b, Vector3(0.1, 0.022, 0.03), _ct(mc, tt), Vector3(0, hy - 0.052, 0.122))
 	for sx in [-1.0, 1.0]:
 		_tbox(b, Vector3(0.025, 0.07, 0.022), _ct(mc, tt), Vector3(sx * 0.062, hy - 0.075, 0.115), Basis(Vector3.BACK, -sx * 0.25))
-	if beard:
+	if _kin == "dwarf":
+		# krasnolud: ruda, gęsta broda do piersi
+		_ball(b, Vector3(0, hy - 0.17, 0.08), Vector3(0.12, 0.19, 0.09), _ct(Color("8a4a22"), tt), 6, 3)
+	elif beard:
 		_ball(b, Vector3(0, hy - 0.115, 0.06), Vector3(0.088, 0.1, 0.075), _ct(hair if style != "rags" else Color("3a3028"), tt), 6, 2)
+	if _kin == "elf":
+		# elf: długie, spiczaste uszy i jasne włosy do ramion
+		for sx in [-1.0, 1.0]:
+			_tbox(b, Vector3(0.022, 0.12, 0.03), _ct(skin, tt), Vector3(sx * 0.135, hy + 0.04, -0.01), Basis(Vector3.BACK, -sx * 0.55))
+		_ball(b, Vector3(0, hy - 0.06, -0.07), Vector3(0.12, 0.17, 0.07), _ct(Color("e8dca8"), tt), 6, 2)
 
 
 static func _hat(b: MeshBuilder, kind: String, main: Color, second: Color, hy: float, tt: float, near: bool) -> void:

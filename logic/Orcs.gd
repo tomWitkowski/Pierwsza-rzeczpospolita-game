@@ -228,7 +228,7 @@ static func stronghold_defeated(gs) -> Dictionary:
 ## Załoga miejsca zajętego przez orków (Kłowisko i Zębata Brama mają własne). Pozycja: obok miejsca, od strony `from`.
 static func make_garrison(loc_id: String, id: int, from: Vector2, rng: RandomNumberGenerator) -> Dictionary:
 	var g: Dictionary = cfg().get("garrisons", {})
-	var key := "home" if is_home(loc_id) else ("gate" if loc_id == gate_id() else "default")
+	var key := "home" if is_home(loc_id) else ("gate" if loc_id == gate_id() else ("stronghold" if Strongholds.is_stronghold(loc_id) else "default"))
 	var tpl: Dictionary = g.get(key, {})
 	if tpl.is_empty():
 		return {}

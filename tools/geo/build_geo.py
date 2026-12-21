@@ -18,7 +18,7 @@ import geo_data as G
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 KM = 11.132            # 111.32 km / 10 km na jednostkę
 COS = math.cos(math.radians(52.0))
-BOUNDS = {"min_x": -125, "max_x": 105, "min_z": -95, "max_z": 72}
+BOUNDS = {"min_x": -160, "max_x": 105, "min_z": -95, "max_z": 72}
 
 
 def proj(lat, lon):

@@ -34,7 +34,7 @@ func _first(sim: BattleSim, uid: String) -> BattleSim.Unit:
 
 
 func test_every_monster_builds_mesh_within_budget():
-	var budget := { "larwa": 800, "zebacz": 1500, "plwacz": 1500, "mackowiec": 1500, "drazyciel": 1500, "matka": 2500, "larwa_kwasna": 1000, "larwa_skoczek": 1000, "larwa_pancerna": 1000, "pozeracz": 2200, "kolos": 3500 }
+	var budget := { "larwa": 800, "zebacz": 1500, "plwacz": 1500, "mackowiec": 1500, "drazyciel": 1500, "matka": 2500, "larwa_kwasna": 1000, "larwa_skoczek": 1000, "larwa_pancerna": 1000, "pozeracz": 2200, "kolos": 3500, "smok_basni": 3500 }
 	for uid in MonsterModels.IDS:
 		var mesh := MonsterModels.body(uid)
 		assert_true(mesh.get_surface_count() > 0, uid)

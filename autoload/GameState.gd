@@ -69,8 +69,11 @@ var nest_down_until: int = 0           # do tego dnia gniazdo milczy (po pokonan
 var infection_started: bool = false    # początkowe zajęcia (Aalborg, Skagen) już wykonane
 
 # --- Orkowie (logic/Orcs.gd) ---
+var basn: Dictionary = Fairy.default_state()      # launched: wysłane armie, started: czy wieść o wojnie poszła, dragons: smoki w wyprawach
 var swedes: Dictionary = Swedes.default_state()   # landings: liczba desantów, started: czy wieść o inwazji już poszła
 var orcs: Dictionary = Orcs.default_state()   # prev: id -> poprzedni właściciel zajętego miejsca, down_until: dzień
+
+var strongholds: Dictionary = Strongholds.default_state()   # stałe twierdze orków i roju: down (id -> dzień), lost (id -> dzień powrotu)
 
 # --- Bielsko-Biała (logic/Bielsko.gd) ---
 var bielsko: Dictionary = Bielsko.default_state()   # cooldown_until, loan_until, loan: wypożyczona załoga, sortie_until
@@ -137,7 +140,9 @@ func new_game() -> void:
 	nest_down_until = 0
 	infection_started = false
 	orcs = Orcs.default_state()
+	strongholds = Strongholds.default_state()
 	swedes = Swedes.default_state()
+	basn = Fairy.default_state()
 	bielsko = Bielsko.default_state()
 	raided_until = {}
 	spawn_hours = 0.0
@@ -261,6 +266,7 @@ func _chronicle_day() -> void:
 	_infection_day()
 	_orcs_day()
 	_swedes_day()
+	_basn_day()
 	_bielsko_day()
 	_world_events_day()
 	Campaign.on_new_day(self)
@@ -301,6 +307,13 @@ func _infection_day() -> void:
 
 ## Orkowie na nowy dzień: z Kłowiska i zajętych miejsc rusza kolejna wyprawa.
 func _orcs_day() -> void:
+	for e in Strongholds.step_day(self):
+		var sname: String = DataDB.get_location(String(e.loc)).get("name", "")
+		if e.type == "returned":
+			notify_war("%s znów w obcych rękach: wróciła tam dawna załoga." % sname, "warn")
+			Chronicle.add_log(self, { "day": day, "id": "stronghold_%s_%d" % [e.loc, day], "kind": "war", "title": "%s znów groźne" % sname,
+				"text": "Wieści z gór i nizin: w %s zebrała się nowa załoga. Twierdza stoi jak dawniej." % sname })
+			parties_dirty = true
 	var a := Orcs.launch(self, rng)
 	if a.is_empty():
 		return
@@ -336,6 +349,26 @@ func _swedes_day() -> void:
 			"title": "%s rusza na %s" % [a.name, target], "text": String(tx.get("march_log", "%s")) % target })
 
 
+## Królestwo Zaklętej Puszczy na nowy dzień: od dnia startu z niemieckich grodów rusza armia na polskie miasto.
+func _basn_day() -> void:
+	var r := Fairy.launch(self, rng)
+	if r.is_empty():
+		return
+	var a: Dictionary = r.army
+	next_party_id += 1
+	map_parties.append(a)
+	parties_dirty = true
+	basn["started"] = true
+	basn["launched"] = int(basn.get("launched", 0)) + 1
+	var tx: Dictionary = Fairy.cfg().get("texts", {})
+	var target: String = DataDB.get_location(String(a.goal)).get("name", "")
+	notify_war(String(tx.get("march", "%s %s")) % [a.name, target], "warn")
+	if Fairy.has_dragon(a):
+		basn["dragons"] = int(basn.get("dragons", 0)) + 1
+	Chronicle.add_log(self, { "day": day, "id": "basn_%d" % int(a.id), "kind": "war",
+		"title": "%s rusza na %s" % [a.name, target], "text": String(tx.get("march_log", "%s")) % target })
+
+
 ## Bielsko-Biała na nowy dzień: wypożyczona załoga wraca, a z twierdzy rusza wypad na miejsce orków.
 func _bielsko_day() -> void:
 	if Bielsko.expire_loan(self):
@@ -367,9 +400,26 @@ func bielsko_sortie() -> String:
 	return ""
 
 
+## Gracz rozbił załogę stałej twierdzy (orczej w Tatrach albo gniazda roju): milknie na kilka tygodni, potem wraca.
+func stronghold_victory(loc_id: String) -> void:
+	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
+	var r := Strongholds.on_defeated(self, loc_id)
+	fame += int(r.fame)
+	var defender: String = Orcs.defender() if r.faction == Orcs.FACTION else String(Infection.cfg().get("defender", "dania"))
+	faction_relations[defender] = clampi(relation(defender) + int(r.relation), -100, 100)
+	notify_war("Załoga twierdzy %s rozbita! Na jakiś czas zapadła tam cisza." % nm, "good")
+	Chronicle.add_log(self, { "day": day, "id": "stronghold_down_%s_%d" % [loc_id, day], "kind": "war", "title": "Padła załoga: %s" % nm,
+		"text": "Rozbiłeś załogę w %s. Twierdza stoi pusta, ale prędzej czy później zjawi się tam nowa." % nm })
+	parties_dirty = true
+	EventBus.party_changed.emit()
+
+
 ## Gracz pokonał załogę zajętego przez orków miejsca (albo wodza w Kłowisku).
 func orc_victory(loc_id: String) -> void:
 	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
+	if Strongholds.is_stronghold(loc_id):
+		stronghold_victory(loc_id)
+		return
 	if Orcs.is_home(loc_id):
 		var r := Orcs.stronghold_defeated(self)
 		fame += int(r.fame)
@@ -395,6 +445,9 @@ func orc_victory(loc_id: String) -> void:
 func infection_victory(loc_id: String) -> void:
 	if Orcs.is_held(self, loc_id):
 		orc_victory(loc_id)
+		return
+	if Strongholds.is_stronghold(loc_id):
+		stronghold_victory(loc_id)
 		return
 	var nm: String = DataDB.get_location(loc_id).get("name", loc_id)
 	if Infection.is_nest(loc_id):
@@ -1479,7 +1532,9 @@ func to_dict() -> Dictionary:
 		"nest_down_until": nest_down_until,
 		"infection_started": infection_started,
 		"orcs": orcs.duplicate(true),
+		"strongholds": strongholds.duplicate(true),
 		"swedes": swedes.duplicate(true),
+		"basn": basn.duplicate(true),
 		"bielsko": bielsko.duplicate(true),
 		"event_hours": event_hours,
 		"event_seen": event_seen.duplicate(),
@@ -1623,10 +1678,19 @@ func from_dict(d: Dictionary) -> void:
 	for k in oc.get("prev", {}):
 		orcs.prev[String(k)] = String(oc.prev[k])
 	orcs["down_until"] = int(oc.get("down_until", 0))
+	strongholds = Strongholds.default_state()
+	var sh: Dictionary = d.get("strongholds", {})
+	strongholds["down"] = _int_dict(sh.get("down", {}))
+	strongholds["lost"] = _int_dict(sh.get("lost", {}))
 	swedes = Swedes.default_state()
 	var sw: Dictionary = d.get("swedes", {})
 	swedes["landings"] = int(sw.get("landings", 0))
 	swedes["started"] = bool(sw.get("started", false))
+	basn = Fairy.default_state()
+	var bn: Dictionary = d.get("basn", {})
+	basn["launched"] = int(bn.get("launched", 0))
+	basn["started"] = bool(bn.get("started", false))
+	basn["dragons"] = int(bn.get("dragons", 0))
 	bielsko = Bielsko.default_state()
 	var bs: Dictionary = d.get("bielsko", {})
 	for k in ["cooldown_until", "loan_until", "sortie_until"]:

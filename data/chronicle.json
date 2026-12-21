@@ -199,6 +199,38 @@
       "title": "Szwedzi wkroczyli na Pomorze",
       "text": "Z Pomorza Przedniego ciągną pułki szwedzkie pod błękitno-żółtymi chorągwiami, a pod Gdańskiem widziano okręty z desantem. To nie jest podjazd ani zagon, tylko regularna armia z armatami i Gwardią. Pod murami miast Rzeczypospolitej szykuje się wielka wojna, jakiej kraj nie widział od lat.",
       "effects": { "morale": -2, "fame": 1 }
+    },
+    {
+      "id": "basn_szepty",
+      "day": 24,
+      "kicker": "Wieści z zachodu",
+      "title": "Szepty znad Odry",
+      "text": "Kupcy ze Szczecina i Wrocławia opowiadają, że za Łabą, w lasach, które dawniej były zwykłymi lasami, zapłonęły zielone światła. Podobno puszcza się obudziła, a w jej grodach zasiadł ktoś, kto nie jest człowiekiem. Pogranicznicy podwajają straże.",
+      "effects": { "morale": -1 }
+    },
+    {
+      "id": "basn_nadciaga",
+      "day": 44,
+      "kicker": "Wieści z zachodu",
+      "title": "Z zachodu nadciągają elfowie i krasnoludy",
+      "text": "Z zachodu nadciąga Królestwo Zaklętej Puszczy. Smukli elfowie o cichych łukach, krasnoludy w kutych zbrojach i jeźdźcy na jeleniach wyszli z niemieckich lasów i idą na polskie grody. Posłowie z Wrocławia i Poznania proszą o pomoc: tej wojny nie wygra sama szlachta.",
+      "effects": { "morale": -1, "fame": 1 }
+    },
+    {
+      "id": "basn_rycerze",
+      "day": 110,
+      "kicker": "Wieści z zachodu",
+      "title": "Rycerze na niedźwiedziach",
+      "text": "Uciekinierzy z pogranicza mówią o rycerzach w zielonych zbrojach, którzy jeżdżą na niedźwiedziach wielkich jak wół. Żaden pancerny nie wytrzymał ich uderzenia. Za nimi ciągną krasnoludy z młotami, a wozy wiozą bele strzał.",
+      "effects": { "morale": -1 }
+    },
+    {
+      "id": "basn_smok",
+      "day": 190,
+      "kicker": "Wieści z zachodu",
+      "title": "Smok nad Zaklętą Puszczą",
+      "text": "Z zachodu dochodzą wieści, w które nikt nie chce wierzyć. Nad lasami krąży smok, a ogień z jego gardła zamienia chorągwie w popiół. Elfowie wyprowadzają go na wojnę jak armatę. Dobrze, jeśli w armii znajdzie się ktoś, kto zna się na tarczach wiary i na szybkim odwrocie.",
+      "effects": { "morale": -2 }
     }
   ],
   "war": {
@@ -226,7 +258,8 @@
     },
     "relief_templates": {
       "rp": "rp_odsiecz",
-      "kozacy": "kozacy_odsiecz"
+      "kozacy": "kozacy_odsiecz",
+      "basn": "basn_odsiecz"
     },
     "templates": {
       "kozacy_wojsko": {
@@ -243,6 +276,11 @@
         "name": "Chorągwie koronne",
         "faction": "rp",
         "units": { "czeladz": [8, 18], "piechota_lanowa": [8, 20], "muszkieter": [6, 14], "pancerny": [8, 18], "husarz": [2, 8] }
+      },
+      "basn_odsiecz": {
+        "name": "Zastęp Puszczy",
+        "faction": "basn",
+        "units": { "elf_lucznik": [8, 14], "krasnolud_topornik": [8, 14], "krasnolud_kusznik": [4, 8], "jezdziec_jelenia": [4, 8], "rycerz_niedzwiedzia": [0, 2] }
       },
       "rp_odsiecz": {
         "name": "Odsiecz koronna",

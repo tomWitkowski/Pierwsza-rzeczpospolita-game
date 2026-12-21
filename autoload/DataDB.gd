@@ -32,6 +32,7 @@ var chronicle: Dictionary = {}   # kronika 1648-49 i wojna armii
 var campaign: Dictionary = {}    # kampania 1648-51 (data/campaign.json): rozdziały, bitwy historyczne, łańcuchy zadań
 var infection_cfg: Dictionary = {}   # Pomiot: zakażenie, wyprawy roju, odbijanie grodów
 var bielsko_cfg: Dictionary = {}     # Bielsko-Biała, twierdza górska (data/bielsko.json): werbunek, wypady
+var basn_cfg: Dictionary = {}         # Królestwo Zaklętej Puszczy (data/basn.json): armie, szablony, start wojny
 var swedes_cfg: Dictionary = {}       # Szwedzi z północnego zachodu (data/swedes.json): armie, desant, teren
 var orcs_cfg: Dictionary = {}        # Orkowie z Sudetów (data/orcs.json): wyprawy, załogi, odbijanie
 
@@ -68,6 +69,7 @@ func load_all() -> bool:
 	infection_cfg = _read_json("infection.json")
 	orcs_cfg = _read_json("orcs.json")
 	swedes_cfg = _read_json("swedes.json")
+	basn_cfg = _read_json("basn.json")
 	bielsko_cfg = _read_json("bielsko.json")
 	companions = _index(companions_cfg.get("companions", []))
 	lords_data = _read_json("lords.json")

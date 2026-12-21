@@ -69,6 +69,7 @@ class Unit:
 	var faction := ""         # frakcja jednostki z data/units.json (anioły rozpoznają Pomiot i orków)
 	var splash := 0.0         # promień rażenia pocisku (lekka artyleria, units.json "splash"), 0 = pojedynczy cel
 	var splash_mult := 0.5    # ile obrażeń dostają cele obok trafionego
+	var acc_bonus := 0.0      # celność strzału ponad bazę (elfi łucznicy, units.json "accuracy_bonus")
 
 	func alive() -> bool:
 		return state != "dead" and state != "fled" and state != "burrowed"  # potwory: zakopany = poza grą
@@ -586,6 +587,7 @@ func _new_unit(side: int, uid: String, u: Dictionary, morale: float) -> Unit:
 	x.morale_max = morale + mb
 	x.splash = float(u.get("splash", 0.0))
 	x.splash_mult = float(u.get("splash_mult", 0.5))
+	x.acc_bonus = float(u.get("accuracy_bonus", 0.0))
 	x.cooldown = rng.randf_range(0.0, x.reload)
 	x.walk = rng.randf() * TAU
 	units.append(x)
@@ -988,6 +990,16 @@ func hero_cycle_weapon() -> String:
 	var i := _hc_loadout.find(_hc_weapon)
 	_hc_set_weapon(_hc_loadout[(i + 1) % _hc_loadout.size()])
 	return _hc_weapon
+
+
+## Zmiana broni z zewnątrz (automatyczny wybór ataku). false, gdy bohater jej nie ma.
+func hero_set_weapon(w: String) -> bool:
+	if not _hc_loadout.has(w):
+		return false
+	var swing_cd := _hc_swing_cd
+	_hc_set_weapon(w)
+	_hc_swing_cd = swing_cd      # automatyczna zmiana nie kosztuje czasu dobycia broni
+	return true
 
 
 func _hc_set_weapon(w: String) -> void:
@@ -2258,7 +2270,8 @@ func _pick_target(u: Unit, order: String, slot: Vector2, fire_ok: bool) -> Unit:
 		radius = lim
 		limited = true
 	elif order == "move" or order == "follow":
-		lim = _range_of(u) if (u.ranged and fire_ok and order == "follow") else float(sqc.self_defense_radius)
+		# strzelcy po przestawieniu (move) dalej strzelają do wszystkiego w zasięgu
+		lim = _range_of(u) if (u.ranged and fire_ok) else float(sqc.self_defense_radius)
 		radius = lim
 		limited = true
 	var slot_d := 0.0
@@ -2541,6 +2554,8 @@ func _fire(u: Unit, t: Unit, attack: float, max_range: float, volley: bool) -> v
 		return     # czarodziej rzuca czar zamiast strzelać
 	var d := u.pos.distance_to(t.pos)
 	var acc := BattleRules.ranged_accuracy(d, max_range, c)
+	if u.acc_bonus > 0.0 and acc > 0.0:
+		acc = minf(acc + u.acc_bonus, 0.97)
 	if volley:
 		acc *= float(cfg.volley.accuracy_mult)
 	if t.squad != null and t.squad.kind != "hero":

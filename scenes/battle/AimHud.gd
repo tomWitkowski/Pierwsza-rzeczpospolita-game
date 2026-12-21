@@ -1,8 +1,10 @@
 class_name AimHud
 extends CanvasLayer
 ## Nakładka trybu zza ramienia ("third"): celownik z kołem rozrzutu, przyciski
-## bohatera (Strzał: trzymaj = celuj, puść = ognia; Cięcie: machnięcie w lewo,
-## w prawo albo w górę = pchnięcie; Kopia: opuść / podnieś; Broń: zmiana),
+## bohatera: STRZAŁ (trzymaj = celuj, puść = ognia, zawsze pistolet), ATAK (jeden przycisk:
+## kopia w szarży albo szabla – wybór automatyczny; machnięcie w lewo / w prawo / w górę
+## = kierunek cięcia) i CZAR (dotknij = okienko wyboru znanych czarów, dotknij czar = rzut,
+## dotknij CZAR drugi raz = ostatni czar),
 ## pasek zdrowia bohatera, znacznik trafienia, czerwona winieta przy ranie,
 ## smugi pędu w galopie i strzałki do własnych chorągwi poza ekranem.
 ## Dotyk: prawa strona ekranu (poza przyciskami) obraca kamerę; lewa strona
@@ -12,10 +14,8 @@ signal look(drag: Vector2)
 signal aim_started
 signal aim_released
 signal swing(side: String)
-signal couch_pressed
-signal cycle_pressed
-signal spell_pressed          # krótkie dotknięcie CZAR: rzuć wybrany czar
-signal spell_cycle            # długie przytrzymanie CZAR: następny czar
+signal spell_pressed          # drugie dotknięcie CZAR przy otwartym okienku (albo jeden czar): rzuć ostatni
+signal spell_picked(id: String)   # wybrano czar w okienku: rzuć go od razu
 
 const TAP_MOVE := 22.0
 const TAP_TIME := 0.3
@@ -29,6 +29,7 @@ var lock_pos := Vector2(-1, -1)  # namierzony cel na ekranie (pomoc w celowaniu)
 var hp_k := 1.0
 var weapon := "sabre"
 var weapon_name := ""
+var attack_kind := "sabre"      # co zrobi przycisk ATAK: "lance" | "sabre"
 var couched := false
 var speed_k := 0.0
 var edge_marks: Array = []      # [{ pos: Vector2, ang: float, color: Color }]
@@ -39,11 +40,13 @@ var _root: Control
 var _layer: Control
 var _shoot: ActionButton
 var _swing: ActionButton
-var _couch: ActionButton
-var _cycle: ActionButton
 var _spell: ActionButton
-var _spell_down := 0.0
-var spell_hold_s := 0.45
+var picker: Array = []          # wpisy okienka czarów (Spells.picker_entries), ustawia SpellHud
+var picker_open := false
+var picker_hint := ""
+const ROW_W := 250.0
+const ROW_H := 62.0
+const ROW_GAP := 6.0
 var _look_index := -1
 var _look_last := Vector2.ZERO
 var _look_start := Vector2.ZERO
@@ -72,10 +75,8 @@ func _ready() -> void:
 	_root.add_child(_layer)
 	# łuk pod prawy kciuk: STRZAŁ w rogu, reszta wokół niego (promień 150 px)
 	_shoot = _btn("pistol", "STRZAŁ", 84, Vector2(-104, -104))
-	_swing = _btn("sword", "CIĘCIE", 56, Vector2(-262, -74))
-	_couch = _btn("flag", "KOPIA", 46, Vector2(-206, -214))
-	_cycle = _btn("sword", "BROŃ", 40, Vector2(-82, -262))
-	_spell = _btn("star", "CZAR", 44, Vector2(-336, -204))
+	_swing = _btn("sword", "SZABLA", 64, Vector2(-262, -84))
+	_spell = _btn("star", "CZAR", 48, Vector2(-210, -222))
 	_spell.visible = false
 	set_active(false)
 
@@ -97,22 +98,20 @@ func set_active(on: bool) -> void:
 
 
 ## Stan przycisków co klatkę (odliczanie 0..1, wyłączenie).
-func set_buttons(shoot_cd: float, shoot_off: bool, swing_cd: float, alive: bool, can_couch: bool, can_cycle: bool) -> void:
+func set_buttons(shoot_cd: float, shoot_off: bool, swing_cd: float, alive: bool) -> void:
 	_shoot.set_state(shoot_cd, _shoot.held, shoot_off or not alive)
 	_swing.set_state(swing_cd, _swing.held, not alive)
-	_couch.set_state(0.0, false, not alive or not can_couch)
-	_couch.set_active(couched)
-	_couch.set_caption("PODNIEŚ" if couched else "KOPIA")
-	_cycle.visible = can_cycle
-	_cycle.set_state(0.0, false, not alive)
-	_cycle.icon_name = { "lance": "flag", "pistol": "pistol", "musket": "pistol", "bow": "target" }.get(weapon, "sword")
-	_cycle.set_caption(weapon_name if weapon_name != "" else "BROŃ")
+	_swing.set_active(couched)
+	_swing.icon_name = "flag" if attack_kind == "lance" else "sword"
+	_swing.set_caption("KOPIA" if attack_kind == "lance" else "SZABLA")
 	_shoot.icon_name = "target" if weapon == "bow" else "pistol"
 
 
 ## Przycisk czaru: podpis, odnowienie 0..1, wyłączenie. mana_k < 0 chowa przycisk.
 func set_spell(caption: String, cd: float, disabled: bool) -> void:
 	_spell.visible = mana_k >= 0.0
+	if not _spell.visible:
+		picker_open = false
 	_spell.set_caption(caption)
 	_spell.set_state(cd, _spell.held, disabled)
 
@@ -163,16 +162,27 @@ func _input(event: InputEvent) -> void:
 
 
 func _press(index: int, pos: Vector2) -> void:
-	for pair in [["shoot", _shoot], ["swing", _swing], ["couch", _couch], ["cycle", _cycle], ["spell", _spell]]:
+	if picker_open:
+		var lp: Vector2 = _layer.get_global_transform().affine_inverse() * pos
+		var rows := _picker_rects()
+		for i in rows.size():
+			if (rows[i] as Rect2).grow(4.0).has_point(lp):
+				picker_open = false
+				spell_picked.emit(String(picker[i].id))
+				get_viewport().set_input_as_handled()
+				return
+		picker_open = false
+		if _spell.hit(pos):
+			spell_pressed.emit()
+		get_viewport().set_input_as_handled()
+		return
+	for pair in [["shoot", _shoot], ["swing", _swing], ["spell", _spell]]:
 		var b: ActionButton = pair[1]
 		if b.hit(pos):
 			_btn_touch[index] = [pair[0], pos]
 			b.set_state(b.cooldown, true, b.disabled)
 			match pair[0]:
 				"shoot": aim_started.emit()
-				"couch": couch_pressed.emit()
-				"cycle": cycle_pressed.emit()
-				"spell": _spell_down = _clock
 			get_viewport().set_input_as_handled()
 			return
 	# przyciski i chorągwie BattleHUD mają pierwszeństwo
@@ -208,17 +218,12 @@ func _release(index: int, pos: Vector2) -> void:
 			"swing":
 				_swing.set_state(_swing.cooldown, false, _swing.disabled)
 				swing.emit(swipe_side(pos - (e[1] as Vector2)))
-			"couch":
-				_couch.set_state(0.0, false, _couch.disabled)
-			"cycle":
-				_cycle.set_state(0.0, false, _cycle.disabled)
 			"spell":
 				_spell.set_state(_spell.cooldown, false, _spell.disabled)
-				if _clock - _spell_down >= spell_hold_s:
-					spell_cycle.emit()
+				if picker.size() > 1:
+					picker_open = true
 				else:
 					spell_pressed.emit()
-		get_viewport().set_input_as_handled()
 
 
 ## Kierunek machnięcia z przycisku cięcia: w lewo / w prawo, w górę albo dotknięcie = pchnięcie.
@@ -230,6 +235,7 @@ static func swipe_side(d: Vector2) -> String:
 
 func _release_all() -> void:
 	_look_index = -1
+	picker_open = false
 	for idx in _btn_touch:
 		if _btn_touch[idx][0] == "shoot":
 			aim_released.emit()
@@ -239,6 +245,50 @@ func _release_all() -> void:
 ## Czy palec obraca teraz kamerę (do testów i dociągania kamery).
 func looking() -> bool:
 	return _look_index >= 0
+
+
+## Prostokąty wierszy okienka (współrzędne warstwy rysowania): od przycisku CZAR w górę.
+func _picker_rects() -> Array:
+	var out: Array = []
+	var inv := _layer.get_global_transform().affine_inverse()
+	var c: Vector2 = inv * (_spell.global_position + _spell.size * 0.5)
+	var x := c.x + 56.0 - ROW_W
+	var y := c.y - _spell.radius - 12.0 - ROW_H
+	for i in picker.size():
+		out.append(Rect2(Vector2(x, y - float(i) * (ROW_H + ROW_GAP)), Vector2(ROW_W, ROW_H)))
+	return out
+
+
+func _draw_picker() -> void:
+	var rows := _picker_rects()
+	var f := UiTheme.bold_font()
+	for i in rows.size():
+		var r: Rect2 = rows[i]
+		var e: Dictionary = picker[i]
+		var ready: bool = bool(e.ready)
+		var col: Color = e.color
+		_layer.draw_rect(r, Color(UiTheme.INK, 0.92))
+		_layer.draw_rect(r, Color(UiTheme.GOLD, 1.0 if bool(e.selected) else 0.45), false, 3.0 if bool(e.selected) else 1.5)
+		var ic := r.position + Vector2(ROW_H * 0.5, ROW_H * 0.5)
+		_layer.draw_circle(ic, 22.0, Color(col, 0.35 if ready else 0.15))
+		_layer.draw_arc(ic, 22.0, 0, TAU, 32, Color(col, 0.9 if ready else 0.35), 2.0, true)
+		if float(e.cd_k) > 0.0:
+			_layer.draw_arc(ic, 26.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - float(e.cd_k)), 32, UiTheme.GOLD, 4.0, true)
+		Icons.draw(_layer, "star", ic, 32.0, UiTheme.PARCHMENT if ready else Color(UiTheme.PARCHMENT_DIM, 0.6))
+		var tc := UiTheme.PARCHMENT if ready else Color(UiTheme.PARCHMENT_DIM, 0.7)
+		_layer.draw_string(f, r.position + Vector2(ROW_H + 4.0, 27.0), String(e.name), HORIZONTAL_ALIGNMENT_LEFT, ROW_W - ROW_H - 10.0, 21, tc)
+		var sub := "mana %d" % int(e.mana)
+		if float(e.cd_s) > 0.0:
+			sub += " · %.0f s" % float(e.cd_s)
+		elif not ready:
+			sub += " · brak many"
+		_layer.draw_string(f, r.position + Vector2(ROW_H + 4.0, 51.0), sub, HORIZONTAL_ALIGNMENT_LEFT, ROW_W - ROW_H - 10.0, 16, Color(UiTheme.GOLD, 0.9 if ready else 0.5))
+	if picker_hint != "" and not rows.is_empty():
+		var top: Rect2 = rows[rows.size() - 1]
+		var hw := f.get_string_size(picker_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var hp := Vector2(top.end.x - hw, top.position.y - 8.0)
+		_layer.draw_string_outline(f, hp, picker_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.8))
+		_layer.draw_string(f, hp, picker_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiTheme.PARCHMENT)
 
 
 # --- rysowanie ---
@@ -293,6 +343,8 @@ func _draw_layer() -> void:
 		var rr := p + Vector2(cos(ang - 2.4), sin(ang - 2.4)) * 12.0
 		_layer.draw_colored_polygon(PackedVector2Array([tip, l, rr]), Color(m.color, 0.85))
 		_layer.draw_polyline(PackedVector2Array([tip, l, rr, tip]), Color(UiTheme.GOLD, 0.8), 1.5, true)
+	if picker_open:
+		_draw_picker()
 	# zdrowie bohatera i broń (dół, środek)
 	var bw := 180.0
 	var bp := Vector2((sz.x - bw) * 0.5, sz.y - 24.0)

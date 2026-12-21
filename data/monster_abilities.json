@@ -2,7 +2,7 @@
   "version": 1,
   "terror": { "radius": 14.0, "morale_per_sec": 1.0, "max_stack": 3.0 },
   "giant_cap": 2,
-  "giants": ["pozeracz", "kolos"],
+  "giants": ["pozeracz", "kolos", "smok_basni"],
   "units": {
     "aniol_straznik": { "radius": 0.7, "terror": 0.0,
       "holy": { "radius": 24.0, "ally_morale_per_sec": 2.5, "ally_hp_per_sec": 1.2, "foe_morale_per_sec": 3.0, "foe_factions": ["pomiot", "orkowie"], "damage_mult_vs_foes": 1.7, "ally_floor": 0.3 } },
@@ -25,6 +25,9 @@
       "devour": { "reach": 3.4, "cooldown": 7.0, "heal": 70.0, "morale": 4.0, "radius": 5.0 } },
     "kolos": { "radius": 3.4, "terror": 3.5,
       "stomp": { "radius": 7.5, "cooldown": 6.0, "damage": 22.0, "knockback": 4.5, "stagger": 1.4, "morale": 5.0, "max_targets": 40 } },
+    "smok_basni": { "radius": 2.6, "terror": 3.0,
+      "breath": { "range": 15.0, "cone_deg": 38, "cooldown": 7.0, "damage": 30.0, "morale": 9.0, "max_targets": 45, "burn_dps": 4.0, "burn_s": 3.0 },
+      "stomp": { "radius": 5.5, "cooldown": 4.5, "damage": 18.0, "knockback": 3.0, "stagger": 1.0, "morale": 4.0, "max_targets": 24 } },
     "ork_szaman": { "radius": 0.5, "terror": 0.0,
       "warcry": { "radius": 14.0, "interval": 12.0, "duration": 8.0, "attack_mult": 1.25, "morale": 6.0 } },
     "ork_ogr": { "radius": 1.0, "terror": 0.9 },
