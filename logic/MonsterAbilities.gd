@@ -332,6 +332,10 @@ func _giants_leapers(sim, mons: Array, d: float) -> void:
 		if not m.alive():
 			continue
 		var cf: Dictionary = m.ab.cfg
+		if cf.has("breath"):
+			m.ab["breath_cd"] = float(m.ab.get("breath_cd", 2.0)) - d
+			if float(m.ab.breath_cd) <= 0.0 and _breath(sim, m, cf.breath):
+				m.ab["breath_cd"] = float(cf.breath.cooldown)
 		var key := "leap" if cf.has("leap") else ("stomp" if cf.has("stomp") else ("devour" if cf.has("devour") else ""))
 		if key == "":
 			continue
@@ -396,6 +400,37 @@ func _stomp(sim, m, st: Dictionary) -> bool:
 	m.swing_t = 0.0
 	sim._grid_valid = false
 	sim.events.append({ "type": "stomp", "unit": m, "hits": n })
+	return true
+
+
+## Zionięcie ogniem (smok): stożek przed pyskiem w stronę najbliższego wroga.
+func _breath(sim, m, br: Dictionary) -> bool:
+	var reach := float(br.range) + float(m.radius)
+	var hit: Array = sim._collect(1 - m.side, m.pos, reach)
+	var aim = null
+	var bd := INF
+	for e in hit:
+		var dd: float = e.pos.distance_to(m.pos)
+		if e.alive() and dd < bd:
+			bd = dd
+			aim = e
+	if aim == null:
+		return false
+	var dir: Vector2 = (aim.pos - m.pos).normalized() if bd > 0.01 else Vector2(sin(m.facing), cos(m.facing))
+	m.facing = atan2(dir.x, dir.y)
+	var half := deg_to_rad(float(br.cone_deg)) * 0.5
+	var n := 0
+	for e in hit:
+		if n >= int(br.max_targets):
+			break
+		var rel: Vector2 = e.pos - m.pos
+		if not e.alive() or absf(dir.angle_to(rel)) > half + 0.6 / maxf(rel.length(), 1.0):
+			continue
+		n += 1
+		e.morale -= float(br.morale)
+		e.stagger = maxf(e.stagger, 0.5)
+		sim._damage(e, float(br.damage) * (1.0 - 0.4 * rel.length() / reach), m, false)
+	sim.events.append({ "type": "breath", "unit": m, "from": m.pos + dir * float(m.radius), "dir": dir, "range": float(br.range), "half": half, "hits": n })
 	return true
 
 

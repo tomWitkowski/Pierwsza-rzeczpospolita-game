@@ -43,6 +43,9 @@ var _arm_mi: MeshInstance3D
 var _foot_legs: MeshInstance3D
 var _flash: MeshInstance3D
 
+var guarding := false       # trzymana zasłona (HeroDuelist)
+var _guard_k := 0.0
+
 
 ## Rodzaj chodu dla stosunku prędkości do maksymalnej.
 static func gait_for(ratio: float) -> String:
@@ -467,6 +470,7 @@ func _pose_rider(amp: float) -> void:
 
 
 func _pose_arm() -> void:
+	var guard_roll := 0.0
 	# ang = pochylenie do przodu (rad), yaw = odchylenie, zoff = wysunięcie w przód
 	var ang := 0.35
 	var yaw := 0.0
@@ -490,6 +494,13 @@ func _pose_arm() -> void:
 		zoff = 0.12
 	elif couched:
 		ang = 0.4
+	_guard_k = move_toward(_guard_k, 1.0 if guarding else 0.0, 0.2)
+	if _guard_k > 0.0:
+		# zasłona: broń w poprzek przed sobą, wysoko
+		ang = lerpf(ang, 0.15, _guard_k)
+		yaw = lerpf(yaw, 0.55, _guard_k)
+		zoff += 0.2 * _guard_k
+		guard_roll = 1.1 * _guard_k
 	var k := anim_t
 	match anim:
 		"swing_left", "swing_right":
@@ -540,6 +551,7 @@ func _pose_arm() -> void:
 			yaw = lerpf(yaw, 0.6, s5)
 	if anim != "shoot":
 		_flash.visible = false
+	roll += guard_roll * (1.0 if anim == "" else 0.0)
 	var bas := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, ang) * Basis(Vector3.BACK, roll)
 	_arm.basis = bas
 	_arm.position = SHOULDER + Vector3(0, 0, zoff)

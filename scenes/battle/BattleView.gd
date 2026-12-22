@@ -131,7 +131,7 @@ func build(p_sim: BattleSim, colors: Array) -> void:
 		l.no_depth_test = true
 		l.font_size = 56
 		l.outline_size = 12
-		l.pixel_size = 0.012
+		l.pixel_size = 0.0075
 		l.font = UiTheme.bold_font()
 		l.visible = false
 		add_child(l)
@@ -346,6 +346,7 @@ func update(delta: float) -> void:
 		e[2].y -= 4.0 * delta
 		l.position += e[2] * delta
 		l.modulate.a = 1.0 - maxf(0.0, (e[1] - 0.5) / 0.4)
+	_update_breaths(delta)
 	_update_bars()
 	_update_effects(delta)
 	_mfx.update(delta)
@@ -462,13 +463,18 @@ func _update_units(delta: float) -> void:
 			if not vis:
 				continue
 			var pose := _weapon_pose(u, wkind)
+			var cov := 1.0
+			if third and has_cam:
+				cov = clampf(((p + Vector3(0, 1.4, 0) - cam_pos).length() - 3.0) / 0.9, 0.0, 1.0)   # tuż przed kamerą: przezroczysty
+				if cov <= 0.02:
+					continue
 			var tint := _tint(u)
 			var sc := (0.96 + 0.08 * float((id * 37) % 11) / 10.0) * OrcModels.scale_of(u.uid) * UnitModels.kin_scale(u.uid)
 			if f > 0.0:
-				_put(buf, nn, xf, sc, tint, _custom(u, pose, f, false))
+				_put(buf, nn, xf, sc, tint, _custom(u, pose, f * cov, false))
 				nn += 1
 			if f < 1.0:
-				_put(buf_far, nf, xf, sc, tint, _custom(u, pose, 1.0 - f, true))
+				_put(buf_far, nf, xf, sc, tint, _custom(u, pose, (1.0 - f) * cov, true))
 				nf += 1
 		var mm_n: MultiMesh = g.mm
 		var mm_f: MultiMesh = g.mm_far
@@ -494,6 +500,15 @@ func _body_xform(u: BattleSim.Unit) -> Transform3D:
 		var k := clampf(u.died_t / 0.55, 0.0, 1.0)
 		var e := ease(k, 0.5)
 		var side := 1.0 if u.id % 2 == 0 else -1.0
+		if u.kick != Vector2.ZERO and not u.mounted:
+			# ciało leci w stronę ciosu, po łuku, i pada na plecy zgodnie z kierunkiem
+			var fk := clampf(u.died_t / 0.6, 0.0, 1.0)
+			var off := u.kick * ease(fk, 0.45)
+			var gp := u.pos + off
+			var kl := u.kick.length()
+			var ax := Vector3(u.kick.y, 0.0, -u.kick.x).normalized()
+			var spin := PI * 0.5 * ease(clampf(u.died_t / 0.5, 0.0, 1.0), 0.6)
+			return Transform3D(Basis(ax, spin) * Basis(Vector3.UP, u.facing), Vector3(gp.x, _h(gp) + 0.2 * fk + sin(fk * PI) * 0.35 * minf(kl, 4.0), gp.y))
 		var fall: Basis
 		if u.mounted:
 			fall = Basis(Vector3.FORWARD, side * PI * 0.5 * e)
@@ -510,7 +525,12 @@ func _body_xform(u: BattleSim.Unit) -> Transform3D:
 		pos.y += absf(sin(u.walk)) * clampf(spd / u.speed, 0.0, 1.0) * (0.12 if u.mounted else 0.06)
 		basis = basis * Basis(Vector3.RIGHT, clampf(spd / u.speed, 0.0, 1.0) * 0.08)
 	if u.stagger > 0.0:
-		basis = basis * Basis(Vector3.RIGHT, -0.25)
+		if u.stagger > 0.55 and not u.mounted:
+			# powalony: leży, a pod koniec ogłuszenia wstaje
+			basis = basis * Basis(Vector3.RIGHT, -PI * 0.46 * smoothstep(0.5, 0.85, u.stagger))
+			pos.y += 0.15
+		else:
+			basis = basis * Basis(Vector3.RIGHT, -0.32)
 	if u.hit_t < 0.18:
 		basis = basis * Basis(Vector3.RIGHT, -0.18 * (1.0 - u.hit_t / 0.18))
 	return Transform3D(basis, pos)
@@ -532,7 +552,10 @@ func _weapon_pose(u: BattleSim.Unit, kind: String) -> Vector2:
 		"lance":
 			ang = 0.06 if (u.state == "move" or aiming) else -1.25
 		_:
-			if u.swing_t < 0.4:
+			if u.windup > 0.0:
+				ang = -1.7           # uniesiona broń: zaraz spadnie cios na bohatera
+				side = 0.35
+			elif u.swing_t < 0.4:
 				var k := u.swing_t / 0.4
 				if k < 0.25:
 					ang = lerpf(0.35, -1.3, k / 0.25)
@@ -552,11 +575,47 @@ func _tint(u: BattleSim.Unit) -> Color:
 	return Color.WHITE
 
 
+var third := false           # widok zza ramienia: znaczniki wrogów zamiast pasków, bliscy nie zasłaniają
+var _breaths: Array = []     # zionięcia smoka: [zdarzenie, wiek]
+
+
+## Ogień smoka: przez chwilę leci stożek płomieni i dymu.
+func _update_breaths(delta: float) -> void:
+	var keep := []
+	for b in _breaths:
+		b[1] += delta
+		var e: Dictionary = b[0]
+		var k := clampf(b[1] / 0.7, 0.0, 1.0)
+		for i in 3:
+			var d := float(e.range) * clampf(k + randf_range(-0.25, 0.1), 0.05, 1.0)
+			var dir: Vector2 = (e.dir as Vector2).rotated(randf_range(-1.0, 1.0) * float(e.half))
+			var q: Vector2 = e.from + dir * d
+			var y := lerpf(4.0, 0.7, clampf(d / float(e.range) * 1.6, 0.0, 1.0))
+			puff(Vector3(q.x, _h(q) + y, q.y), Color(1.0, randf_range(0.35, 0.8), 0.12, 0.9), 0.7 + d * 0.11, 0.45)
+		if randf() < 0.5:
+			var qs: Vector2 = e.from + (e.dir as Vector2) * float(e.range) * k
+			puff(Vector3(qs.x, _h(qs) + 1.5, qs.y), Color(0.2, 0.17, 0.15, 0.6), 1.8, 1.6)
+		if b[1] < 0.7:
+			keep.append(b)
+	_breaths = keep
+
+
 func _update_bars() -> void:
 	var cam_basis := camera.global_transform.basis if camera else Basis()
 	var right := cam_basis.x
 	for i in sim.units.size():
 		var u: BattleSim.Unit = sim.units[i]
+		if third and u.alive() and u.side != BattleSim.PLAYER and _vis[u.id] == 1 and sim.hero != null and u.pos.distance_to(sim.hero.pos) < 34.0:
+			# czerwony romb nad głową wroga: od razu widać, kto jest kim
+			var mt := Vector3(u.pos.x, _h(u.pos) + AngelModels.bar_height(u.uid, MonsterModels.bar_height(u.uid, (2.75 if u.mounted else 2.15) * OrcModels.scale_of(u.uid))) + 0.12, u.pos.y)
+			var ms := 0.15 if u.windup <= 0.0 else 0.3
+			var mr := cam_basis * Basis(Vector3.BACK, PI * 0.25)
+			_bars.set_instance_transform(i * 2, Transform3D(mr * Basis.from_scale(Vector3(ms + 0.06, ms + 0.06, 1.0)), mt))
+			_bars.set_instance_color(i * 2, Color(0.05, 0.02, 0.02))
+			_bars.set_instance_transform(i * 2 + 1, Transform3D(mr * Basis.from_scale(Vector3(ms, ms, 1.0)), mt + cam_basis.z * 0.01))
+			_bars.set_instance_color(i * 2 + 1, Color("ff3a24") if u.windup <= 0.0 else Color("ffd040"))
+			_shadows.set_instance_transform(i, _shadow_xform(u))
+			continue
 		if not show_hp_bars or not u.alive() or (u.id < _vis.size() and _vis[u.id] == 0):
 			_bars.set_instance_transform(i * 2, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 			_bars.set_instance_transform(i * 2 + 1, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
@@ -596,6 +655,10 @@ func _consume_events() -> void:
 		match e.type:
 			"spit", "emerge", "poison":  # potwory (MonsterFX)
 				_mfx.on_event(e)
+			"breath":
+				_breaths.append([e, 0.0])
+				if sim.hero != null and sim.hero.pos.distance_to(e.unit.pos) < 40.0:
+					shake = maxf(shake, 0.4)
 			"angel_descend", "stomp":  # anioły (AngelFX)
 				_afx.on_event(e)
 			"shot":
@@ -625,9 +688,12 @@ func _consume_events() -> void:
 				var by = e.get("by")
 				if by != null and by.is_hero:
 					var flank: bool = e.get("flank", false)
-					float_number(Vector3(u.pos.x, _h(u.pos) + 2.6, u.pos.y), str(int(round(e.damage))) + ("!" if flank or e.charge else ""), UiTheme.GOLD if not flank else Color("ff9a3c"))
+					if not third or u.hp <= 0.0 or e.damage >= 25.0:
+						float_number(Vector3(u.pos.x + randf_range(-0.5, 0.5), _h(u.pos) + 2.4, u.pos.y), str(int(round(e.damage))) + ("!" if flank or e.charge else ""), UiTheme.GOLD if not flank else Color("ff9a3c"))
 					if e.charge:
 						shake = maxf(shake, 0.25)
+				elif u.is_hero and third:
+					shake = maxf(shake, 0.15)     # ranę pokazuje czerwona winieta, nie liczby nad głową
 				elif u.is_hero:
 					float_number(Vector3(u.pos.x, _h(u.pos) + 3.0, u.pos.y), "-" + str(int(round(e.damage))), Color("ff5040"))
 					shake = maxf(shake, 0.15)

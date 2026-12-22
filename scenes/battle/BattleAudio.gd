@@ -33,6 +33,10 @@ func setup(cfg: Dictionary, master_volume: float) -> void:
 	_sounds["death"] = [_shout(140.0, 0.45)]
 	_sounds["thunder"] = [_thunder()]
 	_sounds["wings"] = [_wings()]
+	for n in ["parry", "whoosh", "slice", "cheer"]:
+		var path := "res://assets/music/%s.ogg" % n
+		if ResourceLoader.exists(path):
+			_sounds[n] = [load(path)]
 
 
 func _process(delta: float) -> void:
@@ -71,9 +75,24 @@ func on_events(events: Array) -> void:
 			"hit":
 				var by = e.get("by")
 				if by != null and not by.ranged or (by != null and by.is_hero):
-					play("clash", e.unit.pos, -6.0 if not (by.is_hero or e.unit.is_hero) else 0.0)
+					if by.is_hero:
+						play("slice", e.unit.pos, 0.0)
+					else:
+						play("clash", e.unit.pos, -6.0 if not e.unit.is_hero else 0.0)
 				if e.get("charge", false):
 					play("hit", e.unit.pos)
+			"swing":
+				play("whoosh", e.unit.pos, -4.0)
+			"trample":
+				play("hit", e.unit.pos, 2.0)
+			"parry", "blocked":
+				play("parry", e.unit.pos, 2.0 if e.type == "parry" else -7.0)
+			"fury", "streak":
+				play("cheer", e.unit.pos, 3.0 if e.type == "fury" else -2.0)
+			"rally":
+				play("cheer", e.squad.center(), -3.0)
+			"breath":
+				play("thunder", e.unit.pos, 2.0)
 			"charge":
 				play("charge", e.unit.pos, 2.0)
 				play("shout", e.unit.pos)

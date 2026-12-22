@@ -47,6 +47,21 @@ static func load_template() -> Dictionary:
 	return template(Settings.get_value(SETTINGS_KEY, {}))
 
 
+## Szablon szybkiego układu (deployment.json presets); pusty, gdy nie ma takiego.
+static func preset(id: String) -> Dictionary:
+	for p in cfg().get("presets", []):
+		if String(p.id) == id:
+			return template({ "auto": true, "slots": p.slots })
+	return {}
+
+
+static func preset_text(id: String) -> String:
+	for p in cfg().get("presets", []):
+		if String(p.id) == id:
+			return "%s: %s" % [String(p.name), String(p.text)]
+	return ""
+
+
 static func save_template(t: Dictionary) -> void:
 	Settings.set_value(SETTINGS_KEY, t)
 

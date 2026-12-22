@@ -13,6 +13,7 @@ var _root: Control
 var _mana_bar: ColorRect
 var _mana_back: ColorRect
 var _cast: EpicButton
+var _change: EpicButton        # zmiana czaru w widoku z góry
 var _list: VBoxContainer       # okienko wyboru czaru w widoku z góry
 var _catch: Control
 var _armed := false
@@ -90,6 +91,10 @@ func _build() -> void:
 	_cast.theme = th
 	_cast.pressed.connect(_on_cast_pressed)
 	row.add_child(_cast)
+	_change = UiTheme.make_button("⇅")
+	_change.custom_minimum_size = Vector2(56, 60)
+	_change.pressed.connect(func(): _toggle_list(not _list.visible))
+	row.add_child(_change)
 	# widok zza ramienia: przycisk w łuku AimHud
 	var ah: AimHud = battle.aim_hud
 	if ah != null:
@@ -123,6 +128,7 @@ func frame(events: Array) -> void:
 		_mana_bar.size.x = 246.0 * clampf(mana_k, 0.0, 1.0)
 		_cast.text = ("◎ " if _armed else "") + cap + " · %d" % int(info.get("mana", 0))
 		_cast.disabled = not alive or (err != "" and not _armed)
+		_change.visible = sp.known.size() > 1
 		if _list.visible:
 			_refresh_list()
 	var ah: AimHud = battle.aim_hud
@@ -183,13 +189,10 @@ func _set_armed(on: bool) -> void:
 		EventBus.notify.emit(String(_ui.get("armed", "Dotknij cel czaru")), "info")
 
 
-## CZAR w widoku z góry: pierwsze dotknięcie otwiera listę znanych czarów, drugie rzuca ostatni.
+## CZAR w widoku z góry: rzuca wybrany czar; listę otwiera osobny przycisk obok.
 func _on_cast_pressed() -> void:
 	if _armed:
 		_set_armed(false)
-		return
-	if sim.spells.known.size() > 1 and not _list.visible:
-		_toggle_list(true)
 		return
 	_toggle_list(false)
 	_cast_selected()

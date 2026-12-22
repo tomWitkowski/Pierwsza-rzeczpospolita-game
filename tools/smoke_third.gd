@@ -103,6 +103,9 @@ func _run() -> void:
 	var aimed := false
 	var shot_done := false
 	var fight_shot := false
+	var threat_shot := false
+	var parry_shot := false
+	var fury_shot := false
 	while sim.result == "" and frames < 900:
 		sim.hero.hp = sim.hero.max_hp     # test sterowania, nie przeżywalności
 		var e = _target(sim)
@@ -136,6 +139,22 @@ func _run() -> void:
 			sim.hero_charge()
 		if frames == 215:
 			await _shot("t_gallop")
+		# zasłona w ostatniej chwili (HeroDuelist), potem kontra
+		var du = sim.duelist
+		if not du.incoming.is_empty() and float(du.incoming[0].t) < 0.3 and frames % 3 != 0:
+			if not threat_shot:
+				threat_shot = true
+				await _shot("t_threat")
+			du.set_block(true)
+		elif du.blocking and du.incoming.is_empty():
+			du.set_block(false)
+			battle._hero_swing("auto")
+		if du.parries > 0 and not parry_shot:
+			parry_shot = true
+			await _shot("t_parry")
+		if du.fury_t > 0.0 and not fury_shot:
+			fury_shot = true
+			await _shot("t_fury")
 		if not fight_shot and to.length() < 3.0 and frames > 100:
 			fight_shot = true
 			await _shot("t_melee")
@@ -143,6 +162,7 @@ func _run() -> void:
 		frames += 1
 		if frames == 500:
 			sim.set_order("all", "charge")
+	print("parowania %d, kontry %d, seria %d, szały %d" % [sim.duelist.parries, sim.duelist.ripostes, sim.duelist.best_streak, sim.duelist.furies])
 	print("strzał: %s, zabici przez bohatera: %d, wynik: %s, %.1f FPS" % [shot_done, sim.hero.kills, sim.result, battle.average_fps()])
 	if battle.cam_mode != "overview":
 		battle._toggle_view()

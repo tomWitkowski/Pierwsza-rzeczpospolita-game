@@ -233,7 +233,7 @@
     "map": ["Mapa Rusi", "Dotknij miejsca na mapie, aby wyruszyć. Wróg i bandy są widoczne na drogach; oddział z żołdem i prowiantem trzeba utrzymywać."],
     "town": ["Miasto", "Tu werbujesz ludzi, kupujesz zapasy i broń, odpoczywasz i bierzesz zlecenia w karczmie. Dobrze ułożone stosunki z frakcją obniżają ceny."],
     "deploy": ["Rozstawienie", "Przed bitwą ustaw oddziały: przesuń chorągwie palcem i wybierz szyk. Gdy będziesz gotów, naciśnij przycisk rozpoczęcia."],
-    "battle": ["Do boju", "Zaznacz chorągiew i dotknij pola, żeby wydać rozkaz. Bohaterem kierujesz sam, więc uważaj na jego zdrowie. Zwycięstwo daje łup i doświadczenie."],
+    "battle": ["Do boju", "Gdy wróg się zamierza (złoty łuk), naciśnij ZASŁONA w ostatniej chwili: sparujesz i otworzysz mocną KONTRĘ. CZAR: dotknij, by rzucić, przytrzymaj, by zmienić."],
     "level_up": ["Awans", "Zyskałeś poziom. Otwórz kartę postaci i rozdaj wolne punkty między atrybuty."],
     "quest": ["Zlecenie", "Zlecenia sprawdzisz w karcie postaci. Za wykonanie oddasz je w mieście zleceniodawcy i dostaniesz zapłatę. Pilnuj terminu: spóźnienie kosztuje dobre imię."]
   },

@@ -1447,6 +1447,31 @@ func _companions_down(names: Array, report: Dictionary) -> void:
 		report["companions_dead"] = dead
 
 
+## Czyny bohatera (HeroDuelist): seria, kontry i szał dają doświadczenie, a wielka seria sławę.
+func _hero_deeds(result: Dictionary, report: Dictionary) -> int:
+	var dc: Dictionary = DataDB.battle.get("hero_combat", {}).get("deeds", {})
+	var kills := int(result.get("hero_kills", 0))
+	var streak := int(result.get("hero_streak", 0))
+	var rip := int(result.get("hero_ripostes", 0))
+	if dc.is_empty() or kills <= 0:
+		return 0
+	var xp := streak * int(dc.get("xp_per_streak", 4)) + rip * int(dc.get("xp_per_riposte", 5))
+	var parts := ["twoja szabla: %d" % kills]
+	if streak >= 2:
+		parts.append("najdłuższa seria: %d" % streak)
+	if rip > 0:
+		parts.append("kontry: %d" % rip)
+	report["deeds"] = "Czyny: " + "  ·  ".join(PackedStringArray(parts))
+	var title := ""
+	for t in dc.get("titles", []):
+		if streak >= int(t.streak):
+			title = String(t.name)
+			fame += int(t.fame)
+			report["deeds_title"] = "%s! +%d sławy" % [title, int(t.fame)]
+			break
+	return xp
+
+
 func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
 	var tiers := 0
 	var max_tier := 1
@@ -1457,6 +1482,7 @@ func _hero_after_battle(result: Dictionary, report: Dictionary) -> void:
 	if not result.won:
 		tiers = int(tiers * 0.3)
 	var hxp := tiers * int(DataDB.hero.get("xp_per_enemy_tier", 7)) + int(result.get("hero_kills", 0)) * 3
+	hxp += _hero_deeds(result, report)
 	report["hero_xp"] = hxp
 	var lv := Hero.add_xp(hero, hxp, DataDB.hero)
 	if lv > 0:

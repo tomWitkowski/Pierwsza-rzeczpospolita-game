@@ -20,6 +20,14 @@
       "cav": { "wing": "flanks", "row": "front", "formation": "" }
     }
   },
+  "presets": [
+    { "id": "zwykly", "name": "Zwykły szyk", "text": "Strzelcy z przodu, piechota za nimi, jazda na skrzydłach.", "slots": {
+      "ranged": { "wing": "centre", "row": "front", "formation": "line" }, "inf": { "wing": "centre", "row": "back", "formation": "line" }, "cav": { "wing": "flanks", "row": "front", "formation": "" } } },
+    { "id": "obrona", "name": "Obrona", "text": "Piechota osłania strzelców, jazda czeka w odwodzie.", "slots": {
+      "inf": { "wing": "centre", "row": "front", "formation": "line" }, "ranged": { "wing": "centre", "row": "back", "formation": "line" }, "cav": { "wing": "reserve", "row": "front", "formation": "" } } },
+    { "id": "natarcie", "name": "Natarcie jazdą", "text": "Jazda w klinie pośrodku, reszta tuż za nią.", "slots": {
+      "cav": { "wing": "centre", "row": "front", "formation": "wedge" }, "inf": { "wing": "left", "row": "back", "formation": "line" }, "ranged": { "wing": "right", "row": "back", "formation": "loose" } } }
+  ],
   "default_groups": [
     { "name": "Jazda", "keys": ["kind:cav"] },
     { "name": "Piechota", "keys": ["kind:inf"] },

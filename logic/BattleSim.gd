@@ -69,6 +69,10 @@ class Unit:
 	var faction := ""         # frakcja jednostki z data/units.json (anioły rozpoznają Pomiot i orków)
 	var splash := 0.0         # promień rażenia pocisku (lekka artyleria, units.json "splash"), 0 = pojedynczy cel
 	var splash_mult := 0.5    # ile obrażeń dostają cele obok trafionego
+	var shove := Vector2.ZERO # pozostałe odepchnięcie (rozłożone w czasie, HeroDuelist)
+	var bump_t := 0.0         # przerwa między potrąceniami przez konia bohatera
+	var windup := 0.0         # zamach na bohatera: ile sekund do ciosu
+	var kick := Vector2.ZERO  # w którą stronę i jak mocno odrzuca ciało po śmierci (widok)
 	var acc_bonus := 0.0      # celność strzału ponad bazę (elfi łucznicy, units.json "accuracy_bonus")
 
 	func alive() -> bool:
@@ -216,6 +220,7 @@ var _perf: Dictionary = {}
 var _throttle := false               # duże bitwy: ruch co krok, decyzje rzadziej
 var _think_iv := 0.0
 var _abil := MonsterAbilities.new()   # potwory (MonsterAbilities)
+var duelist: HeroDuelist = null          # zasłona, kontra, seria i szał bohatera (HeroDuelist)
 var spells := Spells.new()            # czary bohatera i czarodziejów (Spells)
 var surprise := ""                    # Ambush: "player" / "enemy" / "" – kto został zaskoczony
 var free_seconds := 0.0              # Ambush: dodatkowe sekundy bez rozkazów dla wroga po starcie
@@ -937,6 +942,7 @@ func _hero_can_act() -> bool:
 
 func _hc_init(hero_stats: Dictionary) -> void:
 	hc = cfg.get("hero_combat", {})
+	duelist = HeroDuelist.new(hc)
 	_hc_loadout = HeroCombat.loadout(hc, hero_weapon_kind, hero_stats, hero.mounted)
 	_hc_weapon = "lance" if hero_weapon_kind == "lance" and _hc_loadout.has("lance") else "saber"
 	for w in _hc_loadout:
@@ -1145,7 +1151,11 @@ func hero_swing(side: String) -> bool:
 	var mult := HeroCombat.swing_mult(side, hero_combo, alternated, sc)
 	_hc_last_swing = 0.0
 	_hc_last_side = side
-	_hc_swing_cd = float(sc.get("cooldown", 0.55)) * clampf(hero.reload / maxf(float(cfg.hero.get("reload", 0.75)), 0.1), 0.6, 1.6)
+	if duelist.blocking:
+		duelist.set_block(false)
+	mult *= duelist.attack_mult()
+	var riposte := duelist.riposte_t > 0.0
+	_hc_swing_cd = duelist.cooldown_mult() * float(sc.get("cooldown", 0.55)) * clampf(hero.reload / maxf(float(cfg.hero.get("reload", 0.75)), 0.1), 0.6, 1.6)
 	hero.swing_t = 0.0
 	hero.cooldown = maxf(hero.cooldown, _hc_swing_cd)
 	var reach := (float(_hc_wcfg("lance").get("reach", 3.8)) if lance else float(sc.get("reach", 2.5))) + hero.radius
@@ -1161,19 +1171,22 @@ func hero_swing(side: String) -> bool:
 	var spd := clampf(_hc_speed_ratio(), 0.0, 1.0)
 	for e in hits.slice(0, max_n):
 		var hit_p := BattleRules.hit_chance(hero.attack * mult, e.defense, c)
-		if rng.randf() < (1.0 - hit_p) * float(sc.get("parry_mult", 0.5)):
+		if not riposte and rng.randf() < (1.0 - hit_p) * float(sc.get("parry_mult", 0.5)):
 			events.append({ "type": "miss", "unit": hero, "target": e })
 			continue
-		var att := hero.attack * mult * (1.0 + float(sc.get("speed_bonus", 0.35)) * spd)
+		var att := hero.attack * mult * (duelist.riposte_mult() if landed == 0 else 1.0) * (1.0 + float(sc.get("speed_bonus", 0.35)) * spd)
 		if lance:
 			att = hero.attack * float(_hc_wcfg("lance").get("poke_mult", 0.6)) * mult
 		var rand := rng.randf_range(float(c.damage_rand_min), float(c.damage_rand_max))
 		_hc_kind = "lance" if lance else "saber"
 		_damage(e, BattleRules.melee_damage(att, e.defense, 0.0, rand, c), hero, false, _is_flank(hero, e))
 		_hc_kind = ""
-		e.stagger = maxf(e.stagger, float(sc.get("stagger", 0.45)))
+		e.stagger = maxf(e.stagger, float(sc.get("stagger", 0.45)) * (2.0 if riposte else 1.0))
+		if e.alive() and e.radius < 1.2:
+			e.shove += (e.pos - hero.pos).normalized() * float(sc.get("push", 0.5)) * (2.0 if riposte else 1.0)
 		landed += 1
 	_hc_last_hit = landed > 0
+	duelist.used_riposte(self, landed > 0)
 	if not _hc_last_hit:
 		hero_combo = 0
 	events.append({ "type": "swing", "unit": hero, "side": side, "hits": landed, "combo": hero_combo })
@@ -1189,6 +1202,7 @@ func _hc_tick(dt: float) -> void:
 	_hc_swing_cd = maxf(0.0, _hc_swing_cd - dt)
 	_hc_stun = maxf(0.0, _hc_stun - dt)
 	_hc_last_swing += dt
+	duelist.tick(self, dt)
 	for w in _hc_reload:
 		if float(_hc_reload[w]) > 0.0:
 			_hc_reload[w] = float(_hc_reload[w]) - dt
@@ -1597,6 +1611,13 @@ func step(dt: float) -> void:
 			u.died_t += dt
 			continue
 		u.cooldown -= dt
+		u.bump_t -= dt
+		if u.shove != Vector2.ZERO:
+			var sh: Vector2 = u.shove * minf(1.0, 9.0 * dt)
+			u.pos += sh
+			u.shove -= sh
+			if u.shove.length_squared() < 0.0004:
+				u.shove = Vector2.ZERO
 		u.zone_t -= dt
 		if u.zone_t <= 0.0:
 			var first: bool = u.zone_t < -0.5
@@ -2185,6 +2206,8 @@ func _hc_manual_think(u: Unit, dir: Vector2, spd: float, dt: float) -> Vector2:
 			e.morale -= float(cfg.charge_impact.morale)
 			_damage(e, float(h.trample_damage) * rng.randf_range(0.8, 1.2), u, true)
 			events.append({ "type": "trample", "unit": e })
+	else:
+		duelist.ride_down(self, u, _hc_speed_ratio(), dt)
 	_hc_lance_tick(u)
 	return dir * spd
 
@@ -2492,6 +2515,8 @@ func _separate() -> void:
 
 
 func _melee(u: Unit, t: Unit) -> void:
+	if t == hero and hero_manual_aim and duelist != null and u.side != t.side and duelist.wind_up(self, u):
+		return     # cios w bohatera ma zamach: gracz zdąży się zasłonić (HeroDuelist)
 	u.cooldown = u.reload * rng.randf_range(0.85, 1.15)
 	u.swing_t = 0.0
 	var att := u.attack * (float(c.ranged_melee_factor) if u.ranged else 1.0) * _abil.swarm_mult(u) * _abil.holy_mult(u, t)  # potwory, anioły
@@ -2589,6 +2614,8 @@ func _splash_hit(u: Unit, t: Unit, attack: float, tmul: float) -> void:
 
 func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> void:
 	if t == hero and hero != null:
+		if duelist != null and not src.ranged:
+			dmg *= duelist.block_mult(self, src)
 		dmg = _hc_hero_damage(dmg)   # koń bierze część ciosu; w pojedynku bohater się poddaje, nie ginie
 	if not t.ab.is_empty() or not src.ab.is_empty():
 		dmg *= Spells.dmg_mult(t, src)   # stany czarów: osłona, urok, strach
@@ -2605,7 +2632,18 @@ func _damage(t: Unit, dmg: float, src: Unit, charge: bool, flank := false) -> vo
 	t.state = "dead"
 	t.died_t = 0.0
 	t.target = null
+	# ciało odlatuje od zabójcy: mocniej po szarży i ciosie bohatera
+	if src != t:
+		var kd: Vector2 = t.pos - src.pos
+		var kp := 0.5 if src.ranged and src != hero else 0.9
+		if src == hero:
+			kp = 2.6 if charge or _hc_kind == "lance" else 1.5
+		elif charge:
+			kp = 2.0
+		t.kick = (kd.normalized() if kd.length() > 0.01 else Vector2.RIGHT) * kp + src.vel * (0.12 if charge or src == hero else 0.0)
 	src.kills += 1
+	if src == hero and t.side != hero.side and duelist != null:
+		duelist.on_kill(self)
 	events.append({ "type": "death", "unit": t, "by": src })
 	_abil.on_death(self, t, src)  # potwory
 	_death_morale(t)
@@ -2701,6 +2739,7 @@ func summary() -> Dictionary:
 	return { "won": won, "hero_down": hero != null and not hero.alive(), "player_fallen": player_fallen,
 		"enemy_fallen": enemy_fallen, "enemy_defeated": enemy_defeated, "time": time,
 		"hero_kills": hero.kills if hero else 0, "companions_down": companions_down, "duel": duel_summary(),
+		"hero_streak": duelist.best_streak if duelist else 0, "hero_ripostes": duelist.ripostes if duelist else 0, "hero_furies": duelist.furies if duelist else 0,
 		"hero_unhorsed": hero != null and hero_horse_max > 0.0 and hero_horse_hp <= 0.0, "tag_fallen": tag_fallen }
 
 

@@ -54,6 +54,7 @@ var _route_total := 0
 
 
 func _ready() -> void:
+	Music.play_map()
 	if not GameState.in_game:
 		GameState.new_game()
 	scenery = MapScenery.new()

@@ -38,6 +38,10 @@ func show_report(report: Dictionary, title_override := "") -> void:
 	lines.append("Twoje straty: %d poległych, %d rannych" % [dead, wounded] if dead + wounded > 0 else "Twoje straty: brak")
 	for l in lines:
 		text(l, 26, UiTheme.PARCHMENT)
+	if String(report.get("deeds", "")) != "":
+		text(String(report.deeds), 24, UiTheme.GOLD)
+	if String(report.get("deeds_title", "")) != "":
+		text(String(report.deeds_title), 28, Color("ffb04a"))
 	var detail := _names(report.get("dead", {}), "polegli") + _names(report.get("wounded", {}), "ranni")
 	if detail != "":
 		text(detail.strip_edges(), 21, UiTheme.PARCHMENT_DIM)

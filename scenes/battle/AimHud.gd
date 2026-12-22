@@ -3,9 +3,9 @@ extends CanvasLayer
 ## Nakładka trybu zza ramienia ("third"): celownik z kołem rozrzutu, przyciski
 ## bohatera: STRZAŁ (trzymaj = celuj, puść = ognia, zawsze pistolet), ATAK (jeden przycisk:
 ## kopia w szarży albo szabla – wybór automatyczny; machnięcie w lewo / w prawo / w górę
-## = kierunek cięcia) i CZAR (dotknij = okienko wyboru znanych czarów, dotknij czar = rzut,
-## dotknij CZAR drugi raz = ostatni czar),
+## = kierunek cięcia) i CZAR (dotknij = od razu rzut wybranego czaru; przytrzymaj = zmiana czaru),
 ## pasek zdrowia bohatera, znacznik trafienia, czerwona winieta przy ranie,
+## ZASŁONA (trzymaj = blok, w ostatniej chwili = parowanie i kontra), licznik serii i szału,
 ## smugi pędu w galopie i strzałki do własnych chorągwi poza ekranem.
 ## Dotyk: prawa strona ekranu (poza przyciskami) obraca kamerę; lewa strona
 ## zostaje dla gałki BattleHUD. Kilka palców naraz (śledzenie po indeksie).
@@ -14,12 +14,14 @@ signal look(drag: Vector2)
 signal aim_started
 signal aim_released
 signal swing(side: String)
-signal spell_pressed          # drugie dotknięcie CZAR przy otwartym okienku (albo jeden czar): rzuć ostatni
+signal guard_changed(on: bool)
+signal spell_pressed          # dotknięcie CZAR: rzuć wybrany czar
 signal spell_picked(id: String)   # wybrano czar w okienku: rzuć go od razu
 
 const TAP_MOVE := 22.0
 const TAP_TIME := 0.3
 const SWIPE := 30.0
+const HOLD_TIME := 0.32       # przytrzymanie CZAR otwiera listę
 
 var hud: BattleHUD
 var active := false
@@ -41,6 +43,16 @@ var _layer: Control
 var _shoot: ActionButton
 var _swing: ActionButton
 var _spell: ActionButton
+var _guard: ActionButton
+var _spell_hold := -1.0         # kiedy wciśnięto CZAR (< 0: nie jest wciśnięty)
+var threats: Array = []         # nadchodzące ciosy: [{ ang (0 = przed bohaterem), k 0..1, parry }]
+var fury_k := 0.0
+var fury_on := false
+var riposte := false
+var streak := 0
+var _word := ""                # krótki napis: PAROWANIE!, KONTRA!…
+var _word_t := 9.0
+var _word_col := Color.WHITE
 var picker: Array = []          # wpisy okienka czarów (Spells.picker_entries), ustawia SpellHud
 var picker_open := false
 var picker_hint := ""
@@ -78,6 +90,7 @@ func _ready() -> void:
 	_swing = _btn("sword", "SZABLA", 64, Vector2(-262, -84))
 	_spell = _btn("star", "CZAR", 48, Vector2(-210, -222))
 	_spell.visible = false
+	_guard = _btn("shield", "ZASŁONA", 54, Vector2(-82, -256))
 	set_active(false)
 
 
@@ -99,11 +112,13 @@ func set_active(on: bool) -> void:
 
 ## Stan przycisków co klatkę (odliczanie 0..1, wyłączenie).
 func set_buttons(shoot_cd: float, shoot_off: bool, swing_cd: float, alive: bool) -> void:
+	_guard.set_state(0.0, _guard.held, not alive)
+	_guard.set_active(_guard.held)
 	_shoot.set_state(shoot_cd, _shoot.held, shoot_off or not alive)
 	_swing.set_state(swing_cd, _swing.held, not alive)
 	_swing.set_active(couched)
 	_swing.icon_name = "flag" if attack_kind == "lance" else "sword"
-	_swing.set_caption("KOPIA" if attack_kind == "lance" else "SZABLA")
+	_swing.set_caption("KONTRA!" if riposte else ("KOPIA" if attack_kind == "lance" else "SZABLA"))
 	_shoot.icon_name = "target" if weapon == "bow" else "pistol"
 
 
@@ -122,6 +137,13 @@ func flash_hit(kill: bool) -> void:
 	_kill = kill
 
 
+## Duży krótki napis nad celownikiem.
+func say(word: String, col: Color) -> void:
+	_word = word
+	_word_col = col
+	_word_t = 0.0
+
+
 ## Bohater ranny: czerwona winieta.
 func flash_hurt() -> void:
 	_hurt_t = 0.0
@@ -133,6 +155,11 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_hit_t += delta
 	_hurt_t += delta
+	_word_t += delta
+	if _spell_hold >= 0.0 and _clock - _spell_hold > HOLD_TIME:
+		_spell_hold = -1.0
+		if picker.size() > 1:
+			picker_open = true
 	_layer.queue_redraw()
 
 
@@ -172,17 +199,17 @@ func _press(index: int, pos: Vector2) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		picker_open = false
-		if _spell.hit(pos):
-			spell_pressed.emit()
 		get_viewport().set_input_as_handled()
 		return
-	for pair in [["shoot", _shoot], ["swing", _swing], ["spell", _spell]]:
+	for pair in [["shoot", _shoot], ["swing", _swing], ["spell", _spell], ["guard", _guard]]:
 		var b: ActionButton = pair[1]
 		if b.hit(pos):
 			_btn_touch[index] = [pair[0], pos]
 			b.set_state(b.cooldown, true, b.disabled)
 			match pair[0]:
 				"shoot": aim_started.emit()
+				"guard": guard_changed.emit(true)
+				"spell": _spell_hold = _clock
 			get_viewport().set_input_as_handled()
 			return
 	# przyciski i chorągwie BattleHUD mają pierwszeństwo
@@ -220,10 +247,12 @@ func _release(index: int, pos: Vector2) -> void:
 				swing.emit(swipe_side(pos - (e[1] as Vector2)))
 			"spell":
 				_spell.set_state(_spell.cooldown, false, _spell.disabled)
-				if picker.size() > 1:
-					picker_open = true
-				else:
+				if not picker_open:       # przytrzymanie otworzyło listę: samo puszczenie nie rzuca
 					spell_pressed.emit()
+				_spell_hold = -1.0
+			"guard":
+				_guard.set_state(0.0, false, _guard.disabled)
+				guard_changed.emit(false)
 
 
 ## Kierunek machnięcia z przycisku cięcia: w lewo / w prawo, w górę albo dotknięcie = pchnięcie.
@@ -239,6 +268,11 @@ func _release_all() -> void:
 	for idx in _btn_touch:
 		if _btn_touch[idx][0] == "shoot":
 			aim_released.emit()
+		elif _btn_touch[idx][0] == "guard":
+			guard_changed.emit(false)
+	_spell_hold = -1.0
+	if _guard != null:
+		_guard.set_state(0.0, false, _guard.disabled)
 	_btn_touch.clear()
 
 
@@ -327,6 +361,27 @@ func _draw_layer() -> void:
 		_layer.draw_line(c + d * (r + 3.0), c + d * (r + 13.0), Color(0, 0, 0, 0.5), 4.0)
 		_layer.draw_line(c + d * (r + 3.0), c + d * (r + 13.0), col, 2.0)
 	_layer.draw_circle(c, 2.5, col)
+	# nadchodzące ciosy: klin z tej strony, z której wróg się zamierza; złoty = chwila na zasłonę
+	for t in threats:
+		var ta := float(t.ang) - PI * 0.5
+		var tk := clampf(float(t.k), 0.0, 1.0)
+		var rr0 := lerpf(150.0, 78.0, tk)
+		var tc := UiTheme.GOLD if bool(t.parry) else Color("ff4a30")
+		_layer.draw_arc(c, rr0, ta - 0.32, ta + 0.32, 16, Color(0, 0, 0, 0.4), 15.0, true)
+		_layer.draw_arc(c, rr0, ta - 0.3, ta + 0.3, 16, Color(tc, 0.45 + 0.5 * tk), 10.0, true)
+	# krótki napis i seria
+	var wf := UiTheme.bold_font()
+	if _word_t < 1.1:
+		var wa := clampf((1.1 - _word_t) / 0.35, 0.0, 1.0)
+		var ws := 40 + int(18.0 * maxf(0.0, 1.0 - _word_t / 0.12))
+		var ww := wf.get_string_size(_word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws).x
+		var wp := Vector2(c.x - ww * 0.5, c.y - 128.0)
+		_layer.draw_string_outline(wf, wp, _word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, 10, Color(0, 0, 0, 0.75 * wa))
+		_layer.draw_string(wf, wp, _word, HORIZONTAL_ALIGNMENT_LEFT, -1, ws, Color(_word_col, wa))
+	if fury_on:
+		var pulse := 0.16 + 0.06 * sin(_clock * 9.0)
+		for i in 5:
+			_layer.draw_rect(Rect2(Vector2(i * 8, i * 8), sz - Vector2(i * 16, i * 16)), Color(1.0, 0.55, 0.12, pulse * (1.0 - i / 5.0)), false, 9.0)
 	# znacznik trafienia
 	if _hit_t < 0.25:
 		var hk := 1.0 - _hit_t / 0.25
@@ -353,8 +408,17 @@ func _draw_layer() -> void:
 	if mana_k >= 0.0:
 		_layer.draw_rect(Rect2(bp + Vector2(-2, 14), Vector2(bw + 4, 8)), Color(0, 0, 0, 0.45))
 		_layer.draw_rect(Rect2(bp + Vector2(0, 16), Vector2(bw * clampf(mana_k, 0.0, 1.0), 4)), Color("5a9aff"))
+	# pasek szału nad zdrowiem
+	if fury_k > 0.01:
+		var fy := bp + Vector2(0, -8)
+		_layer.draw_rect(Rect2(fy - Vector2(2, 1), Vector2(bw + 4, 7)), Color(0, 0, 0, 0.45))
+		_layer.draw_rect(Rect2(fy, Vector2(bw * clampf(fury_k, 0.0, 1.0), 5)), Color("ff9a2a") if not fury_on else Color("ffd25a"))
+	if streak >= 2:
+		var st := "×%d" % streak
+		_layer.draw_string_outline(wf, bp + Vector2(bw + 14, 12), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 8, Color(0, 0, 0, 0.8))
+		_layer.draw_string(wf, bp + Vector2(bw + 14, 12), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UiTheme.GOLD)
 	if weapon_name != "":
 		var f := UiTheme.bold_font()
 		var tw := f.get_string_size(weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		_layer.draw_string_outline(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.8))
-		_layer.draw_string(f, bp + Vector2((bw - tw) * 0.5, -8), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiTheme.GOLD)
+		_layer.draw_string_outline(f, bp + Vector2((bw - tw) * 0.5, -14), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.8))
+		_layer.draw_string(f, bp + Vector2((bw - tw) * 0.5, -14), weapon_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiTheme.GOLD)

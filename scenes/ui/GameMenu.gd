@@ -178,6 +178,12 @@ func _settings() -> void:
 	var row := button_row([minus, plus])
 	row.add_child(vl)
 	row.move_child(vl, 1)
+	var mus := float(Settings.get_value("music", 0.6))
+	var mb := UiTheme.make_button("Muzyka: " + ("wył." if mus <= 0.0 else ("cicho" if mus < 0.5 else ("średnio" if mus < 0.9 else "głośno"))))
+	mb.pressed.connect(func():
+		Settings.set_value("music", 0.0 if mus >= 0.9 else (1.0 if mus >= 0.5 else (0.6 if mus > 0.0 else 0.3)))
+		_go("settings"))
+	button_row([mb])
 	var q: String = Settings.get_value("quality", "high")
 	var qb := UiTheme.make_button("Grafika: " + ("pełna" if q == "high" else "oszczędna (słabszy telefon)"))
 	qb.pressed.connect(func():

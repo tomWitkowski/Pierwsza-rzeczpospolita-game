@@ -181,6 +181,16 @@ func _ready() -> void:
 		var n := Deployment.apply(sim, Deployment.load_template())
 		EventBus.notify.emit("Rozstawiono według domyślnego układu." if n > 0 else "Brak oddziałów do rozstawienia.", "info"))
 	hud.deploy_editor_pressed.connect(_open_deploy_editor)
+	hud.deploy_preset.connect(func(id: String):
+		var t: Dictionary = Deployment.preset(id)
+		if t.is_empty():
+			return
+		Deployment.save_template(t)       # ten sam szyk stanie sam w następnych bitwach
+		Deployment.apply(sim, t)
+		EventBus.notify.emit(Deployment.preset_text(id), "good"))
+	hud.deploy_drag.connect(func(id: int, screen: Vector2):
+		if sim.phase == "deploy" and id >= 0 and id < sim.squads.size():
+			sim.order_move(sim.squads[id], _screen_to_ground(screen)))
 	hud.deploy_save_pressed.connect(func():
 		Deployment.save_template(Deployment.capture(sim, Deployment.load_template()))
 		EventBus.notify.emit("Zapamiętano obecny układ jako domyślny.", "good"))
@@ -204,7 +214,7 @@ func _ready() -> void:
 	if wmsg != "":
 		EventBus.notify.emit(wmsg, "info")
 	if not ctx.has("duel_only"):
-		EventBus.notify.emit("Rozstaw chorągwie, podziel je i daj dowódców. Potem: Do boju!", "info")
+		pass     # podpowiedź rozstawienia jest na dole ekranu (BattleHUD._hint)
 	var amb := Ambush.banner(sim.surprise)
 	if not amb.is_empty():
 		var sb := SurpriseBanner.new()
@@ -373,9 +383,10 @@ func _process(delta: float) -> void:
 				siege_rules.tick(sim, float(pl.dt))
 			if sortie != null:
 				sortie.tick(sim, float(pl.dt))
-		hud.set_slowmo(_slow_enabled and scale < 1.0 and (_slow_left > 0.0 or _sel_scale < 0.97), _slow_left if _slow_left > 0.0 else 99.0)
+		hud.set_slowmo(_slow_enabled and scale < 1.0 and not (cam_mode == "third" and hud.selected.is_empty()) and (_slow_left > 0.0 or _sel_scale < 0.97), _slow_left if _slow_left > 0.0 else 99.0)
 		_check_low_fps(delta)
 	view.update(delta)
+	_music_tick(delta)
 	_third_feedback(delta)
 	audio.listener = Vector2(_cam_target.x, _cam_target.z)
 	audio.on_events(view.frame_events)
@@ -411,6 +422,7 @@ func _process(delta: float) -> void:
 	elif sim.result != "" and not _done:
 		if _end_t < 0.0:
 			_end_t = 0.0
+			Music.sting(sim.result == "win")
 			hud.select([])
 			if siege_rules != null and siege_rules.reason != "":
 				var sm := { "flag": "Plac zajęty, chorągiew zmieniła pana!", "rout": "Obrońcy rozbici!", "repelled": "Szturm odparty!", "time": "Napastnicy odstąpili od murów." }
@@ -868,6 +880,9 @@ func _setup_third(hero_colors: Array) -> void:
 	aim_hud.aim_started.connect(_aimed_shot)
 	aim_hud.aim_released.connect(func(): hero_cam.aiming = false)
 	aim_hud.swing.connect(_hero_swing)
+	aim_hud.guard_changed.connect(func(on: bool):
+		if sim.duelist != null:
+			sim.duelist.set_block(on))
 	aim_hud.has_combat_api = sim.has_method("hero_fire_aimed")
 	if sim.hero and ResourceLoader.exists("res://scenes/battle/HeroModel.gd"):
 		var hm_script: Script = load("res://scenes/battle/HeroModel.gd")
@@ -919,6 +934,7 @@ func _set_cam_mode(m: String) -> void:
 	if "hero_manual_aim" in sim:
 		sim.hero_manual_aim = third
 	hero_cam.aiming = false
+	view.third = third
 	view.show_hp_bars = bool(Settings.get_value("hp_bars", true)) and not (third and bool(_tp.get("hide_hp_bars", true)))
 
 
@@ -1019,9 +1035,11 @@ func _third_feedback(_delta: float) -> void:
 					aim_hud.flash_hit(false)
 					_buzz(int(vib.get("hit", 18)))
 				elif e.unit.is_hero:
-					aim_hud.flash_hurt()
+					if e.damage >= 4.0:
+						aim_hud.flash_hurt()
 					hero_cam.shake = maxf(hero_cam.shake, 0.3)
 					_buzz(int(vib.get("hurt", 60)))
+	_duelist_feedback(vib)
 	var h := sim.hero
 	var ring = view.get("_hero_ring")
 	if ring is Node3D:
@@ -1051,6 +1069,62 @@ func _third_feedback(_delta: float) -> void:
 	aim_hud.attack_kind = _auto_attack_kind()
 	aim_hud.set_buttons(clampf(shoot_cd, 0.0, 1.0), shoot_off, clampf(swing_cd, 0.0, 1.0), alive)
 	aim_hud.edge_marks = _edge_marks()
+
+
+var _heat := 0.0
+
+
+## Natężenie muzyki: ciosy, strzały i śmierci w pobliżu podgrzewają, cisza studzi.
+func _music_tick(delta: float) -> void:
+	if _end_t >= 0.0:
+		return
+	Music.play_battle()
+	for e in view.frame_events:
+		match e.type:
+			"hit": _heat += 0.012
+			"death": _heat += 0.03
+			"charge", "fury": _heat += 0.3
+	_heat = clampf(_heat - delta * 0.09, 0.0, 1.0)
+	var base := 0.0 if sim.phase == "deploy" else 0.3
+	Music.set_intensity(maxf(base, _heat))
+
+
+## Zasłona, kontra, seria i szał (HeroDuelist): napisy, dźwięki, wstrząs i wskaźniki ciosów.
+func _duelist_feedback(vib: Dictionary) -> void:
+	var du: HeroDuelist = sim.duelist
+	if du == null:
+		return
+	for e in view.frame_events:
+		match e.type:
+			"parry":
+				aim_hud.say("PAROWANIE!", Color("9adcff"))
+				hero_cam.on_kill()
+				_slow_left = maxf(_slow_left, 0.35)
+				_buzz(int(vib.get("kill", 40)))
+			"blocked":
+				hero_cam.shake = maxf(hero_cam.shake, 0.12)
+				_buzz(int(vib.get("hit", 18)))
+			"riposte":
+				aim_hud.say("KONTRA!", UiTheme.GOLD)
+				hero_cam.shake = maxf(hero_cam.shake, 0.3)
+			"streak":
+				aim_hud.say(String(e.text), UiTheme.GOLD)
+			"fury":
+				aim_hud.say("SZAŁ BOJOWY!", Color("ff9a2a"))
+				_slow_left = maxf(_slow_left, 0.7)
+				hero_cam.shake = maxf(hero_cam.shake, 0.5)
+				_buzz(120)
+	aim_hud.fury_k = du.fury
+	aim_hud.fury_on = du.fury_t > 0.0
+	aim_hud.riposte = du.riposte_t > 0.0
+	aim_hud.streak = du.streak
+	var th := []
+	var fwd := Vector2(hero_cam.look.x, hero_cam.look.z)
+	for inc in du.incoming:
+		var rel: Vector2 = inc.unit.pos - sim.hero.pos
+		var left := float(inc.t)
+		th.append({ "ang": fwd.angle_to(rel), "k": 1.0 - left / maxf(float(inc.total), 0.01), "parry": left <= float(du.guard.get("parry_window_s", 0.35)) })
+	aim_hud.threats = th
 
 
 func _sim_couched() -> bool:
@@ -1112,6 +1186,9 @@ func _update_hero_model() -> void:
 			hero_model.call("play", "release")     # wstaje i walczy pieszo
 		return
 	var couched := _sim_couched()
+	var guarding: bool = sim.duelist != null and sim.duelist.blocking
+	if bool(hero_model.get("guarding")) != guarding:
+		hero_model.set("guarding", guarding)
 	if couched != _model_couched:
 		_model_couched = couched
 		hero_model.call("play", "couch" if couched else "release")
@@ -1209,6 +1286,8 @@ func _auto_attack_state() -> Dictionary:
 
 
 func _auto_attack_kind() -> String:
+	if sim.duelist != null and sim.duelist.riposte_t > 0.0:
+		return "sabre"      # po parowaniu przycisk zawsze daje kontrę szablą
 	return HeroCombat.auto_attack_kind(_auto_attack_state(), (sim.get("hc") as Dictionary).get("auto_attack", {}) if "hc" in sim else {})
 
 

@@ -7,6 +7,7 @@ var _animated: Array[Control] = []
 
 
 func _ready() -> void:
+	Music.play_map()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.shared()
 	add_child(MenuBackdrop.new())

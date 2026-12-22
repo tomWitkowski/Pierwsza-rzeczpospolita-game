@@ -42,7 +42,7 @@
     "turn_rate": 10.0
   },
   "combat": {
-    "damage_mult": 2.0,
+    "damage_mult": 1.55,
     "hit_base": 0.62,
     "hit_per_point": 0.03,
     "hit_min": 0.15,
@@ -857,13 +857,17 @@
       "break_chance_poke": 0.05,
       "recouch_s": 1.2
     },
+    "deeds": { "xp_per_streak": 4, "xp_per_riposte": 5, "titles": [ { "streak": 12, "name": "Pogromca pola", "fame": 12 }, { "streak": 8, "name": "Postrach wrogów", "fame": 6 }, { "streak": 5, "name": "Pierwsza szabla", "fame": 3 } ] },
+    "guard": {"_comment": "Zasłona i kontra (logic/HeroDuelist.gd): zamach wroga windup_s, zasłona podniesiona nie dawniej niż parry_window_s = parowanie.", "windup_s": 0.65, "max_attackers": 2, "attacker_gap_s": 0.6, "parry_window_s": 0.42, "parry_stagger": 1.4, "parry_push": 1.0, "riposte_s": 1.8, "riposte_mult": 2.2, "whiff_recover_s": 0.6, "commit_s": 0.38, "commit_break_stagger": 0.8, "block_mult": 0.15, "arc_deg": 230, "recover_s": 0.2, "whiff_margin": 1.0, "big_radius": 1.2},
+    "fury": {"_comment": "Seria zabitych i szał bojowy bohatera.", "per_kill": 0.16, "per_parry": 0.12, "decay_per_s": 0.008, "duration_s": 9.0, "damage_mult": 1.5, "cooldown_mult": 0.65, "heal_frac": 0.2, "kill_heal": 5.0, "cheer_radius": 20.0, "friend_morale": 14.0, "enemy_morale": 6.0, "streak_s": 5.0, "streak_morale": 5.0, "streak_fear": 3.0, "streaks": {"3": "Trzech pod rząd!", "5": "Pięciu! Tnij dalej!", "8": "Ośmiu! Postrach pola!", "12": "Dwunastu! Śpiewać o tym będą!", "20": "Dwudziestu! Rzeź jak pod Kircholmem!"}},
+    "ride_down": {"_comment": "Potrącanie piechoty w galopie bez szarży.", "min_speed_ratio": 0.7, "damage": 14.0, "push": 1.8, "stagger": 1.1, "slow": 0.9, "cooldown_s": 2.0},
     "saber": {
-      "reach": 2.5,
+      "push": 0.5, "reach": 2.5,
       "thrust_reach_bonus": 0.8,
       "arc_deg": { "left": 120, "right": 120, "thrust": 35 },
       "arc_shift_deg": 15,
       "damage_mult": { "left": 1.0, "right": 1.0, "thrust": 1.3 },
-      "max_targets": { "left": 3, "right": 3, "thrust": 1 },
+      "max_targets": { "left": 2, "right": 2, "thrust": 1 },
       "cooldown": 0.55,
       "combo_window": [0.3, 1.2],
       "combo_step": 0.15,

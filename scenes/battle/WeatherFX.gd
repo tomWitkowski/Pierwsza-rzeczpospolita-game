@@ -46,6 +46,10 @@ func setup(kind: String, fx: Dictionary, low: bool) -> void:
 		m.albedo_color = Color(0.62, 0.55, 0.3, 0.8)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		_p.position = Vector3(-30, 3, 0)
+	# krople tuż przed kamerą robiły biały słup przez cały ekran: bliskie znikają
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 2.5
+	m.distance_fade_max_distance = 7.0
 	mesh.material = m
 	_p.mesh = mesh
 	add_child(_p)

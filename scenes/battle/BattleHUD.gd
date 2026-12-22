@@ -24,6 +24,8 @@ signal command(name: String, arg: String)          # formation/order/fire
 signal ground_tapped(screen_pos: Vector2)
 signal enemy_tapped(squad_id: int)
 signal deploy_default_pressed        # Deployment: ustaw według domyślnego szablonu
+signal deploy_preset(id: String)     # szybki układ: jedno dotknięcie
+signal deploy_drag(id: int, pos: Vector2)   # przeciąganie chorągwi palcem w rozstawieniu
 signal deploy_save_pressed           # Deployment: zapamiętaj obecny układ jako domyślny
 signal deploy_editor_pressed         # otwórz okno „Rozstawienie” (schemat, grupy)
 
@@ -64,6 +66,7 @@ var _cards_toggle: ActionButton
 var _card_nodes := {}           # id (int, -1 = wszyscy) -> SquadCard
 var _cmd_bar: HBoxContainer
 var _cmd_bar2: HBoxContainer
+var _flag_drag: Array = [-1, -1, Vector2.ZERO, false]   # [palec, oddział, start, ruszył]
 var _more := false          # rozwinięte rozkazy zaawansowane (szyki, podział, dowódca…)
 var _grp_bar: HBoxContainer       # SquadGroups: karty grup (jedno dotknięcie = zaznaczenie grupy)
 var _grp_nodes: Array = []
@@ -407,6 +410,7 @@ func set_deploy(on: bool) -> void:
 	_charge.visible = not on and not third
 	for b in _grp_deploy:
 		b.visible = on
+	_grp_bar.visible = not on and not third
 	if _grp_place.is_valid():
 		_grp_place.call()
 
@@ -524,11 +528,14 @@ func refresh(sim: BattleSim, title: String, p_banners: Array) -> void:
 		_cmd["squad:auto"].set_state(0.0, false, sq1.commander == null)
 		_cmd["squad:auto"].set_active(sq1.auto)
 	if deploy:
-		_hint.text = "Rozstaw wojsko: wybierz oddział i dotknij ziemi w swojej strefie" if selected.is_empty() else "Dotknij ziemi, by przestawić oddział"
+		_hint.text = "Wojsko już stoi. Wybierz szyk albo przeciągnij chorągiew palcem"
 	elif not selected.is_empty():
 		_hint.text = "Dotknij ziemi: marsz · wrogiej chorągwi: atak"
 	else:
 		_hint.text = ""
+	_hint.offset_bottom = -128.0 if deploy else -12.0     # w rozstawieniu nad przyciskami szyku
+	_hint.offset_top = _hint.offset_bottom - 28.0
+	_grp_bar.visible = not deploy and (not third or _cards_open)
 	_refresh_groups(sim)
 	_layer.queue_redraw()
 
@@ -545,7 +552,13 @@ func _input(event: InputEvent) -> void:
 		else:
 			_release(event.index, event.position)
 	elif event is InputEventScreenDrag:
-		if event.index == _joy_index:
+		if event.index == _flag_drag[0]:
+			if event.position.distance_to(_flag_drag[2]) > TAP_MOVE:
+				_flag_drag[3] = true
+			if _flag_drag[3]:
+				deploy_drag.emit(int(_flag_drag[1]), event.position)
+			get_viewport().set_input_as_handled()
+		elif event.index == _joy_index:
 			var off: Vector2 = event.position - _joy_base
 			if off.length() > JOY_DEAD:
 				_joy_moved = true
@@ -591,7 +604,11 @@ func _press(index: int, pos: Vector2) -> void:
 	if best != null:
 		if best.side == BattleSim.PLAYER:
 			if not best.routed:
-				select([] if selected == [best.id] else [best.id])
+				if deploy:
+					_flag_drag = [index, best.id, pos, false]
+					select([best.id])
+				else:
+					select([] if selected == [best.id] else [best.id])
 		elif not selected.is_empty():
 			enemy_tapped.emit(best.id)
 		get_viewport().set_input_as_handled()
@@ -616,6 +633,11 @@ func _start_joy(index: int, pos: Vector2) -> void:
 
 
 func _release(index: int, pos: Vector2) -> void:
+	if index == _flag_drag[0]:
+		if _flag_drag[3]:
+			select([])
+		_flag_drag = [-1, -1, Vector2.ZERO, false]
+		return
 	if index == _joy_index:
 		_joy_index = -1
 		joystick = Vector2.ZERO
@@ -631,6 +653,7 @@ func _release(index: int, pos: Vector2) -> void:
 
 
 func _release_all() -> void:
+	_flag_drag = [-1, -1, Vector2.ZERO, false]
 	_joy_index = -1
 	joystick = Vector2.ZERO
 	_taps.clear()
@@ -733,18 +756,23 @@ func _build_groups() -> void:
 	_root.resized.connect(dplace)
 	_dep_bar.resized.connect(dplace)
 	dplace.call_deferred()
-	for d in [["Ustaw domyślnie", deploy_default_pressed, true], ["Rozstawienie", deploy_editor_pressed, false]]:
+	var defs := []
+	for p in Deployment.cfg().get("presets", []):
+		var pid := String(p.id)
+		defs.append([String(p.name), func(): deploy_preset.emit(pid), false])
+	defs.append(["Własny…", func(): deploy_editor_pressed.emit(), false])
+	for d in defs:
 		var b := UiTheme.make_button(d[0], 0, d[2])
 		b.custom_minimum_size = Vector2(0, 68)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var th := UiTheme.shared().duplicate()
-		th.set_font_size("font_size", "EpicButton", 26)
+		th.set_font_size("font_size", "EpicButton", 22)
 		b.theme = th
 		b.visible = false
 		_dep_bar.add_child(b)
 		_grp_deploy.append(b)
-		var sig: Signal = d[1]
-		_buttons.append([b, func(_i): sig.emit()])
+		var act: Callable = d[1]
+		_buttons.append([b, func(_i): act.call()])
 	_groups = SquadGroups.load_groups()
 
 
