@@ -905,6 +905,7 @@
     "_comment": "Mury, płoty, szańce, wozy taboru (logic/BattleTerrain.gd). block_*: zatrzymuje piechotę/jazdę; slow_*: mnożnik tempa przy przełażeniu; avoid_cav: jazda omija (szarża się łamie); cover: ile obrażeń strzału zabiera mur przy celu (cover_dist m); melee_def: mnożnik obrony stojącego za murem; charge_mult: impet szarży przez mur. hp: wytrzymałość wozu.",
     "kinds": {
       "ledge": { "block_foot": true, "block_cav": true, "cover": 0.0, "melee_def": 1.0, "charge_mult": 0.0, "height": 0.0, "thick": 0.2 },
+      "water": { "block_foot": true, "block_cav": true, "cover": 0.0, "melee_def": 1.0, "charge_mult": 0.0, "height": 0.0, "thick": 0.4 },
       "stairfoot": { "block_foot": false, "block_cav": true, "cover": 0.0, "melee_def": 1.0, "charge_mult": 1.0, "height": 0.0, "thick": 0.2 },
       "stone": { "block_foot": true, "block_cav": true, "cover": 0.7, "melee_def": 1.5, "charge_mult": 0.0, "height": 2.1, "thick": 0.7 },
       "palisade": { "block_foot": true, "block_cav": true, "cover": 0.6, "melee_def": 1.4, "charge_mult": 0.0, "height": 2.6, "thick": 0.5 },
@@ -988,7 +989,7 @@
     "cam_clearance": 1.2,
     "kanion": { "width_main": 16.0, "width_side": 10.0, "amp": [6.0, 9.0], "pocket_depth": 20.0, "ledge_h": 3.4, "rock_h": [8.0, 11.0], "boulders": 2, "cav_mult": 0.8, "slope_k": 0.5 },
     "gory": { "hill_h": [9.0, 12.0], "hill_r": [24.0, 30.0], "knoll_h": 5.5, "outcrops": 10, "pass_half": 13.0, "cav_mult": 0.85, "slope_k": 0.9 },
-    "miasto": { "half_width": 76.0, "street_w": [6.2, 7.6], "cross_w": 6.2, "block_w": [13.0, 19.0], "empty_block": 0.07, "alley": 0.0, "cav_mult": 0.6, "slope_k": 0.0 }
+    "miasto": { "styles": { "kwartaly": 1.0, "rynek": 1.0, "starowka": 1.0, "kanal": 1.0, "klasztor": 1.0, "barykady": 1.0, "przedmiescie": 1.0 }, "barricades": 8, "bridge_w": 9.0, "half_width": 76.0, "street_w": [6.2, 7.6], "cross_w": 6.2, "block_w": [13.0, 19.0], "empty_block": 0.07, "alley": 0.0, "cav_mult": 0.6, "slope_k": 0.0 }
   },
   "terrain_layouts": {
     "_comment": "Budowle i rzeźba pola wg wariantu terenu (scenes/battle/BattleField.gd): liczby [od, do] albo szansa 0..1. tabor: szansa taboru, gdy wróg z listy frakcji.",

@@ -80,6 +80,29 @@ func test_town_streets_walkable():
 	assert_false(p.is_free(Vector2(1000, 1000)) and false)
 
 
+func test_every_town_style():
+	var lo := float(b.field.deploy_gap) * 0.5 + 10.0
+	for style in BattleMaps.TOWN_STYLES:
+		var cfg: Dictionary = b.duplicate(true)
+		cfg.battle_maps.miasto["style"] = style
+		for s in 10:
+			rng.seed = s
+			var lay := BattleMaps.generate("miasto", cfg, rng)
+			assert_eq(lay.style, style)
+			assert_gt(lay.walls.size(), 8, style)
+			assert_false(BattleMaps.deploy_blocked(lay.walls, b, 0.5), "%s seed %d: mur w strefie rozstawienia" % [style, s])
+			var p := _paths(lay)
+			for x in [-60.0, 0.0, 60.0]:
+				assert_true(p.connected(Vector2(x, lo), Vector2(-x * 0.5, -lo)), "%s seed %d: brak drogi" % [style, s])
+
+
+func test_town_styles_vary():
+	var seen := {}
+	for s in 60:
+		seen[_gen("miasto", s).style] = true
+	assert_eq(seen.size(), BattleMaps.TOWN_STYLES.size())
+
+
 func test_pick_terrain():
 	var locs := [{ "type": "town", "x": -10.0, "z": 5.0 }]
 	assert_eq(BattleMaps.pick_terrain("steppe", Vector2(-10, 5), locs, b, 0.0, 0.0), "miasto")

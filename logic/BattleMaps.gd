@@ -7,6 +7,8 @@ extends RefCounted
 ## Ten sam ziarnisty generator zawsze daje ten sam układ. Dane: battle.json "battle_maps".
 
 const KINDS := ["kanion", "gory", "miasto"]
+## Odmiany miasta (battle.json battle_maps.miasto.styles to ich wagi, "style" wymusza jedną).
+const TOWN_STYLES := ["kwartaly", "rynek", "starowka", "kanal", "klasztor", "barykady", "przedmiescie"]
 
 
 static func is_map(kind: String) -> bool:
@@ -50,7 +52,7 @@ static func _weighted(weights: Dictionary, roll: float, fallback: String) -> Str
 
 
 ## Układ pola. Zwraca { walls, hills, rocks, buildings, decor, plazas, band, kind }.
-## walls: odcinki (nodraw: rysuje je MapProps), hills: obstacles typu "hill" z wysokością,
+## Miasto ma też "style" (jeden z TOWN_STYLES). walls: odcinki (nodraw: rysuje je MapProps), hills: obstacles typu "hill" z wysokością,
 ## rocks: [{ pts, h }] bryły skał, buildings: [{ c, size, h, style }].
 static func generate(kind: String, cfg: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var f: Dictionary = cfg.field
@@ -63,7 +65,21 @@ static func generate(kind: String, cfg: Dictionary, rng: RandomNumberGenerator) 
 	match kind:
 		"kanion": _canyon(ctx, rng, out)
 		"gory": _mountains(ctx, rng, out)
-		"miasto": _town(ctx, rng, out)
+		"miasto":
+			var style := String(ctx.mc.get("style", ""))
+			if style == "":
+				style = _weighted(ctx.mc.get("styles", {}), rng.randf(), "kwartaly")
+			out["style"] = style
+			match style:
+				"rynek": _town_market(ctx, rng, out)
+				"starowka": _town_old(ctx, rng, out)
+				"kanal": _town_canal(ctx, rng, out)
+				"klasztor": _town_cloister(ctx, rng, out)
+				"barykady":
+					_town(ctx, rng, out)
+					_barricades(ctx, rng, out)
+				"przedmiescie": _town_suburb(ctx, rng, out)
+				_: _town(ctx, rng, out)
 	return out
 
 
@@ -344,6 +360,179 @@ static func _building(ctx: Dictionary, out: Dictionary, c: Vector2, size: Vector
 	for i in 4:
 		out.walls.append(_wall(ctx, cs[i], cs[(i + 1) % 4], "house"))
 	out.buildings.append({ "c": c, "size": size, "h": h, "style": style, "seed": rng.randi() })
+
+
+# --- odmiany miasta ---
+
+## Rząd kamienic od x0 do x1 w pasie y (Vector2(od, do)), rozdzielonych zaułkami.
+static func _row(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary, x0: float, x1: float, y: Vector2, widths := Vector2(10, 15), gap := Vector2(5.5, 7.0)) -> void:
+	var x := x0
+	while x1 - x > 6.0:
+		var w := minf(rng.randf_range(widths.x, widths.y), x1 - x)
+		_house(ctx, out, Vector2(x + w * 0.5, (y.x + y.y) * 0.5), Vector2(w, y.y - y.x - rng.randf_range(0.0, 1.0)), rng)
+		x += w + rng.randf_range(gap.x, gap.y)
+
+
+## Wielki rynek z ratuszem pośrodku, pierzeje dookoła, po bokach ulica główna.
+static func _town_market(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	var band: float = ctx.band
+	var half: float = float(ctx.mc.get("half_width", 76.0))
+	var sq := rng.randf_range(26.0, 32.0)
+	out.plazas.append({ "pos": Vector2.ZERO, "size": Vector2(sq * 2.0, 24.0), "col": Color("a39a80") })
+	_building(ctx, out, Vector2(rng.randf_range(-5.0, 5.0), 0.0), Vector2(12.0, 8.0), "hall", 6.5, rng)
+	for s in [-1.0, 1.0]:
+		var y := Vector2(minf(s * band, s * 13.0), maxf(s * band, s * 13.0))
+		_row(ctx, rng, out, -sq, sq, y)
+		for yy in [Vector2(-band, -4.5), Vector2(4.5, band)]:
+			var a: float = s * (sq + 7.0)
+			var b: float = s * half
+			_row(ctx, rng, out, minf(a, b), maxf(a, b), yy, Vector2(11, 17))
+	for i in 8:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		out.decor.append({ "kind": "stall", "pos": Vector2(-sq * 0.75 + (i / 2) * sq * 0.5, side * rng.randf_range(7.0, 9.5)) })
+	out.decor.append({ "kind": "well", "pos": Vector2(sq * 0.6, 0.0) })
+
+
+## Stare miasto: trzy rzędy o przesuniętych, nierównych zaułkach — nic nie widać na wylot.
+static func _town_old(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	var band: float = ctx.band
+	var half: float = float(ctx.mc.get("half_width", 76.0))
+	var rows := [Vector2(-band, -10.0), Vector2(-4.5, 4.5), Vector2(10.0, band)]
+	var church_row := rng.randi() % 3
+	for r in 3:
+		var y: Vector2 = rows[r]
+		var x := -half + rng.randf_range(0.0, 9.0)
+		var placed_church := r != church_row
+		while half - x > 7.0:
+			var w := minf(rng.randf_range(7.0, 14.0), half - x)
+			var d := rng.randf_range(y.y - y.x - 2.5, y.y - y.x)
+			var cy := y.x + d * 0.5 if rng.randf() < 0.5 else y.y - d * 0.5
+			if not placed_church and x > -12.0:
+				placed_church = true
+				w = 8.0
+				_building(ctx, out, Vector2(x + 4.0, (y.x + y.y) * 0.5), Vector2(8.0, y.y - y.x - 0.5), "church", 6.0, rng)
+			elif rng.randf() < 0.1:
+				out.decor.append({ "kind": "well", "pos": Vector2(x + w * 0.5, cy) })   # placyk
+			else:
+				_house(ctx, out, Vector2(x + w * 0.5, cy), Vector2(w, d), rng)
+			x += w + rng.randf_range(4.8, 6.5)
+
+
+## Kanał przez środek miasta: przejść można tylko po trzech mostach.
+static func _town_canal(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	var band: float = ctx.band
+	var half: float = float(ctx.mc.get("half_width", 76.0))
+	var edge: float = ctx.hw + 6.0
+	var wh := 4.0
+	var bw := float(ctx.mc.get("bridge_w", 9.0))
+	var bridges := [rng.randf_range(-58.0, -36.0), rng.randf_range(-9.0, 9.0), rng.randf_range(36.0, 58.0)]
+	out.plazas.append({ "pos": Vector2.ZERO, "size": Vector2(edge * 2.0, wh * 2.0), "col": Color("3f6478") })
+	var x := -edge
+	for i in bridges.size() + 1:
+		var end: float = edge if i == bridges.size() else float(bridges[i]) - bw * 0.5
+		for y in [-wh, wh]:
+			out.walls.append(_wall(ctx, Vector2(x, y), Vector2(end, y), "water"))
+		if i < bridges.size():
+			var bx: float = bridges[i]
+			for sx in [-bw * 0.5, bw * 0.5]:
+				out.walls.append(_wall(ctx, Vector2(bx + sx, -wh), Vector2(bx + sx, wh), "water"))
+				out.decor.append({ "kind": "rail", "pos": Vector2(bx + sx, 0.0), "len": wh * 2.0 + 1.0 })
+			out.plazas.append({ "pos": Vector2(bx, 0.0), "size": Vector2(bw, wh * 2.0 + 1.0), "col": Color("8a6a46"), "lift": 0.08 })
+			x = bx + bw * 0.5
+	for s in [-1.0, 1.0]:
+		_row(ctx, rng, out, -half, half, Vector2(minf(s * band, s * 9.0), maxf(s * band, s * 9.0)), Vector2(11, 17), Vector2(6.0, 8.0))
+
+
+## Klasztor za murem pośrodku (cztery szerokie bramy), wokół domy.
+static func _town_cloister(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	var band: float = ctx.band
+	var half: float = float(ctx.mc.get("half_width", 76.0))
+	var hx := rng.randf_range(18.0, 22.0)
+	var hy := 12.0
+	var gap := 4.0      # połowa bramy
+	var segs := []
+	for s in [-1.0, 1.0]:
+		segs.append([Vector2(-hx, s * hy), Vector2(-gap, s * hy)])
+		segs.append([Vector2(gap, s * hy), Vector2(hx, s * hy)])
+		segs.append([Vector2(s * hx, -hy), Vector2(s * hx, -gap)])
+		segs.append([Vector2(s * hx, gap), Vector2(s * hx, hy)])
+	for sg in segs:
+		out.walls.append(_wall(ctx, sg[0], sg[1], "house"))
+		out.decor.append({ "kind": "cwall", "pos": (sg[0] + sg[1]) * 0.5, "a": sg[0], "b": sg[1] })
+	out.plazas.append({ "pos": Vector2.ZERO, "size": Vector2(hx * 2.0, hy * 2.0), "col": Color("9a9078") })
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	_building(ctx, out, Vector2(side * hx * 0.5, 0.0), Vector2(9.0, 13.0), "church", 7.0, rng)
+	out.decor.append({ "kind": "well", "pos": Vector2(-side * hx * 0.45, 0.0) })
+	for s in [-1.0, 1.0]:
+		for y in [Vector2(-band, -8.0), Vector2(-3.0, 5.0), Vector2(11.0, band)]:
+			var a: float = s * (hx + 8.0)
+			var b: float = s * half
+			_row(ctx, rng, out, minf(a, b), maxf(a, b), y, Vector2(9, 14))
+
+
+## Barykady z wozów i beczek w części ulic: piechota przełazi wolno, jazda omija.
+static func _barricades(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	var band: float = ctx.band
+	var half: float = float(ctx.mc.get("half_width", 76.0))
+	var houses: Array = out.buildings.duplicate()
+	var placed: Array = []
+	for attempt in 600:
+		if placed.size() >= int(ctx.mc.get("barricades", 8)):
+			break
+		var p := Vector2(rng.randf_range(-half + 4.0, half - 4.0), rng.randf_range(-band + 4.0, band - 4.0))
+		var left := INF
+		var right := INF
+		var inside := false
+		for h in houses:
+			var r := Rect2(h.c - h.size * 0.5, h.size)
+			if r.has_point(p):
+				inside = true
+				break
+			if p.y >= r.position.y and p.y <= r.end.y:
+				if r.end.x <= p.x:
+					left = minf(left, p.x - r.end.x)
+				else:
+					right = minf(right, r.position.x - p.x)
+		# tylko w wąskiej ulicy między dwoma domami
+		if inside or left + right > 9.0 or placed.any(func(q): return q.distance_to(p) < 12.0):
+			continue
+		var a := Vector2(p.x - left, p.y)
+		var b := Vector2(p.x + right, p.y)
+		placed.append((a + b) * 0.5)
+		out.walls.append(_wall(ctx, a, b, "earthwork"))
+		out.decor.append({ "kind": "barricade", "pos": (a + b) * 0.5, "a": a, "b": b })
+
+
+## Przedmieście: luźno stojące chałupy i stodoły, płoty, stogi — dużo miejsca, mało osłon.
+static func _town_suburb(ctx: Dictionary, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	var band: float = ctx.band
+	var half: float = float(ctx.mc.get("half_width", 76.0))
+	var x := -half
+	while x < half - 9.0:
+		for yy in [-band + 4.0, 0.0, band - 4.0]:
+			var p := Vector2(x + rng.randf_range(3.0, 9.0), yy + rng.randf_range(-2.5, 2.5))
+			p.y = clampf(p.y, -band + 3.5, band - 3.5)
+			var roll := rng.randf()
+			if roll < 0.55:
+				var sz := Vector2(rng.randf_range(5.0, 7.5), rng.randf_range(4.5, 6.0))
+				_building(ctx, out, p, sz, "cottage", rng.randf_range(2.4, 3.0), rng)
+				if rng.randf() < 0.6:
+					var fx := p.x + sz.x * 0.5 + 2.5
+					_fence(ctx, out, Vector2(fx, p.y - 3.0), Vector2(fx, p.y + 3.0))
+			elif roll < 0.7:
+				_building(ctx, out, p, Vector2(8.0, 6.0), "barn", 3.4, rng)
+			elif roll < 0.85:
+				_fence(ctx, out, p + Vector2(-4.0, 0.0), p + Vector2(4.0, 0.0))
+				out.decor.append({ "kind": "hay", "pos": p + Vector2(rng.randf_range(-2.0, 2.0), 1.8) })
+			else:
+				out.decor.append({ "kind": "hay", "pos": p })
+		x += rng.randf_range(13.0, 16.0)
+	out.decor.append({ "kind": "well", "pos": Vector2(rng.randf_range(-20.0, 20.0), rng.randf_range(-6.0, 6.0)) })
+
+
+static func _fence(ctx: Dictionary, out: Dictionary, a: Vector2, b: Vector2) -> void:
+	out.walls.append(_wall(ctx, a, b, "fence"))
+	out.decor.append({ "kind": "fence", "pos": (a + b) * 0.5, "a": a, "b": b })
 
 
 # --- sprawdzanie układu (testy, generator) ---

@@ -134,6 +134,8 @@ Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektor
 - `data/hero.json`: atrybuty (siła, zręczność, dowodzenie, handel) i poziomy.
 - `data/items.json`: broń, pistolety, zbroje, konie w 3 poziomach. Kupuje się je w zbrojowni, a część wypada jako łup.
 - `data/companions.json`: towarzysze do najęcia w karczmach. W bitwie jadą przy bohaterze albo dowodzą chorągwią. Na mapie można im dać ludzi i wysłać ich do miasta, na polowanie na bandy albo z powrotem do siebie (`logic/Detachments.gd`).
+- `logic/BattleMaps.gd` + `data/battle.json` → `battle_maps`: pola kanion, góry i miasto. Miasto ma siedem odmian (kwartały, rynek z ratuszem, starówka, kanał z mostami, klasztor, barykady, przedmieście); wagi w `miasto.styles`.
+- Oblężenia: brama, drabiny oraz pomost na murach ze schodami (`logic/SiegeWalk.gd`, liczby w `data/sieges.json` → `battle.walk`). Na murze i schodach się walczy; konie tam nie wchodzą.
 - `logic/QuestGen.gd`: zlecenia z karczmy (list, eskorta, banda, werbunek) z terminem i nagrodą w złocie, sławie i stosunkach.
 - Menu gry: 3 sloty zapisu plus autozapis i ustawienia (paski HP, głośność, jakość grafiki).
 

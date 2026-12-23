@@ -23,6 +23,8 @@ static func build(layout: Dictionary, field: Node3D, rng: RandomNumberGenerator)
 	var mb := MeshBuilder.new()
 	for r in layout.get("rocks", []):
 		_rock(tris, mb, r, field, rng, float(layout.get("band", 20.0)))
+	for pl in layout.get("plazas", []):
+		_plaza(mb, pl, field)
 	for b in layout.get("buildings", []):
 		_building(mb, b, field)
 	for d in layout.get("decor", []):
@@ -169,6 +171,21 @@ static func _top_at(q: Vector2, pts: PackedVector2Array, tops: PackedFloat32Arra
 	return s / tops.size() - 0.3 * h * 0.0
 
 
+## Bruk, woda kanału albo pomost mostu: płaskie kafle po rzeźbie.
+static func _plaza(mb: MeshBuilder, pl: Dictionary, field: Node3D) -> void:
+	var c: Vector2 = pl.pos
+	var sz: Vector2 = pl.size
+	var nx := ceili(sz.x / 6.0)
+	var ny := ceili(sz.y / 6.0)
+	var tile := Vector2(sz.x / nx, sz.y / ny)
+	var lift := float(pl.get("lift", 0.0))
+	for ix in nx:
+		for iy in ny:
+			var p := c - sz * 0.5 + Vector2((ix + 0.5) * tile.x, (iy + 0.5) * tile.y)
+			var col: Color = pl.col
+			mb.box(Vector3(tile.x, 0.3, tile.y), col.darkened(0.05 * ((ix + iy) % 2)), Vector3(p.x, field.height_at(p) - 0.09 + lift, p.y))
+
+
 static func _building(mb: MeshBuilder, b: Dictionary, field: Node3D) -> void:
 	var c: Vector2 = b.c
 	var sz: Vector2 = b.size
@@ -184,6 +201,14 @@ static func _building(mb: MeshBuilder, b: Dictionary, field: Node3D) -> void:
 	if b.style == "church":
 		wall_col = Color("e4dccb")
 		roof_col = Color("6c4636")
+	elif b.style == "cottage":
+		roof_col = Color("9a8248")          # strzecha
+	elif b.style == "barn":
+		wall_col = Color("7a5a38")
+		roof_col = Color("8a7440")
+	elif b.style == "hall":
+		wall_col = Color("c98a6a")
+		roof_col = Color("5a5f62")
 	mb.box(Vector3(sz.x, 0.5, sz.y), Color("86806f"), Vector3(c.x, gh + 0.0, c.y))
 	mb.box(Vector3(sz.x - 0.1, h, sz.y - 0.1), wall_col, Vector3(c.x, gh + h * 0.5, c.y))
 	# dach: kalenica wzdłuż dłuższego boku
@@ -210,6 +235,12 @@ static func _building(mb: MeshBuilder, b: Dictionary, field: Node3D) -> void:
 		mb.cone(tw * 0.85, 4.8, Color("5a3a30"), Vector3(tp.x, gh + h + 6.0 + 2.4, tp.z), 4)
 		mb.box(Vector3(0.12, 1.2, 0.12), Color("c9a64a"), Vector3(tp.x, gh + h + 11.4, tp.z))
 		mb.box(Vector3(0.7, 0.12, 0.12), Color("c9a64a"), Vector3(tp.x, gh + h + 11.5, tp.z))
+	elif b.style == "hall":
+		# wieża ratuszowa z zegarem
+		mb.box(Vector3(3.0, h + 8.0, 3.0), Color("d9ceb0"), Vector3(c.x, gh + (h + 8.0) * 0.5, c.y))
+		mb.cone(2.6, 3.6, Color("4f6a5a"), Vector3(c.x, gh + h + 9.8, c.y), 4)
+		for side in [-1.0, 1.0]:
+			mb.box(Vector3(1.2, 1.2, 0.08), Color("f0e8d0"), Vector3(c.x, gh + h + 6.6, c.y + side * 1.54))
 	elif rs.randf() < 0.45:
 		# komin
 		mb.box(Vector3(0.7, 1.6, 0.7), Color("8a7a6a"), Vector3(c.x + rl * 0.25 * (1.0 if along_x else 0.0), gh + h + rh * 0.8 + 0.6, c.y + rl * 0.25 * (0.0 if along_x else 1.0)))
@@ -219,6 +250,38 @@ static func _decor(mb: MeshBuilder, d: Dictionary, field: Node3D, rng: RandomNum
 	var p: Vector2 = d.pos
 	var gh: float = field.height_at(p)
 	match d.kind:
+		"rail":
+			var ln := float(d.len)
+			mb.box(Vector3(0.25, 0.15, ln), Color("5d4127"), Vector3(p.x, gh + 1.0, p.y))
+			for k in 5:
+				mb.box(Vector3(0.2, 1.0, 0.2), Color("4e3520"), Vector3(p.x, gh + 0.5, p.y + (k / 4.0 - 0.5) * (ln - 0.3)))
+		"cwall":
+			var v: Vector2 = d.b - d.a
+			var rot := atan2(v.x, v.y)
+			mb.box(Vector3(0.9, 3.6, v.length()), Color("b3a48a"), Vector3(p.x, gh + 1.6, p.y), rot)
+			mb.box(Vector3(1.2, 0.3, v.length() + 0.2), Color("8c4a34"), Vector3(p.x, gh + 3.55, p.y), rot)
+		"barricade":
+			var v: Vector2 = d.b - d.a
+			var n := maxi(2, int(v.length() / 1.3))
+			for k in n:
+				var q: Vector2 = d.a + v * ((k + 0.5) / n)
+				var y: float = field.height_at(q)
+				if k % 3 == 1:
+					mb.box(Vector3(1.4, 0.8, 0.9), Color("6b4a2b"), Vector3(q.x, y + 0.55, q.y), rng.randf_range(-0.4, 0.4))
+					mb.cylinder(0.45, 0.15, Color("3e2c1a"), Vector3(q.x, y + 1.05, q.y), -1.0, 8)
+				else:
+					mb.cylinder(0.45, 1.0, Color("7d5a34"), Vector3(q.x, y + 0.5, q.y + rng.randf_range(-0.3, 0.3)), -1.0, 8)
+		"fence":
+			var v: Vector2 = d.b - d.a
+			var rot := atan2(v.x, v.y)
+			for k in int(v.length() / 1.5) + 1:
+				var q: Vector2 = d.a + v.normalized() * minf(k * 1.5, v.length())
+				mb.box(Vector3(0.15, 1.1, 0.15), Color("5d4127"), Vector3(q.x, field.height_at(q) + 0.55, q.y))
+			for hh in [0.5, 0.9]:
+				mb.box(Vector3(0.08, 0.1, v.length()), Color("7a5a36"), Vector3(p.x, gh + hh, p.y), rot)
+		"hay":
+			mb.cylinder(1.1, 1.0, Color("c2a24e"), Vector3(p.x, gh + 0.5, p.y), -1.0, 8)
+			mb.cone(1.3, 1.5, Color("b8963f"), Vector3(p.x, gh + 1.7, p.y), 8)
 		"boulder":
 			mb.sphere(float(d.r) * 1.05, Color("8a8071"), Vector3(p.x, gh + float(d.r) * 0.35, p.y), 6, 0.8)
 			mb.sphere(float(d.r) * 0.6, Color("756c5f"), Vector3(p.x + 0.8, gh + float(d.r) * 0.8, p.y - 0.4), 5, 0.8)
