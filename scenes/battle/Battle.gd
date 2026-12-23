@@ -1406,6 +1406,10 @@ func _siege_prepare() -> void:
 
 
 func _siege_start() -> void:
+	var bid := SiegeInside.breach_wall_id(siege_layout) if bool(ctx.siege.get("breach", false)) else -1
+	var walk := SiegeWalk.new(siege_layout, DataDB.sieges.get("battle", {}), bid)
+	siege_deco.add_walk(field, walk, String(siege_layout.kind) == "stone")
+	field.walk = walk
 	if sim.has_method("set_walls"):
 		var all: Array = []
 		if "walls" in field:
@@ -1413,11 +1417,12 @@ func _siege_start() -> void:
 				if not siege_layout.walls.has(w):
 					all.append(w)
 		all.append_array(siege_layout.walls)
+		all.append_array(walk.barriers)
 		sim.set_walls(all)
+		sim.terrain.walk = walk
 	siege_rules = SiegeRules.new()
 	siege_rules.setup(sim, siege_layout, ctx.siege, DataDB.sieges)
 	if bool(ctx.siege.get("breach", false)):    # podkop wybuchł: wyłom w murze od początku bitwy
-		var bid := SiegeInside.breach_wall_id(siege_layout)
 		if bid >= 0:
 			sim.break_wall(bid)
 			EventBus.notify.emit("Wróg wysadził mur w podkopie! Bronić wyłomu!", "bad")

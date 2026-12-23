@@ -25,6 +25,7 @@ var _river_y := Vector2.ZERO   # przedział y nurtu (szybkie odrzucanie punktów
 var walls: Array = []          # mury, płoty, wozy... (kontrakt BattleTerrain), add_walls()
 var layout_features := true    # false przed build(): bez dworów, szańców i taboru (np. oblężenie)
 var _cfg: Dictionary = {}
+var walk: SiegeWalk = null    # pomost i schody na murach (oblężenie)
 var _sim = null                # BattleSim po attach_sim() (add_walls odświeża jego mury)
 var _breakables: Array = []    # [[mur, węzeł cały, węzeł rozbity]]
 var _patches: Array = []       # plamy koloru ziemi: { pos, r, col, k }
@@ -94,6 +95,11 @@ func build(cfg: Dictionary, variant: String, rng: RandomNumberGenerator) -> void
 
 
 func height_at(p: Vector2) -> float:
+	return ground_at(p) + (walk.height(p) if walk != null else 0.0)
+
+
+## Sama ziemia (bez pomostu na murze).
+func ground_at(p: Vector2) -> float:
 	var h := _noise.get_noise_2d(p.x, p.y) * _relief
 	# wzgórza łączą się maksimum, nie sumą: grzbiet z kilku wzgórz ma równą grań
 	var hill := 0.0

@@ -753,6 +753,8 @@ func _slot_offset(sq: Squad, i: int, n: int) -> Vector2:
 
 
 func _slot_world(sq: Squad, i: int, n: int) -> Vector2:
+	if terrain != null and terrain.walk != null and sq.kind != "hero" and terrain.walk.height(sq.pos) >= terrain.walk.height_m:
+		return terrain.walk.slot(sq.pos, i, n, float(cfg.spacing.foot_x))
 	var o := _slot_offset(sq, i, n)
 	var f := Vector2(sin(sq.facing), cos(sq.facing))
 	var r := Vector2(cos(sq.facing), -sin(sq.facing))
@@ -2164,7 +2166,7 @@ func _hero_think(u: Unit, dt: float) -> Vector2:
 		u.facing = rotate_toward(u.facing, _yaw(dir), float(h.get("turn_rate", 10.0)) * dt)
 	var reach := u.reach + u.radius + float(c.radius_foot) + 0.3
 	if hero_target and u.cooldown <= 0.0 and (hero_auto_attack or hero_attack_held):
-		if u.pos.distance_to(hero_target.pos) <= reach + hero_target.radius:
+		if u.pos.distance_to(hero_target.pos) <= reach + hero_target.radius and _same_level(u, hero_target):
 			if dir.length() < 0.05:
 				u.facing = _yaw(hero_target.pos - u.pos)
 			_melee(u, hero_target)
@@ -2236,6 +2238,8 @@ func _think(u: Unit, dt: float) -> Vector2:
 			u.retarget_t += float(u.id % 10) * 0.05
 		u.target = _pick_target(u, order, slot, fire_ok)
 	var t: Unit = u.target
+	if t != null and u.mounted and terrain != null and terrain.walk != null and terrain.walk.height(t.pos) > 1.2:
+		t = null   # koń po schodach nie wejdzie
 	var close := _nearest_enemy(u, float(c.ranged_min_enemy_distance)) if u.ranged else null
 	if close:
 		t = close
@@ -2254,7 +2258,7 @@ func _think(u: Unit, dt: float) -> Vector2:
 				return _seek(u, t.pos, _unit_speed(u))
 		else:
 			var reach := _reach(u) + t.radius
-			if d <= reach:
+			if d <= reach and _same_level(u, t):
 				u.state = "fight"
 				u.facing = rotate_toward(u.facing, _yaw(t.pos - u.pos), 8.0 * dt)
 				if u.cooldown <= 0.0:
@@ -2514,7 +2518,14 @@ func _separate() -> void:
 						b.pos += nrm * push * (1.0 - wa)
 
 
+## Bronią białą nie sięgnie się z ziemi na pomost (i odwrotnie).
+func _same_level(u: Unit, t: Unit) -> bool:
+	return terrain == null or terrain.walk == null or terrain.walk.same_level(u.pos, t.pos)
+
+
 func _melee(u: Unit, t: Unit) -> void:
+	if not _same_level(u, t):
+		return
 	if t == hero and hero_manual_aim and duelist != null and u.side != t.side and duelist.wind_up(self, u):
 		return     # cios w bohatera ma zamach: gracz zdąży się zasłonić (HeroDuelist)
 	u.cooldown = u.reload * rng.randf_range(0.85, 1.15)

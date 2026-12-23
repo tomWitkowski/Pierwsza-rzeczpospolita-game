@@ -904,6 +904,8 @@
   "walls": {
     "_comment": "Mury, płoty, szańce, wozy taboru (logic/BattleTerrain.gd). block_*: zatrzymuje piechotę/jazdę; slow_*: mnożnik tempa przy przełażeniu; avoid_cav: jazda omija (szarża się łamie); cover: ile obrażeń strzału zabiera mur przy celu (cover_dist m); melee_def: mnożnik obrony stojącego za murem; charge_mult: impet szarży przez mur. hp: wytrzymałość wozu.",
     "kinds": {
+      "ledge": { "block_foot": true, "block_cav": true, "cover": 0.0, "melee_def": 1.0, "charge_mult": 0.0, "height": 0.0, "thick": 0.2 },
+      "stairfoot": { "block_foot": false, "block_cav": true, "cover": 0.0, "melee_def": 1.0, "charge_mult": 1.0, "height": 0.0, "thick": 0.2 },
       "stone": { "block_foot": true, "block_cav": true, "cover": 0.7, "melee_def": 1.5, "charge_mult": 0.0, "height": 2.1, "thick": 0.7 },
       "palisade": { "block_foot": true, "block_cav": true, "cover": 0.6, "melee_def": 1.4, "charge_mult": 0.0, "height": 2.6, "thick": 0.5 },
       "wagon": { "block_foot": true, "block_cav": true, "cover": 0.6, "melee_def": 1.45, "charge_mult": 0.0, "height": 1.9, "thick": 1.5, "hp": 170 },

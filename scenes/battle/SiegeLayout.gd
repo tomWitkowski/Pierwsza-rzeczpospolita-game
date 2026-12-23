@@ -124,6 +124,13 @@ static func build(siege: Dictionary, cfg: Dictionary, rng: RandomNumberGenerator
 		var p := center + Vector2(rng.randf_range(-rx, rx) * 0.8, rng.randf_range(-ry, ry) * 0.8)
 		if not Geometry2D.is_point_in_polygon(p, pts):
 			continue
+		var deep := thick * 0.5 + float(bc.get("walk", {}).get("width", 3.0)) + float(bc.get("walk", {}).get("stair_width", 2.4)) + hr
+		var near_wall := false
+		for i in n:
+			if Geometry2D.get_closest_point_to_segment(p, pts[i], pts[(i + 1) % n]).distance_to(p) < deep:
+				near_wall = true
+		if near_wall:
+			continue
 		var e := Vector2((p.x - center.x) / (rx - 5.0), (p.y - center.y) / (ry - 5.0))
 		if e.length() > 1.0 or p.distance_to(center) < flag_r + hr + 1.5:
 			continue
@@ -183,6 +190,7 @@ func decorate(field: BattleField, layout: Dictionary, render_walls: bool) -> voi
 	var ring: Array = layout.get("towers", layout.ring)
 	for i in ring.size():
 		var p: Vector2 = ring[i]
+		p += (p - (layout.center as Vector2)).normalized() * 1.3
 		var y: float = hgt.call(p)
 		if stone:
 			b.cylinder(2.0, float(layout.walls[0].height) + 2.4, Color("8d8676"), Vector3(p.x, y + (float(layout.walls[0].height) + 2.4) * 0.5 - 0.6, p.y), -1.0, 10)
@@ -275,6 +283,55 @@ static func _cyl(r: float, h: float) -> CylinderMesh:
 	m.radial_segments = 8
 	m.rings = 1
 	return m
+
+
+## Pomost wzdłuż muru, barierka i schody (logic/SiegeWalk.gd).
+func add_walk(field: BattleField, walk: SiegeWalk, stone: bool) -> void:
+	var b := MeshBuilder.new()
+	var wood := Color("6b4a2b")
+	var deck := Color("8d8676") if stone else wood
+	var step_col := Color("978f7c") if stone else Color("7a5a36")
+	var hm := walk.height_m
+	var g := func(p: Vector2) -> float: return field.ground_at(p)
+	for c in walk.chains:
+		var pts: PackedVector2Array = c.pts
+		for i in pts.size() - 1:
+			var d := pts[i + 1] - pts[i]
+			var ln := d.length()
+			var rot := atan2(d.x, d.y)
+			var parts := maxi(1, int(ln / 3.0))
+			for k in parts:
+				var m := pts[i] + d * ((k + 0.5) / parts)
+				b.box(Vector3(walk.width, 0.22, ln / parts + 0.15), deck.darkened(0.06 * (k % 2)), Vector3(m.x, g.call(m) + hm - 0.11, m.y), rot)
+			# słupy pod pomostem i poręcz od strony miasta
+			var ia: Vector2 = c.inner[i]
+			var ib: Vector2 = c.inner[i + 1]
+			var posts := maxi(1, int(ia.distance_to(ib) / 2.6))
+			for k in posts + 1:
+				var q := ia.lerp(ib, k / float(posts))
+				var y: float = g.call(q)
+				b.box(Vector3(0.22, hm, 0.22), wood.darkened(0.15), Vector3(q.x, y + hm * 0.5 - 0.15, q.y), rot)
+	for bar in walk.barriers:
+		if String(bar.kind) != "ledge":
+			continue
+		var d: Vector2 = bar.b - bar.a
+		var m: Vector2 = (bar.a + bar.b) * 0.5
+		if walk.height(m + (walk.center - m).normalized() * -0.4) < hm - 0.1:
+			continue
+		b.box(Vector3(0.1, 0.1, d.length()), wood, Vector3(m.x, g.call(m) + hm + 0.75, m.y), atan2(d.x, d.y))
+	for i in walk.stairs.size():
+		var st: Dictionary = walk.stairs[i]
+		var rot := atan2(st.dir.x, st.dir.y)
+		var total := walk.run + walk.landing
+		var count := int(ceil(walk.run / 0.45))
+		for k in count:
+			var along := (k + 0.5) / count * walk.run
+			var q := walk.stair_point(i, along)
+			var h := hm * along / walk.run
+			b.box(Vector3(walk.stair_w, h + 0.1, walk.run / count), step_col.darkened(0.08 * (k % 2)), Vector3(q.x, g.call(q) + (h + 0.1) * 0.5 - 0.1, q.y), rot)
+		var t := walk.stair_point(i, walk.run + walk.landing * 0.5)
+		b.box(Vector3(walk.stair_w, hm, total - walk.run), deck, Vector3(t.x, g.call(t) + hm * 0.5, t.y), rot)
+	add_child(b.instance())
 
 
 func _wall(b: MeshBuilder, w: Dictionary, hgt: Callable, stone: bool) -> void:

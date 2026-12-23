@@ -182,6 +182,7 @@ func setup(sim, p_layout: Dictionary, p_siege: Dictionary, c: Dictionary) -> voi
 		_place_defenders(sim)
 	else:
 		_pull_inside(sim)
+		_man_walls(sim)
 	var mult := defender_morale_mult(siege, c)
 	if mult < 1.0:
 		for u in sim.units:
@@ -198,7 +199,7 @@ func _place_defenders(sim) -> void:
 	var ln: Array = layout.get("ladder_out", [])
 	var lads: Array = layout.get("ladders", [])
 	for i in lads.size():
-		spots_r.append(lads[i] - ln[i] * 3.0)
+		spots_r.append(lads[i] - ln[i] * _deck_in(sim))
 	var spots_i: Array = [gm - out * 9.0]
 	for i in lads.size():
 		spots_i.append(lads[i] - ln[i] * 8.0)
@@ -218,12 +219,46 @@ func _place_defenders(sim) -> void:
 			"cav":
 				p = flag + Vector2(0, -out.y * 4.0)
 			_:
+				if ii == 0 and not lads.is_empty() and _has_walk(sim):
+					p = lads[0] - ln[0] * _deck_in(sim)      # jeden oddział piechoty broni muru
+					face = ln[0]
+					ii += 1
+					sim._place_squad(sq, p, atan2(face.x, face.y))
+					sq.order = "hold"
+					continue
 				p = spots_i[ii % spots_i.size()]
 				if ii > 0 and ii < spots_i.size():
 					face = ln[ii - 1]
 				ii += 1
 		sim._place_squad(sq, p, atan2(face.x, face.y))
 		sq.order = "hold"
+
+
+static func _has_walk(sim) -> bool:
+	return "terrain" in sim and sim.terrain != null and sim.terrain.walk != null
+
+
+## Jak głęboko za osią muru ustawić obrońców przy drabinie: środek pomostu albo tuż za murem.
+func _deck_in(sim) -> float:
+	if not _has_walk(sim):
+		return 3.0
+	return float(layout.walls[0].get("thick", 1.0)) * 0.5 + sim.terrain.walk.width * 0.5
+
+
+## Gracz broni: strzelcy zaczynają na murze przy drabinach.
+func _man_walls(sim) -> void:
+	var lads: Array = layout.get("ladders", [])
+	var ln: Array = layout.get("ladder_out", [])
+	if lads.is_empty() or not _has_walk(sim):
+		return
+	var i := 0
+	for sq in sim.squads:
+		if sq.side != PLAYER or sq.kind != "ranged":
+			continue
+		var k := i % lads.size()
+		sim._place_squad(sq, lads[k] - ln[k] * _deck_in(sim), atan2(ln[k].x, ln[k].y))
+		sq.order = "hold"
+		i += 1
 
 
 ## Gracz broni: oddziały z domyślnego rozstawienia, które wypadły poza mury, wchodzą do środka.

@@ -127,7 +127,7 @@
     "center_y": 40,
     "center_y_by_type": { "city": 52 },
     "field_by_type": { "city": { "width": 220, "depth": 170 } },
-    "segments": 14,
+    "segments": 14, "walk": { "width": 3.0, "stair_width": 2.4, "landing": 2.4, "run_per_m": 1.5, "stair_every": 45, "parapet": { "stone": 1.0, "palisade": 1.0 } },
     "ladders": { "town": 2, "fort": 3, "city": 3 },
     "ladder_rate_per_s": 0.8,
     "ladder_grab_radius": 3.5,

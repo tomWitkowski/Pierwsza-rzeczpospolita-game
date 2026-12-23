@@ -16,6 +16,7 @@ var any_walls := false
 var any_breakable := false
 var crossings: Array = []            # [{ pos, rate, side, tokens }]
 var spots: Array = []                # dobre stanowiska: { pos, h, cover, n } (n: strona osłonięta)
+var walk: SiegeWalk = null            # pomost i schody na murach (oblężenie)
 var paths = null                     # BattlePaths: labirynt (kanion, miasto, góry) - droga po siatce zamiast omijania grup
 var slow := 1.0                      # spowolnienie z ostatniego collide() (płot, żywopłot, szaniec)
 
@@ -193,10 +194,10 @@ func _groups() -> void:
 		_gid[i] = i
 	var eps := float(cfg.get("join_eps", 0.35))
 	for i in n:
-		if walls[i].get("broken", false):
+		if walls[i].get("broken", false) or not walls[i].get("nav", true):
 			continue
 		for j in range(i + 1, n):
-			if walls[j].get("broken", false):
+			if walls[j].get("broken", false) or not walls[j].get("nav", true):
 				continue
 			var wi: Dictionary = walls[i]
 			var wj: Dictionary = walls[j]
@@ -208,7 +209,7 @@ func _groups() -> void:
 	_gvis.clear()
 	var members := {}
 	for i in n:
-		if walls[i].get("broken", false):
+		if walls[i].get("broken", false) or not walls[i].get("nav", true):
 			continue
 		if not members.has(_gid[i]):
 			members[_gid[i]] = []
@@ -308,12 +309,13 @@ func bake_heights(fn: Callable, half_w: float, half_d: float, cell := 2.0) -> vo
 
 
 func has_heights() -> bool:
-	return not _h.is_empty()
+	return not _h.is_empty() or walk != null
 
 
 func height(p: Vector2) -> float:
+	var deck := walk.height(p) if walk != null else 0.0
 	if _h.is_empty():
-		return 0.0
+		return deck
 	var fx := clampf((p.x - _hx0) / _hcell, 0.0, _hnx - 1.001)
 	var fy := clampf((p.y - _hy0) / _hcell, 0.0, _hny - 1.001)
 	var ix := int(fx)
@@ -323,7 +325,7 @@ func height(p: Vector2) -> float:
 	var i := iy * _hnx + ix
 	var h0 := lerpf(_h[i], _h[i + 1], tx)
 	var h1 := lerpf(_h[i + _hnx], _h[i + _hnx + 1], tx)
-	return lerpf(h0, h1, ty)
+	return lerpf(h0, h1, ty) + deck
 
 
 ## Stanowiska dla AI: szczyty wzgórz i miejsca tuż za murami dającymi osłonę.
@@ -370,7 +372,7 @@ func _gather(lo: Vector2, hi: Vector2, out: PackedInt32Array) -> void:
 
 
 func _blocks_i(i: int, mounted: bool, planning: bool) -> bool:
-	if walls[i].get("broken", false):
+	if walls[i].get("broken", false) or (planning and not walls[i].get("nav", true)):
 		return false
 	var k: Dictionary = _kind[i]
 	if mounted:
@@ -408,6 +410,12 @@ func first_block(p0: Vector2, p1: Vector2, mounted: bool, planning := true, only
 func steer(uid: int, from: Vector2, goal: Vector2, mounted: bool, side: int, now: float) -> Vector2:
 	if not any_walls:
 		return goal
+	if walk != null:
+		var r := walk.route(from, goal, mounted)
+		if not r.is_empty():
+			if r.direct:
+				return r.pos
+			goal = r.pos
 	var to := goal - from
 	var d := to.length()
 	if d < float(cfg.get("press_dist", 3.0)):
