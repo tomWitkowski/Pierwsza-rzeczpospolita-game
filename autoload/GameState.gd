@@ -30,6 +30,7 @@ var ambush_hidden := false              # Zasadzka: oddział ukryty (wrogowie go
 var immune_until: float = 0.0          # do tej godziny gry nikt nas nie zaczepi
 var hero: Dictionary = {}              # Hero.new_hero: atrybuty, poziom, ekwipunek, sakwa
 var companions: Array = []             # id najętych towarzyszy
+var realm: Dictionary = Realm.default_state()   # własne państwo, wasale i rozejmy (logic/Realm.gd)
 var quests: Array = []                 # przyjęte zadania (QuestGen)
 var offers: Dictionary = {}            # location_id -> { day, list } propozycje zadań w karczmie
 var next_quest_id: int = 1
@@ -173,6 +174,8 @@ func new_game() -> void:
 	player_siege = {}
 	siege_inside = {}
 	career = Career.default_state()
+	realm = Realm.default_state()
+	Realm.sync(self)
 	lords = {}
 	lord_event = {}
 	companion_injury = {}
@@ -217,7 +220,7 @@ func relation(faction_id: String) -> int:
 func is_hostile(faction_id: String) -> bool:
 	if faction_id == "bandy" or faction_id == "pomiot" or faction_id == Orcs.FACTION:
 		return true
-	if faction_id == player_faction:
+	if faction_id == player_faction or Realm.truce_active(self, faction_id):
 		return false
 	return relation(faction_id) <= int(DataDB.battle.map_parties.get("hostile_relation", -15))
 
@@ -226,6 +229,8 @@ func is_hostile(faction_id: String) -> bool:
 func _battle_politics(faction_id: String) -> void:
 	if faction_id == "" or faction_id == "bandy" or faction_id == "pomiot" or faction_id == Orcs.FACTION:
 		return
+	if Realm.break_truce(self, faction_id):
+		EventBus.notify.emit("Złamałeś rozejm!", "bad")
 	var mp: Dictionary = DataDB.battle.map_parties
 	# napaść na sojusznika (także na własną Rzeczpospolitą) to zdrada: stosunki lecą mocno w dół
 	var pen := int(mp.get("attack_relation_penalty", 6))
@@ -238,6 +243,7 @@ func _battle_politics(faction_id: String) -> void:
 	for f in rels:
 		if f != player_faction and f != "bandy" and f != "pomiot" and f != Orcs.FACTION and int(rels[f]) <= -40:
 			faction_relations[f] = clampi(relation(f) + int(mp.get("enemy_of_enemy_bonus", 2)), -100, 100)
+	Realm.sync(self)
 
 
 # --- czas ---
@@ -478,6 +484,8 @@ func infection_victory(loc_id: String) -> void:
 func war_step(dh: float) -> void:
 	for entry in Chronicle.war_step(self, dh):
 		EventBus.chronicle_event.emit(entry)
+	for m in Realm.think(self):
+		EventBus.notify.emit(m.text, m.kind)
 
 
 func notify_war(text: String, kind: String) -> void:
@@ -509,6 +517,7 @@ func _new_day() -> void:
 	food = state.food
 	morale = state.morale
 	msgs.append_array(Career.on_new_day(self, rng))
+	msgs.append_array(Realm.on_new_day(self, rng))
 	for m in msgs:
 		EventBus.notify.emit(m.text, m.kind)
 	EventBus.gold_changed.emit(gold)
@@ -883,16 +892,17 @@ func equip_item(id: String) -> bool:
 func companion_available(location_id: String) -> Array:
 	var out := []
 	for id in DataDB.companions:
-		if DataDB.companions[id].home == location_id and not companions.has(id) and fame >= int(DataDB.companions[id].get("min_fame", 0)):
+		if DataDB.companions[id].home == location_id and not companions.has(id) and not Realm.is_noble(self, id) and fame >= int(DataDB.companions[id].get("min_fame", 0)):
 			out.append(id)
 	return out
 
 
 func hire_companion(id: String) -> String:
 	var cd: Dictionary = DataDB.companions.get(id, {})
-	if cd.is_empty() or companions.has(id):
+	if cd.is_empty() or companions.has(id) or Realm.is_noble(self, id):
 		return "Ten człowiek nie szuka służby."
-	if companions.size() >= int(DataDB.companions_cfg.get("max_hired", 3)):
+	var max_hired := int(DataDB.companions_cfg.get("max_hired", 0))   # 0 = bez limitu
+	if max_hired > 0 and companions.size() >= max_hired:
 		return "Więcej towarzyszy nie wyżywisz przy własnym stole."
 	var price := int(round(float(cd.price) * (1.0 - trade_discount())))
 	if gold < price:
@@ -1009,7 +1019,10 @@ func recruit_pool(location_id: String) -> Dictionary:
 	var entry: Dictionary = recruit_pools.get(location_id, {})
 	if entry.is_empty() or int(entry.get("week", -1)) != week:
 		var loc := DataDB.get_location(location_id)
-		var units := DataDB.units_of_faction(location_faction(location_id)).filter(func(u): return Infection.recruitable(u) and Bielsko.generic_recruitable(u))
+		var people := location_faction(location_id)
+		if people == Realm.ID:
+			people = String(loc.get("faction", "rp"))   # we własnym państwie służy lud tej ziemi
+		var units := DataDB.units_of_faction(people).filter(func(u): return Infection.recruitable(u) and Bielsko.generic_recruitable(u))
 		entry = { "week": week, "units": Economy.generate_pool(loc, units, week, cfg) }
 		entry.units.merge(Bielsko.extra_pool(location_id, week), true)
 		entry.units.merge(Spells.wizard_pool(location_id, String(loc.get("type", "village")), location_faction(location_id), relation(location_faction(location_id)), week, DataDB.units), true)
@@ -1570,6 +1583,7 @@ func to_dict() -> Dictionary:
 		"market_pressure": market_pressure.duplicate(true),
 		"price_memory": price_memory.duplicate(true),
 		"career": career.duplicate(true),
+		"realm": realm.duplicate(true),
 		"rng_seed": rng.seed,
 		"rng_state": str(rng.state),
 	}
@@ -1741,6 +1755,10 @@ func from_dict(d: Dictionary) -> void:
 		for lid in pm[gid]:
 			price_memory[gid][lid] = { "sell": int(pm[gid][lid].get("sell", 0)), "day": int(pm[gid][lid].get("day", 0)) }
 	career = Career.normalize(d.get("career", {}))
+	realm = Realm.normalize(d.get("realm", {}))
+	if Realm.founded(self):
+		faction_relations[Realm.ID] = 100
+	Realm.sync(self)
 	rng.seed = int(d.get("rng_seed", 1648))
 	if d.has("rng_state"):
 		rng.state = str(d.rng_state).to_int()

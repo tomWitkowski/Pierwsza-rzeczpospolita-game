@@ -171,6 +171,8 @@ static func enlist_error(gs, faction: String, lord_id := "") -> String:
 	var e: Dictionary = cfg().get("enlist", {})
 	if in_service(gs):
 		return "Już jesteś w służbie."
+	if "realm" in gs and Realm.founded(gs):
+		return "Masz własne państwo: nie służysz nikomu."
 	if gs.day < int(gs.career.get("ban_until", 0)):
 		return "Zamknięto ci drogę do służby jeszcze na %d dni." % (int(gs.career.ban_until) - gs.day)
 	if not faction in e.get("factions", []):

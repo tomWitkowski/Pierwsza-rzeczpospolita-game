@@ -152,7 +152,7 @@ static func war_step(gs, dh: float) -> Array:
 		var loc_name: String = DataDB.get_location(String(e.get("loc", ""))).get("name", "")
 		match e.type:
 			"siege_start":
-				gs.notify_war("%s oblega: %s." % [e.army.name, loc_name], "bad" if DataDB.get_location(e.loc).get("faction", "") == gs.player_faction else "warn")
+				gs.notify_war("%s oblega: %s." % [e.army.name, loc_name], "bad" if WarSim.owner_of(e.loc, gs.location_owner, DataDB.locations) == gs.player_faction else "warn")
 				add_log(gs, { "day": gs.day, "id": "siege_%s_%d" % [e.loc, gs.day], "kind": "war",
 					"title": "Oblężenie: %s" % loc_name, "text": "%s stanęło pod murami miasta %s." % [e.army.name, loc_name] })
 				ctx.next_id = gs.next_party_id

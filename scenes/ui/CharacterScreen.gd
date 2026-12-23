@@ -63,7 +63,20 @@ func _build() -> void:
 		_: _hero()
 	var close_b := UiTheme.make_button("Zamknij", 0, true)
 	close_b.pressed.connect(close)
-	button_row([close_b])
+	var realm_b := UiTheme.make_button("Państwo i dyplomacja")
+	realm_b.icon_name = "flag"
+	realm_b.pressed.connect(_open_realm)
+	button_row([realm_b, close_b])
+
+
+func _open_realm() -> void:
+	var scr := RealmScreen.new()
+	get_parent().add_child(scr)
+	scr.closed.connect(func():
+		scr.queue_free.call_deferred()
+		if visible:
+			_go(page))
+	scr.open()
 
 
 func _hero() -> void:

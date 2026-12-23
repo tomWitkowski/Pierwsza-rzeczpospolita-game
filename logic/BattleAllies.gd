@@ -36,15 +36,18 @@ static func collect(enemy: Dictionary, player_pos: Vector2, map_parties: Array, 
 		var pp := Vector2(float(p.x), float(p.z))
 		var label := String(p.get("name", "Oddział"))
 		var lid := String(p.get("lord_id", ""))
-		if lid != "" and lord_names.has(lid):
+		if p.has("vassal"):
+			pass     # nazwa chorągwi już mówi, czyja jest
+		elif lid != "" and lord_names.has(lid):
 			label = "Chorągiew pana " + String(lord_names[lid])
 		elif fac != "bandy" and fac != "pomiot":
 			label = "Chorągiew: " + label
-		var is_friend: bool = fac != "bandy" and fac != "pomiot" and fac != efac and friend_fn.call(fac)
+		var with_us: bool = p.has("vassal") or p.has("escort_until")
+		var is_friend: bool = fac != "bandy" and fac != "pomiot" and fac != efac and (with_us or friend_fn.call(fac))
 		if is_friend:
 			var da := player_pos.distance_to(pp)
 			if da <= reinf_r:
-				allies.append(_entry(p, "party", false, da, join_r, reinf_r, delay, label, colors, 0))
+				allies.append(_entry(p, "party", with_us, da, join_r, reinf_r, delay, label, colors, 0))
 		elif foe_fn.call(fac) or (fac == efac and fac != "bandy" and fac != "pomiot"):
 			var de := epos.distance_to(pp)
 			if de <= reinf_r:

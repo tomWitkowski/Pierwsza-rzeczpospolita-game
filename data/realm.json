@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "_comment": "Własne państwo, szlachta i wasale, rozejmy, przekonywanie (logic/Realm.gd).",
+  "faction_id": "wlasne",
+  "default_name": "Wolne Księstwo",
+  "faction": { "color": "#d8b23a", "secondary_color": "#2a1c4a" },
+  "found": { "cost": 1500, "min_fame": 30, "min_party": 15, "types": ["city", "town", "fort"], "rebellion_relation": -45 },
+  "appoint": { "cost": 250, "start_men": 12 },
+  "vassal": {
+    "cap_base": 35, "cap_per_town": 6, "cap_max": 100,
+    "recruit_per_day": 4, "recruit_price_mult": 0.6, "wage_mult": 0.5,
+    "attack_min": 30, "auto_attack_size": 50, "refill_below": 18,
+    "down_days": 10, "capture_losses": 0.35, "siege_time_mult": 2.0, "speed_mult": 0.9
+  },
+  "training": {
+    "_comment": "Budynki szkoleniowe we własnych miastach. Poziom budynku odblokowuje coraz lepsze jednostki danego rodzaju.",
+    "buildings": {
+      "piech": { "name": "Koszary", "desc": "piechota" },
+      "strz": { "name": "Strzelnica", "desc": "strzelcy" },
+      "jazda": { "name": "Stajnie", "desc": "jazda" }
+    },
+    "level_cost": [300, 700, 1500],
+    "max_level": { "village": 1, "town": 2, "city": 3, "fort": 3 },
+    "slots_per_level": 10,
+    "days_per_tier": [2, 3, 5],
+    "batch": 5
+  },
+  "income": { "city": 40, "town": 25, "fort": 15, "village": 8 },
+  "enemy_attacks": { "grace_days": 7, "chance_per_day": 0.04, "size": [30, 60], "max_at_once": 2 },
+  "truce": { "cost_base": 200, "cost_per_hostility": 4, "days": 30, "break_relation": -30, "break_fame": 5 },
+  "war_relation": -55,
+  "gift": { "cost": 200, "relation": 8 },
+  "reinforce": { "min_relation": 25, "cost": 300, "days": 7, "relation": -5, "size": [20, 40] },
+  "persuade": { "base": 0.25, "per_relation": 0.004, "per_lord_relation": 0.006, "per_leadership": 0.05, "per_fame": 0.002,
+    "cost_per_man": 4, "escort_days": 6, "retry_days": 5, "defect_relation": -10 }
+}

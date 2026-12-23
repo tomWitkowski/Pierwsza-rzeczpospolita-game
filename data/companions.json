@@ -1,7 +1,7 @@
 {
   "version": 1,
   "_comment": "Towarzysze bohatera (postacie zmyślone). Najmowani w karczmie miasta 'home'; jadą w pocztach bohatera. perk: drill (szybsze awanse ludzi), heal (szybsze leczenie rannych), trade (lepsze ceny), scout (szybszy marsz). lines: kwestie na mapie (idle/win/loss/injured/return); banter: rozmowy z innym towarzyszem (klucz = id drugiego). personality: krótkie określenie charakteru.",
-  "max_hired": 3,
+  "max_hired": 0,
   "companions": [
     {
       "id": "ostroga",

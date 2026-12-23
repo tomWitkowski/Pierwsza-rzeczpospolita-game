@@ -115,6 +115,7 @@ func _ready() -> void:
 	add_child(town_menu)
 	town_menu.leave_pressed.connect(_on_leave_town)
 	town_menu.party_pressed.connect(_open_party)
+	town_menu.parties_changed.connect(_sync_parties)
 	_init_sieges()
 	party_screen = PartyScreen.new()
 	add_child(party_screen)
@@ -127,6 +128,7 @@ func _ready() -> void:
 	add_child(character)
 	hud.hero_pressed.connect(func(): character.open())
 	character.closed.connect(_sync_ally_nodes)
+	character.closed.connect(_sync_parties)
 	game_menu = GameMenu.new()
 	add_child(game_menu)
 	add_child(Toasts.new())
@@ -231,7 +233,7 @@ func _add_bandit_node(d: Dictionary) -> MapParty:
 
 func _spawn_bandits(announce: bool) -> void:
 	var cfg := _mp_cfg()
-	if GameState.map_parties.size() >= int(cfg.get("max_parties", 0)):
+	if GameState.map_parties.filter(func(p): return not p.has("vassal")).size() >= int(cfg.get("max_parties", 0)):
 		return
 	var player := Vector2(GameState.party_position.x, GameState.party_position.z)
 	var t := MapAI.pick_template(cfg.templates, GameState.rng, GameState.day)
@@ -563,6 +565,9 @@ func _open_encounter(n: MapParty) -> void:
 	follow_party = true
 	rig.look_at_point(party.position)
 	var d := n.data
+	if d.has("vassal"):
+		_open_vassal(d)
+		return
 	encounter.clear_body()
 	encounter.card.accent = DataDB.faction_color(d.get("faction", "bandy"))
 	var fac: String = d.get("faction", "bandy")
@@ -666,7 +671,11 @@ func _open_encounter(n: MapParty) -> void:
 			encounter.close())
 		buttons.append(back)
 	var friendly := fac != "bandy" and fac != "pomiot" and not hostile and not d.has("garrison_of") \
-			and (GameState.relation(fac) >= 0 or String(GameState.career.get("faction", "")) == fac)
+			and (GameState.relation(fac) >= 0 or d.has("escort_until") or String(GameState.career.get("faction", "")) == fac)
+	if Realm.can_be_persuaded(GameState, d):
+		_persuade_row(n)
+	if hostile and Realm.powers().has(fac):
+		_truce_row(fac)
 	if friendly:
 		encounter.text("To swoi – twój poczet nie uderzy na nich bez rozkazu.", 21, Color("b9dc8a"))
 		var greet := UiTheme.make_button("Pozdrów i jedź dalej", 0, true)
@@ -693,6 +702,74 @@ func _open_encounter(n: MapParty) -> void:
 			encounter.close())
 		buttons.append(leave)
 	encounter.button_row(buttons)
+	encounter.open_anim()
+
+
+## Przekonanie obcej chorągwi: wódz może przejść do twojego państwa, inni jadą z tobą kilka dni.
+func _persuade_row(n: MapParty) -> void:
+	var d := n.data
+	var b := UiTheme.make_button("Przekonaj do dołączenia")
+	b.icon_name = "men"
+	var err := Realm.persuade_error(GameState, d)
+	var what := "na stałe, jako wasal" if Realm.can_defect(GameState, d) else "na kilka dni"
+	b.subtitle = err if err != "" else "%s · szansa %d%% · %d zł" % [what, int(round(Realm.persuade_chance(GameState, d) * 100.0)), Realm.persuade_cost(d)]
+	b.disabled = err != ""
+	b.pressed.connect(func():
+		var r := Realm.persuade(GameState, d, GameState.rng)
+		GameState.immune_until = GameState.now_hours() + 2.0
+		EventBus.notify.emit(String(r.text), "good" if r.ok else "warn")
+		EventBus.gold_changed.emit(GameState.gold)
+		encounter.close()
+		_sync_parties()
+		hud.refresh())
+	encounter.button_row([b])
+
+
+func _truce_row(fac: String) -> void:
+	var b := UiTheme.make_button("Zaproponuj rozejm")
+	b.icon_name = "scales"
+	var err := Realm.truce_error(GameState, fac)
+	b.subtitle = err if err != "" else "%d zł · %d dni pokoju" % [Realm.truce_cost(GameState, fac), int(DataDB.realm.truce.days)]
+	b.disabled = err != ""
+	b.pressed.connect(func():
+		var e := Realm.make_truce(GameState, fac)
+		if e == "":
+			GameState.immune_until = GameState.now_hours() + 3.0
+			EventBus.notify.emit("Rozejm zawarty: %s." % DataDB.get_faction(fac).get("name", fac), "good")
+			EventBus.gold_changed.emit(GameState.gold)
+			encounter.close()
+			_sync_parties()
+			hud.refresh()
+		else:
+			EventBus.notify.emit(e, "warn"))
+	encounter.button_row([b])
+
+
+## Spotkanie z własną chorągwią: rozkazy.
+func _open_vassal(d: Dictionary) -> void:
+	encounter.clear_body()
+	encounter.card.accent = DataDB.faction_color(Realm.ID)
+	encounter.header(Realm.realm_name(GameState), String(d.name), 48)
+	encounter.text("Ludzi: %d · %s" % [MapAI.size_of(d), String(d.get("order_text", ""))], 24, UiTheme.PARCHMENT)
+	var vid := String(d.vassal)
+	var follow := UiTheme.make_button("Jedź za mną", 0, true)
+	follow.pressed.connect(func():
+		Realm.order(GameState, vid, "follow")
+		GameState.immune_until = GameState.now_hours() + 1.0
+		encounter.close()
+		_sync_parties())
+	var free := UiTheme.make_button("Działaj sam")
+	free.pressed.connect(func():
+		Realm.order(GameState, vid, "auto")
+		encounter.close()
+		_sync_parties())
+	var all := UiTheme.make_button("Inne rozkazy…")
+	all.pressed.connect(func():
+		encounter.close()
+		character._open_realm())
+	var bye := UiTheme.make_button("Jedź dalej")
+	bye.pressed.connect(func(): encounter.close())
+	encounter.button_row([follow, free, all, bye])
 	encounter.open_anim()
 
 
@@ -1300,16 +1377,29 @@ func _check_site_reach() -> void:
 func _war_tick(dh: float) -> void:
 	GameState.war_step(dh)
 	if GameState.parties_dirty:
-		GameState.parties_dirty = false
-		_sync_bandit_nodes()
-		var known := {}
-		for n in bandits:
-			known[int(n.data.id)] = true
-		for d in GameState.map_parties:
-			if not known.has(int(d.id)):
-				_add_bandit_node(d)
+		_sync_parties()
+	for n in bandits:
+		if is_instance_valid(n) and n.data.has("vassal"):
+			n.refresh_label()
 	_refresh_war_labels()
 	infection_overlay.refresh()
+
+
+## Żetony zgodne z GameState.map_parties (nowe armie, zmiana barw po przejściu wodza).
+func _sync_parties() -> void:
+	GameState.parties_dirty = false
+	for n in bandits.duplicate():
+		if is_instance_valid(n) and String(n.data.get("faction", "")) != n.shown_faction:
+			bandits.erase(n)
+			n.queue_free()
+	_sync_bandit_nodes()
+	var known := {}
+	for n in bandits:
+		known[int(n.data.id)] = true
+		n.refresh_label()
+	for d in GameState.map_parties:
+		if not known.has(int(d.id)):
+			_add_bandit_node(d)
 
 
 # --- kariera (logic/Career.gd): uroczystość awansu i znacznik wezwania ---

@@ -91,11 +91,14 @@ static func tick(parties: Array, dh: float, ctx: Dictionary) -> Array:
 					a.state = "hold"
 					continue
 				if owner_of(goal.id, owners, locs) == a.faction:
-					a.state = "hold"
+					if not a.has("vassal"):      # chorągiew wasala stoi w mieście jako załoga
+						a.state = "hold"
 					continue
 				if Vector2(float(a.x), float(a.z)).distance_to(Vector2(float(goal.x), float(goal.z))) <= float(c.get("siege_radius", 2.2)):
 					a.state = "siege"
 					a.siege_left = siege_hours(goal, a, c)
+					if a.has("vassal"):
+						a.siege_left *= float(DataDB.realm.get("vassal", {}).get("siege_time_mult", 1.0))
 					a.mode = "siege"
 					if not sieges.has(goal.id):
 						sieges[goal.id] = { "army": int(a.id), "day": int(ctx.get("day", 0)) }
@@ -108,8 +111,13 @@ static func tick(parties: Array, dh: float, ctx: Dictionary) -> Array:
 					left = maxf(left, 1.0)
 				a.siege_left = left
 				if left <= 0.0:
-					parties.erase(a)
+					if not a.has("vassal"):
+						parties.erase(a)
 					var prev := transfer(gid, String(a.faction), owners, sieges, parties, locs)
+					if a.has("vassal"):
+						var keep := 1.0 - float(DataDB.realm.get("vassal", {}).get("capture_losses", 0.25))
+						for uid in a.units:
+							a.units[uid] = maxi(1, int(round(float(a.units[uid]) * keep)))
 					events.append({ "type": "captured", "army": a.duplicate(), "loc": gid, "from": prev })
 			"relief":
 				if find_by_id(parties, int(a.get("target_army", -1))).is_empty():
@@ -202,7 +210,7 @@ static func launch(day: int, ctx: Dictionary, rng: RandomNumberGenerator) -> Dic
 	if day < int(c.get("auto_start_day", 40)):
 		return {}
 	var parties: Array = ctx.parties
-	if armies(parties).size() >= int(c.get("max_armies", 3)):
+	if armies(parties).filter(func(p): return not p.has("vassal")).size() >= int(c.get("max_armies", 3)):
 		return {}
 	if rng.randf() >= float(c.get("launch_chance_per_day", 0.05)):
 		return {}

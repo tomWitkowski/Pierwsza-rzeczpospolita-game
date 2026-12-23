@@ -610,6 +610,8 @@ static func capture(gs, loc_id: String, by_player: bool) -> void:
 	var prev := WarSim.transfer(loc_id, to, gs.location_owner, gs.sieges, gs.map_parties, DataDB.locations)
 	gs.recruit_pools.erase(loc_id)
 	Infection.on_captured(gs, loc_id, prev, to)
+	if by_player and "realm" in gs and not loc_id in gs.realm.conquered:
+		gs.realm.conquered.append(loc_id)
 	if gs.player_siege.get("loc", "") == loc_id:
 		gs.player_siege.await_choice = true
 		gs.player_siege["from"] = prev

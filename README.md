@@ -137,6 +137,13 @@ Wszystko poza fontami jest generowane w kodzie (prymitywy, shadery, ikony wektor
 - `logic/QuestGen.gd`: zlecenia z karczmy (list, eskorta, banda, werbunek) z terminem i nagrodą w złocie, sławie i stosunkach.
 - Menu gry: 3 sloty zapisu plus autozapis i ustawienia (paski HP, głośność, jakość grafiki).
 
+## Własne państwo (`data/realm.json`, `logic/Realm.gd`)
+
+- Państwo proklamuje się w mieście (kafelek "Państwo"): 1500 zł, sława 30, 15 ludzi, bez służby u pana.
+- Towarzyszy (bez limitu) mianuje się szlachtą. Ich chorągwie werbują, strzegą miast i oblegają wroga; wodzów można przekonać na wasali.
+- We własnych miastach stoją koszary, strzelnica i stajnie (3 poziomy): szkolenie i doszkalanie wybranych jednostek.
+- Dyplomacja: rozejm, dar, posiłki, wypowiedzenie wojny.
+
 ## Mapa 0.5: drogi i strony konfliktu
 
 - 32 miejsca: Ruś Czerwona, Podole, Ukraina, Zaporoże, pogranicze moskiewskie i Krym.

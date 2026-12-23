@@ -18,10 +18,12 @@ var _moved_t := 0.0
 var _bob := 0.0
 var _hostile := true
 var _label_state := ""
+var shown_faction := ""      # barwy, w których zbudowano żeton
 
 
 func setup(d: Dictionary, p_field: TerrainField, p_nav: RID) -> void:
 	data = d
+	shown_faction = String(d.get("faction", ""))
 	field = p_field
 	nav_map = p_nav
 	var main := DataDB.faction_color(d.get("faction", "bandy"))
@@ -76,13 +78,18 @@ func refresh_label() -> void:
 	if lord_name != "":
 		label.text = "%s%s\n%s" % ["! " if bool(data.get("nemesis", false)) else "", lord_name, label.text]
 		label.position.y = maxf(label.position.y, 2.0)
-	if WarSim.is_army(data):
+	if data.has("vassal"):
+		label.text += "\n" + String(data.get("order_text", ""))
+		_label_state = String(data.get("state", ""))
+	elif WarSim.is_army(data):
 		label.text += _army_line()
 		_label_state = String(data.get("state", ""))
 		# pod oblężonym miastem podpis armii idzie wyżej, nad nazwę miasta
 		label.position.y = 5.2 if _label_state == "siege" else 2.9
-	# wrodzy na czerwono, neutralni na żółto
+	# wrodzy na czerwono, neutralni na żółto, swoi na zielono
 	label.modulate = Color("f08a7a") if _hostile else Color("f2d27a")
+	if data.has("vassal") or data.has("escort_until"):
+		label.modulate = Color("b9dc8a")
 
 
 ## Druga linia podpisu armii: dokąd idzie albo co oblega.
@@ -104,7 +111,8 @@ func _advance_army(hours: float, others: Array, cfg: Dictionary) -> bool:
 	var state := String(data.get("state", "hold"))
 	if state != _label_state:
 		refresh_label()
-	var speed := float(cfg.get("speed_units_per_hour", 4.6)) * float(WarSim.cfg().get("speed_mult", 0.5))
+	var mult := float(DataDB.realm.vassal.speed_mult) if data.has("vassal") else float(WarSim.cfg().get("speed_mult", 0.5))
+	var speed := float(cfg.get("speed_units_per_hour", 4.6)) * mult
 	match state:
 		"march":
 			var g := DataDB.get_location(String(data.get("goal", "")))
@@ -147,6 +155,12 @@ func advance(hours: float, player_pos: Vector2, player_strength: float, player_s
 	if hostile != _hostile:
 		_hostile = hostile
 		refresh_label()
+	# sojusznicza chorągiew i wasal z rozkazem "za mną" trzymają się gracza
+	if data.has("escort_until") or (data.has("vassal") and String(data.get("state", "")) == "follow"):
+		data.mode = "march"
+		if flat_pos().distance_to(player_pos) > 1.2:
+			move_towards(player_pos, float(cfg.get("speed_units_per_hour", 2.3)) * 1.3, hours)
+		return
 	if WarSim.is_army(data) and _advance_army(hours, others, cfg):
 		return
 	var goal := Vector2.INF

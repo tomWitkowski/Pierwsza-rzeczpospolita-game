@@ -18,6 +18,7 @@ var items: Dictionary = {}       # id -> Dictionary
 var items_cfg: Dictionary = {}
 var companions: Dictionary = {}  # id -> Dictionary
 var companions_cfg: Dictionary = {}
+var realm: Dictionary = {}              # data/realm.json (logic/Realm.gd)
 var campfire: Dictionary = {}   # ogniska i lojalność towarzyszy (campfire.json)
 var map_events: Dictionary = {}  # data/map_events.json: { config, events }
 var lords_data: Dictionary = {}  # data/lords.json: wodzowie z imienia (config, traits, lines, lords)
@@ -80,6 +81,7 @@ func load_all() -> bool:
 	career = _read_json("career.json")
 	duels = _read_json("duels.json")
 	angels = _read_json("angels.json")
+	realm = _read_json("realm.json")
 	errors.append_array(DataValidator.validate_hero(hero, items, companions, locations))
 	errors.append_array(DataValidator.validate_battle(battle, units, factions))
 	errors.append_array(MapEvents.validate(map_events, units, factions, items))

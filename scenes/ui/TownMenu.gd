@@ -6,6 +6,7 @@ extends ModalLayer
 
 signal leave_pressed
 signal party_pressed
+signal parties_changed
 ## Oblężenia (logic/SiegeRules.gd): obóz pod wrogim miastem / obrona przyjaznego.
 signal siege_pressed(location_id: String)
 signal defend_pressed(location_id: String)
@@ -58,6 +59,7 @@ func _show_page(p: String) -> void:
 		"armory": _page_armory()
 		"service": _page_service()
 		"sanctuary": _page_sanctuary()
+		"train": _page_train()
 		"trade": _page_trade()
 		_: _page_home()
 
@@ -117,6 +119,13 @@ func _page_home() -> void:
 	]
 	if GameState.sanctuary_status(location_id) != "":
 		tiles.append(["Sanktuarium", "flag", "sanctuary", _sanctuary_subtitle()])
+	if Realm.founded(GameState) or String(loc.get("type", "")) in DataDB.realm.found.types:
+		tiles.append(["Państwo", "flag", "realm", Realm.realm_name(GameState) if Realm.founded(GameState) else "załóż własne"])
+	if GameState.location_faction(location_id) == Realm.ID:
+		var waiting := 0
+		for n in Realm.town_state(GameState, location_id).done.values():
+			waiting += int(n)
+		tiles.append(["Szkolenie", "men", "train", "%d czeka na odbiór!" % waiting if waiting > 0 else "koszary, stajnie"])
 	var ready := GameState.completable_quests(location_id)
 	if not ready.is_empty():
 		tiles[1][3] = "zlecenie do oddania!"
@@ -134,7 +143,10 @@ func _page_home() -> void:
 		b.align_left = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 92
-		b.pressed.connect(_go.bind(t[2]))
+		if t[2] == "realm":
+			b.pressed.connect(_open_realm)
+		else:
+			b.pressed.connect(_go.bind(t[2]))
 		grid.add_child(b)
 
 	var party := UiTheme.make_button("Oddział")
@@ -184,7 +196,7 @@ func _siege_buttons() -> void:
 		b.subtitle = "rozbij obóz pod murami"
 		b.pressed.connect(func(): siege_pressed.emit(location_id))
 		button_row([b])
-	elif not WarSim.besieger_of(GameState.map_parties, location_id).is_empty():
+	elif not WarSim.besieger_of(GameState.map_parties, location_id).is_empty() and not WarSim.besieger_of(GameState.map_parties, location_id).has("vassal"):
 		var army: Dictionary = WarSim.besieger_of(GameState.map_parties, location_id)
 		var b := UiTheme.make_button("Broń miasta", 0, true)
 		b.icon_name = "flag"
@@ -203,6 +215,16 @@ func _service_subtitle() -> String:
 	if Career.in_service(GameState):
 		return "%s · %s" % [Career.rank_name(int(GameState.career.rank)), "wezwanie!" if not GameState.career.summons.is_empty() else "żołd i zaciąg"]
 	return "wstąp pod chorągiew pana"
+
+
+func _open_realm() -> void:
+	var scr := RealmScreen.new()
+	get_parent().add_child(scr)
+	scr.closed.connect(func():
+		scr.queue_free.call_deferred()
+		parties_changed.emit()
+		refresh())
+	scr.open()
 
 
 func _open_career() -> void:
@@ -268,6 +290,75 @@ func _page_service() -> void:
 	var open_btn := UiTheme.make_button("Karta kariery", 0, true)
 	open_btn.pressed.connect(_open_career)
 	button_row([_back_button(), open_btn])
+
+
+# --- szkolenie we własnym mieście (logic/Realm.gd) ---
+
+func _page_train() -> void:
+	header(_kicker(), "Szkolenie", 44)
+	text(_status_line(), 22, UiTheme.GOLD)
+	var town := Realm.town_state(GameState, location_id)
+	var list := scroll_list(300)
+	var batch := int(DataDB.realm.training.batch)
+	var waiting := []
+	for uid in town.done:
+		waiting.append("%d× %s" % [int(town.done[uid]), DataDB.get_unit(uid).name])
+	if not waiting.is_empty():
+		var got := UiTheme.make_button("Odbierz wyszkolonych", 0, true)
+		got.subtitle = ", ".join(waiting)
+		got.disabled = GameState.party_size() >= GameState.party_limit()
+		got.pressed.connect(func():
+			var n := Realm.collect(GameState, location_id)
+			EventBus.party_changed.emit()
+			_act("" if n > 0 else "Brak miejsca w oddziale.", "Do chorągwi dołącza %d ludzi." % n))
+		list.add_child(got)
+	for q in town.queue:
+		list.add_child(UiTheme.label("W szkoleniu: %d× %s · jeszcze %d dni" % [int(q.n), DataDB.get_unit(q.uid).name, int(q.ready) - GameState.day], 21, UiTheme.GOLD))
+	for kind in DataDB.realm.training.buildings:
+		var b: Dictionary = DataDB.realm.training.buildings[kind]
+		var pr := ModalLayer.list_row()
+		list.add_child(pr[0])
+		var row: HBoxContainer = pr[1]
+		var lv := Realm.building_level(GameState, location_id, kind)
+		var l := UiTheme.label("%s (%s) · poziom %d/%d · wolne miejsca: %d" % [b.name, b.desc, lv, Realm.max_level(location_id), Realm.slots_left(GameState, location_id, kind)], 22)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var cost := Realm.build_cost(GameState, location_id, kind)
+		var up := UiTheme.make_button(("Zbuduj" if lv == 0 else "Rozbuduj") + " · %d zł" % cost if cost >= 0 else "Pełny")
+		up.disabled = cost < 0 or GameState.gold < cost
+		var k: String = kind
+		up.pressed.connect(func(): _act(Realm.build(GameState, location_id, k), "Budowa skończona: %s." % b.name))
+		row.add_child(up)
+	for u in Realm.trainable(GameState, location_id):
+		var pr := ModalLayer.list_row()
+		list.add_child(pr[0])
+		var row: HBoxContainer = pr[1]
+		row.add_child(ModalLayer.unit_info_column(u, " · %d dni" % Realm.train_days(u)))
+		var uid: String = u.id
+		var price := int(u.recruit_cost) * batch
+		var tb := UiTheme.make_button("Szkol %d · %d zł" % [batch, price])
+		tb.disabled = GameState.gold < price or Realm.slots_left(GameState, location_id, Realm.unit_kind(u)) < batch
+		tb.pressed.connect(func():
+			var e := Realm.train(GameState, location_id, uid, batch)
+			EventBus.gold_changed.emit(GameState.gold)
+			_act(e, "Rozpoczęto szkolenie."))
+		row.add_child(tb)
+	# doszkalanie własnych ludzi
+	for uid in GameState.party:
+		var to := String(DataDB.get_unit(uid).get("upgrades_to", ""))
+		if to == "" or not Realm.trainable(GameState, location_id).has(DataDB.get_unit(to)):
+			continue
+		var n := mini(mini(batch, int(GameState.party[uid])), Realm.slots_left(GameState, location_id, Realm.unit_kind(DataDB.get_unit(to))))
+		var price := Realm.upgrade_cost(uid) * n
+		var from: String = uid
+		var db := UiTheme.make_button("Doszkol %d× %s → %s · %d zł" % [n, DataDB.get_unit(uid).name, DataDB.get_unit(to).name, price])
+		db.disabled = n <= 0 or GameState.gold < price
+		db.pressed.connect(func():
+			var e := Realm.drill_men(GameState, location_id, from, n)
+			EventBus.party_changed.emit()
+			_act(e, "Ludzie poszli na plac ćwiczeń."))
+		list.add_child(db)
+	button_row([_back_button()])
 
 
 # --- werbunek ---
