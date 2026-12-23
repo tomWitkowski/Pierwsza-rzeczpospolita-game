@@ -87,3 +87,16 @@ func test_near_meshes_within_budget() -> void:
 	assert_lt(UnitLod.triangles(m), 3900, "husarz blisko < 2x poprzednio (1972)")
 	var f := UnitModels.body("czeladz", false, Color.RED, Color.WHITE, 0, 0)
 	assert_lt(UnitLod.triangles(f), 1700)
+
+
+func test_rider_stays_in_saddle_when_hit():
+	var m: Node3D = HeroModel.new()
+	add_child_autofree(m)
+	m.build()
+	m.set_mounted(true)
+	m.advance(0.01)
+	var seat: Vector3 = m._rider.transform * HeroModel.HIPS
+	m.play("hit")
+	m.advance(0.22)     # szczyt odchylenia
+	var moved: Vector3 = m._rider.transform * HeroModel.HIPS
+	assert_lt(moved.distance_to(seat), 0.15, "biodra zostają nad siodłem")

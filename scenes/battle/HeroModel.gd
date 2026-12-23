@@ -14,6 +14,8 @@ const WEAPONS := ["lance", "sabre", "pistol", "musket", "bow"]
 const ANIMS := ["swing_left", "swing_right", "thrust", "shoot", "couch", "hit", "fall"]
 ## Czas trwania animacji jednorazowych (s); couch i fall są trzymane.
 const DURATION := {"swing_left": 0.5, "swing_right": 0.5, "thrust": 0.42, "shoot": 0.4, "hit": 0.45}
+## Biodra jeźdźca względem węzła _rider: wokół tego punktu się pochyla, więc nie zsuwa się z siodła.
+const HIPS := Vector3(0.0, 0.9, -0.02)
 const TROT_FROM := 0.1
 const GALLOP_FROM := 0.62
 
@@ -461,6 +463,8 @@ func _pose_rider(amp: float) -> void:
 			off.y = -(U.RIDER_Y if mounted else 0.0) * 0.2 * k4 - 0.55 * k4
 			rot.x = -0.2 * k4
 	_rider.rotation = rot
+	if mounted and anim != "fall":
+		off += HIPS - Basis.from_euler(rot) * HIPS
 	_rider.position += off
 	var flap := 0.05 + amp * 0.5 + sin(_time * 7.0) * amp * 0.12
 	if gait == "gallop":
